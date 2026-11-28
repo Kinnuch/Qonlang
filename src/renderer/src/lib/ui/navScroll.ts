@@ -11,7 +11,11 @@ export function navScroll(
   let current = section
   node.dataset.navScroll = current
   const onScroll = (): void => ui.noteScroll(current, node.scrollTop)
+  const onManualScroll = (): void => ui.cancelScrollRestore(current)
   node.addEventListener('scroll', onScroll, { passive: true })
+  node.addEventListener('wheel', onManualScroll, { passive: true })
+  node.addEventListener('pointerdown', onManualScroll)
+  node.addEventListener('touchstart', onManualScroll, { passive: true })
   return {
     update(s) {
       current = s
@@ -19,6 +23,9 @@ export function navScroll(
     },
     destroy() {
       node.removeEventListener('scroll', onScroll)
+      node.removeEventListener('wheel', onManualScroll)
+      node.removeEventListener('pointerdown', onManualScroll)
+      node.removeEventListener('touchstart', onManualScroll)
     }
   }
 }

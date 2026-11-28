@@ -12,6 +12,9 @@ export function addSharedWorkspaceExample(p: Project): void {
     const pos = p.posList.find((entry) => entry.id === word.posId)
     if (pos) pos.color = '#c4cfee'
   }
+  const morphemeTag = p.morphemes.find((m) => m.languageId === lang.id && m.tags.length)?.tags[0]
+  if (morphemeTag)
+    p.settings.lexiconTagColors = { [morphemeTag]: '#c9d9ba', ...p.settings.lexiconTagColors }
   ensureProjectFolders(p)
   delete p.corpusFolders
   delete p.docFolders
@@ -77,4 +80,7 @@ export function addSharedWorkspaceExample(p: Project): void {
       about.markdown += `\n\n在词库检视器里点击「${compound.lemma}」这个词头，即可在列表中找到它。试着在「新增词条」右侧的小三角里选「新增复合词」，依次选择 ${first} 和 ${second}。在「连接调整」点击「增加步骤」，在新行中选择删前词末音，检查预览，再移除这一步。还可以添加「自定义微调」，选择一侧试写构形规则。用上下键即可选择相邻词条。若要查看已有词的构词成分，可打开 ${compound.lemma} 的「词源 → 复合」。在语料或短语页切换「单卡画廊」和「瀑布流」，看看同一组记录的不同排法。`
     }
   }
+  if (about)
+    about.markdown +=
+      '\n\n在词条检视器中，可用拖柄调整义项和词源成分的顺序。在「语素」页找到带色的标签，点击调色图标即可改色。要一次导入原文和译文，打开语料的「按行导入」，分别粘贴两列文字，先检查行号配对，再确认。'
 }

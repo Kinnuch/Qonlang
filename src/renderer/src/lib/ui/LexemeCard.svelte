@@ -18,7 +18,7 @@
   import LexemeHistory from './LexemeHistory.svelte'
   import { blockSize, cardBlocks, cardBlockVisible } from '$lib/ui/cardBlocks'
   import { customFieldScript, customFieldsFor, customItems } from '$lib/core/customFields'
-  import { morphemeLabel } from '$lib/core/etymology'
+  import { morphemeLabel, sourceForm } from '$lib/core/etymology'
   import { t, pickText } from '$lib/i18n/index.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { lexemeScript } from '$lib/script/render'
@@ -26,6 +26,9 @@
   import { registerShort } from '$lib/core/register'
   import { posStemSlotList, posText, sensePos } from '$lib/core/pos'
   import { pronunciationOf } from '$lib/core/pronounce'
+  import { displayStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
+  import PitchContour from './PitchContour.svelte'
+  import { lexemePitchIpa } from '$lib/core/pitchAccent'
   import { displayTextRows } from '$lib/core/displayLanguages'
   import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
 
@@ -178,7 +181,7 @@
     }
     if (s.kind === 'lexeme') {
       const x = project.lexemes.find((y) => y.id === s.id)
-      return { text: x?.lemma ?? '?', id: x?.id }
+      return { text: x ? sourceForm(project, s) : '?', id: x?.id }
     }
     return {
       text: `${s.language ? s.language + ' ' : ''}${s.form}${s.meaning ? ` ‘${s.meaning}’` : ''}`
@@ -242,9 +245,18 @@
             style={badgeColorStyle(pos.color)}>{pos.abbr || pickText(pos.name, glossLangs)}</span
           >{/each}
         {#each pron as p, pi (pi)}<span class="ipa data" title={orthoIpaLabel(p.name, pron.length)}
-            >{pronText(p.p.ipa)}{#if pron.length > 1}<span class="tiny">{p.name}</span>{/if}</span
+            >{pronText(
+              displayStressSymbols(p.p.ipa, stressSymbols(lang, project))
+            )}{#if pron.length > 1}<span class="tiny">{p.name}</span>{/if}</span
           >{/each}
       </div>
+      {#if lang}<PitchContour
+          language={lang}
+          ipa={lexemePitchIpa(lang, l, project)}
+          choice={l.pitchAccent}
+          {project}
+          compact
+        />{/if}
       {#if features.length || dialects.length}
         <div class="chips">
           {#each features as f (f.cat)}<span class="chip" title={f.cat}

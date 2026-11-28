@@ -26,6 +26,12 @@
   import Hint from '$lib/ui/Hint.svelte'
   import { makeCollator } from '$lib/core/collate'
   import TagInput from '$lib/ui/TagInput.svelte'
+  import {
+    badgeColorStyle,
+    lexiconTagColor,
+    setLexiconTagColor,
+    pruneLexiconTagColors
+  } from '$lib/core/lexemeColors'
   import LocalizedInput from '$lib/ui/LocalizedInput.svelte'
   import {
     Plus,
@@ -248,6 +254,37 @@
   }
   const selected = $derived(project.morphemes.find((m) => m.id === selectedId) ?? null)
   const allTags = $derived([...new Set(project.morphemes.flatMap((m) => m.tags))].sort())
+  const tagColor = (tag: string): string | undefined => lexiconTagColor(project, tag)
+  function changeTagColor(tag: string, color: string | undefined): void {
+    if (
+      projectState.project === project &&
+      !projectState.readOnly &&
+      setLexiconTagColor(project, tag, color)
+    )
+      projectState.touch()
+  }
+  function tagsChanged(): void {
+    if (projectState.readOnly) return
+    pruneLexiconTagColors(project)
+    projectState.touch()
+  }
+  const bulkTags = $derived.by(() => {
+    const ids = new Set(multiIds)
+    return [...new Set(project.morphemes.filter((m) => ids.has(m.id)).flatMap((m) => m.tags))]
+  })
+  function changeBulkTags(tags: string[]): void {
+    if (projectState.readOnly) return
+    const ids = new Set(multiIds)
+    const removed = new Set(bulkTags.filter((tag) => !tags.includes(tag))),
+      added = tags.filter((tag) => !bulkTags.includes(tag))
+    for (const morpheme of project.morphemes)
+      if (ids.has(morpheme.id))
+        morpheme.tags = [
+          ...morpheme.tags.filter((tag) => !removed.has(tag)),
+          ...added.filter((tag) => !morpheme.tags.includes(tag))
+        ]
+    tagsChanged()
+  }
   const usedBy = $derived(
     selected
       ? project.lexemes.filter((l) =>
@@ -590,6 +627,20 @@
 
         <button class="btn ghost sm" onclick={clearBulkSelection}>{t('lexicon.clearSel')}</button>
 
+        <Menu label={t('common.tags')}>
+          <div class="bulk-tag-editor" data-morpheme-bulk-tags>
+            <span class="small muted">{t('morphemeColors.bulkHint')}</span>
+            <TagInput
+              tags={[...bulkTags]}
+              suggestions={allTags}
+              colorOf={tagColor}
+              oncolor={changeTagColor}
+              readOnly={projectState.readOnly}
+              onchange={changeBulkTags}
+            />
+          </div>
+        </Menu>
+
         <button
           class="btn ghost sm danger"
           disabled={projectState.readOnly}
@@ -717,7 +768,11 @@
               <td class="meaning">{pickText(m.meaning, glossLangs)}</td>
               {#if !langId}<td class="small muted">{langName(m.languageId)}</td>{/if}
               <td class="tags-cell"
-                >{#each m.tags as tg (tg)}<span class="badge">{tg}</span>{/each}</td
+                >{#each m.tags as tg (tg)}<span
+                    class="badge"
+                    data-morpheme-tag={tg}
+                    style={badgeColorStyle(tagColor(tg))}>{tg}</span
+                  >{/each}</td
               >
             </tr>
           {:else}
@@ -928,8 +983,11 @@
       <TagInput
         bind:tags={m.tags}
         suggestions={allTags}
+        colorOf={tagColor}
+        oncolor={changeTagColor}
+        readOnly={projectState.readOnly}
         placeholder={t('lexicon.tagsPlaceholder')}
-        onchange={() => projectState.touch()}
+        onchange={tagsChanged}
       />
     </div>
     <StressSettingsEditor
@@ -983,6 +1041,13 @@
 {/if}
 
 <style>
+  .bulk-tag-editor {
+    inline-size: min(360px, 80vw);
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
   th.order {
     width: 34px;
     text-align: center;

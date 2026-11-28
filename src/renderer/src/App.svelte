@@ -21,6 +21,7 @@
   import UpdateNotice from '$lib/ui/UpdateNotice.svelte'
   // 确认框挂在最外层：开始页上也要能弹（第二个千语集的提醒、开始页里的确认）
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte'
+  import PromptDialog from '$lib/ui/PromptDialog.svelte'
   import { refreshPage } from '$lib/ui/refresh'
   import { backgroundStyle } from '$lib/skin/presets'
 
@@ -222,6 +223,7 @@
 {/if}
 <Toasts />
 <ConfirmDialog />
+<PromptDialog />
 <ProgressOverlay />
 <UpdateNotice />
 

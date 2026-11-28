@@ -63,9 +63,13 @@ export function setLexiconTagColor(
 /** 删除最后一次使用后才清理颜色；其他词、义项和语言仍用着的同名标签保留。 */
 export function pruneLexiconTagColors(project: Project): boolean {
   if (!project.settings.lexiconTagColors) return false
-  const used = new Set(
-    project.lexemes.flatMap((word) => [...word.tags, ...word.senses.flatMap((sense) => sense.tags)])
-  )
+  const used = new Set([
+    ...project.lexemes.flatMap((word) => [
+      ...word.tags,
+      ...word.senses.flatMap((sense) => sense.tags)
+    ]),
+    ...project.morphemes.flatMap((morpheme) => morpheme.tags)
+  ])
   let changed = false
   for (const tag of Object.keys(project.settings.lexiconTagColors))
     if (!used.has(tag)) changed = setLexiconTagColor(project, tag, undefined) || changed

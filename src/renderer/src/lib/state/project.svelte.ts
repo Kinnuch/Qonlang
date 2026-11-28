@@ -202,6 +202,7 @@ class ProjectState {
     clearScriptCache()
     this.project = p
     this.target = target
+    void platform.setActiveProject(target).catch(() => {})
     this.example = false
     // 纯欣赏项目开着时，桌面版不让开开发者工具
     platform.setReadOnly(!!p.meta.readOnly)
@@ -353,6 +354,7 @@ class ProjectState {
       if (target === 'conflict') return 'conflict'
       if (!target) return false
       this.target = target
+      void platform.setActiveProject(target).catch(() => {})
       this.conflictPaused = false
       // 示例另存出去的那份就是自己的项目了
       this.example = false
@@ -437,6 +439,7 @@ class ProjectState {
     this.projectSession++
     this.project = null
     this.target = null
+    void platform.setActiveProject(null).catch(() => {})
     this.example = false
     platform.setReadOnly(false)
     this.currentLanguageId = null

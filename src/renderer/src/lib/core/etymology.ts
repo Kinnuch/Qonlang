@@ -18,7 +18,25 @@ export function etymologyStar(ety: Etymology): string {
 
 export function sourceForm(project: Project, s: EtymologySource): string {
   if (s.kind === 'morpheme') return morphemeLabel(project.morphemes.find((m) => m.id === s.id))
-  if (s.kind === 'lexeme') return project.lexemes.find((m) => m.id === s.id)?.lemma ?? ''
+  if (s.kind === 'lexeme') {
+    const word = project.lexemes.find((m) => m.id === s.id)
+    if (!word) return ''
+    if (s.formKey !== undefined) {
+      const variants =
+        word.forms[s.formKey]?.surface
+          .split(/[,，;；/]+\s*/)
+          .map((form) => form.trim())
+          .filter(Boolean) ?? []
+      const key = (form: string): string => canonicalG(form.normalize('NFC').toLowerCase())
+      return (
+        variants.find((form) => s.form && key(form) === key(s.form)) ??
+        variants[0] ??
+        s.form ??
+        word.lemma
+      )
+    }
+    return word.lemma
+  }
   return s.form
 }
 
@@ -157,7 +175,10 @@ export function resolveFormInLanguage(
   }
   return (
     tryMatch(gEquivalent) ??
-    tryMatch((a, b) => gEquivalent(a.toLowerCase(), b.toLowerCase())) ??
+    tryMatch((a, b) => gEquivalent(a.normalize('NFC'), b.normalize('NFC'))) ??
+    tryMatch((a, b) =>
+      gEquivalent(a.normalize('NFC').toLowerCase(), b.normalize('NFC').toLowerCase())
+    ) ??
     tryMatch((a, b) => fold(a) === fold(b)) ??
     // 最宽松：按语言设置去掉 H1 / H2 的数字、词根里的点这类符号再比
     tryMatch((a, _b, languageId) => {

@@ -84,6 +84,11 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(about.markdown).toContain('连接调整')
       expect(about.markdown).toContain('增加步骤')
       expect(about.markdown).toContain('自定义微调')
+      expect(about.markdown).toContain('行号配对')
+      const taggedMorpheme = p.morphemes.find(
+        (m) => m.languageId === p.settings.defaultLanguageId && m.tags.length
+      )!
+      expect(p.settings.lexiconTagColors?.[taggedMorpheme.tags[0]]).toBe('#c9d9ba')
       expect(about.markdown).toContain(name === 'Aelith' ? 'teli 和 kaso' : 'tsa55 和 wa55')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       localizeExampleDocs(p, name === 'Aelith' ? 'aelith' : 'tsahun', en, 'en')
@@ -91,6 +96,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(about.markdown).toContain('Add compound')
       expect(about.markdown).toContain('join adjustments')
       expect(about.markdown).toContain('custom tweak')
+      expect(about.markdown).toContain('row numbers')
       expect(p.docs.find((doc) => doc.title === 'About this example')!.markdown).toContain(
         'badge colour'
       )

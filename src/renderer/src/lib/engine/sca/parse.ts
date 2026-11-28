@@ -14,6 +14,7 @@
 
 import { gLiteralPattern, gEquivalent } from '$lib/ipa/equivalence'
 import { NUCLEUS_CLASS, CONSONANT_CLASS } from '../phon/nuclei'
+import type { StressSymbols } from '$lib/core/model'
 
 interface ClassAlias {
   alias: string
@@ -329,6 +330,7 @@ export interface Diagnostic {
 }
 
 export interface RuleProgram {
+  stressSymbols?: Pick<StressSymbols, 'primary' | 'secondary'>
   classes: Map<string, string[]>
   replacements: [string, string][]
   lines: ParsedLine[]
@@ -343,6 +345,7 @@ export interface RuleProgram {
 }
 
 export interface ParseOptions {
+  stressSymbols?: Pick<StressSymbols, 'primary' | 'secondary'>
   /** 正字法可选的来源预处理：多合字母也忽略大小写；运行匹配须同时传 RunOptions.caseInsensitive。 */
   caseInsensitive?: boolean
   /** 外部提供的音类（如来自语言的音系页） */
@@ -1968,6 +1971,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     markers,
     diagnostics,
     syllables,
+    ...(options.stressSymbols ? { stressSymbols: options.stressSymbols } : {}),
     hasStress: steps.some((x) => x.kind === 'stress')
   }
 }

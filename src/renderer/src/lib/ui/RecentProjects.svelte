@@ -4,15 +4,32 @@
    * 文件一个一个读（先把卡片画出来，名字、作者和文字慢慢补上），读不出来的就只显示文件名。
    * 鼠标停上去卡片里有一层跟着指针走的光。
    */
-  import { platform, type RecentEntry } from '$lib/platform'
+  import {
+    platform,
+    type RecentEntry,
+    type RecentProjectAction,
+    type RecentProjectResult
+  } from '$lib/platform'
+  import { onDestroy } from 'svelte'
+  import { ui } from '$lib/state/ui.svelte'
+  import ContextMenu from './ContextMenu.svelte'
+  import type { ContextAction } from './contextActions'
   import { parseProject, readProjectText } from '$lib/core/serialize'
   import { ensureScriptFont, fontCss } from '$lib/script/fonts'
   import { textScript } from '$lib/script/lexiconScript'
   import type { Project, Script } from '$lib/core/model'
   import { t } from '$lib/i18n/index.svelte'
-  import { Clock } from '@lucide/svelte'
+  import { Clock, Ellipsis } from '@lucide/svelte'
 
-  let { recent, onopen }: { recent: RecentEntry[]; onopen: (entry: RecentEntry) => void } = $props()
+  let {
+    recent,
+    onopen,
+    onrefresh
+  }: {
+    recent: RecentEntry[]
+    onopen: (entry: RecentEntry) => void
+    onrefresh: () => Promise<void>
+  } = $props()
 
   interface Card {
     entry: RecentEntry
@@ -30,7 +47,7 @@
   let loadedFor = ''
   $effect(() => {
     const list = recent.slice(0, MAX)
-    const key = list.map((r) => r.path ?? r.name).join('\n')
+    const key = JSON.stringify(list.map((r) => [r.path, r.handleKey, r.name, r.openedAt]))
     if (key === loadedFor) return
     loadedFor = key
     cards = list.map((entry) => ({ entry, name: entry.name, author: '' }))
@@ -60,6 +77,116 @@
       author: project.meta.author || '',
       art: artOf(project)
     }
+  }
+
+  let menu = $state.raw<{ x: number; y: number; items: ContextAction[] } | null>(null)
+  let live = true
+  let working = false
+  onDestroy(() => {
+    live = false
+  })
+  function succeeded(result: RecentProjectResult): boolean {
+    if (!result.ok && !result.cancelled && live) {
+      ui.error(t(`recentProjects.errors.${result.error ?? 'io'}`))
+      if (result.error === 'not-recent') void onrefresh().catch(() => {})
+    }
+    return result.ok
+  }
+  async function manage(
+    action: Exclude<RecentProjectAction, 'inspect'>,
+    card: Card
+  ): Promise<void> {
+    if (working || !live) return
+    // IPC 传递可序列化的最近项快照，不能传 Svelte 的状态代理。
+    const entry = { ...card.entry }
+    working = true
+    try {
+      if (action === 'remove' || action === 'reveal') {
+        if (
+          succeeded(await platform.manageRecent({ action, entry })) &&
+          action === 'remove' &&
+          live
+        )
+          await onrefresh()
+        return
+      }
+      const result = await platform.manageRecent({ action: 'inspect', entry })
+      if (!live || !succeeded(result) || !result.info) return
+      const info = result.info
+      if (info.kind === 'unsupported' || (action === 'rename' && info.kind !== 'file')) {
+        ui.error(t('recentProjects.errors.unsupported'))
+        return
+      }
+      if (info.busy) {
+        ui.error(t('recentProjects.errors.busy'))
+        return
+      }
+      let name: string | undefined
+      if (action === 'rename') {
+        const typed = await ui.prompt(
+          t('recentProjects.renameTitle', { file: info.fileName }),
+          info.name
+        )
+        if (typed === null || typed.trim() === info.name) return
+        name = typed.trim()
+      } else if (action === 'trash') {
+        if (
+          !(await ui.confirm(
+            t('recentProjects.trash'),
+            t('recentProjects.trashBody', { path: info.path }),
+            t('recentProjects.trash')
+          ))
+        )
+          return
+      }
+      if (!live) return
+      if (
+        succeeded(
+          await platform.manageRecent({
+            action,
+            entry,
+            token: info.token,
+            name,
+            confirmed: action === 'trash'
+          })
+        ) &&
+        live
+      )
+        await onrefresh()
+    } catch {
+      if (live) ui.error(t('recentProjects.errors.io'))
+    } finally {
+      working = false
+    }
+  }
+  function openMenu(event: MouseEvent, card: Card): void {
+    event.preventDefault()
+    event.stopPropagation()
+    if (working) return
+    const anchor = (event.currentTarget as HTMLElement).getBoundingClientRect()
+    const items: ContextAction[] = [
+      { id: 'open', label: t('native.open'), run: () => onopen(card.entry) }
+    ]
+    if (platform.kind === 'electron' && card.entry.path) {
+      for (const action of ['rename', 'move', 'reveal'] as const)
+        items.push({
+          id: action,
+          label: t(`recentProjects.${action}`),
+          run: () => void manage(action, card)
+        })
+    }
+    items.push(
+      { id: 'sep', type: 'separator', label: '' },
+      { id: 'remove', label: t('recentProjects.remove'), run: () => void manage('remove', card) }
+    )
+    if (platform.kind === 'electron' && card.entry.path)
+      items.push({
+        id: 'trash',
+        danger: true,
+        label: t('recentProjects.trash'),
+        run: () => void manage('trash', card)
+      })
+    menu = { x: event.clientX || anchor.left, y: event.clientY || anchor.bottom, items }
   }
 
   /**
@@ -103,35 +230,85 @@
 
 {#if cards.length}
   <div class="cards">
-    {#each cards as c (c.entry.path ?? c.entry.name)}
-      <button
-        class="proj card pick"
-        onpointermove={shine}
-        onclick={() => onopen(c.entry)}
-        title={c.entry.path ?? c.name}
-      >
-        <span class="shine" aria-hidden="true"></span>
-        <span class="text">
-          <span class="pname">{c.name}</span>
-          <span class="pauthor small muted">{c.author || t('welcome.noAuthor')}</span>
-        </span>
-        {#if c.art}
-          <span
-            class="art"
-            class:vertical={c.art.vertical}
-            class:rtl={c.art.rtl}
-            style={c.art.css}
-            aria-hidden="true">{c.art.text}</span
-          >
-        {:else}
-          <span class="art plain" aria-hidden="true"><Clock size={18} /></span>
-        {/if}
-      </button>
+    {#each cards as c (c.entry.path ?? c.entry.handleKey ?? c.entry.name)}
+      <div class="project-tile" data-recent-card>
+        <button
+          class="proj card pick"
+          onpointermove={shine}
+          onclick={() => onopen(c.entry)}
+          oncontextmenu={(e) => openMenu(e, c)}
+          title={c.entry.path ?? c.name}
+        >
+          <span class="shine" aria-hidden="true"></span>
+          <span class="text">
+            <span class="pname">{c.name}</span>
+            <span class="pauthor small muted">{c.author || t('welcome.noAuthor')}</span>
+          </span>
+          {#if c.art}
+            <span
+              class="art"
+              class:vertical={c.art.vertical}
+              class:rtl={c.art.rtl}
+              style={c.art.css}
+              aria-hidden="true">{c.art.text}</span
+            >
+          {:else}
+            <span class="art plain" aria-hidden="true"><Clock size={18} /></span>
+          {/if}
+        </button>
+        <button
+          type="button"
+          class="btn ghost icon sm project-more"
+          data-recent-more
+          title={t('recentProjects.actions', { name: c.name })}
+          aria-label={t('recentProjects.actions', { name: c.name })}
+          aria-haspopup="menu"
+          onclick={(e) => openMenu(e, c)}
+          oncontextmenu={(e) => openMenu(e, c)}
+        >
+          <Ellipsis size={16} />
+        </button>
+      </div>
     {/each}
   </div>
 {/if}
+{#if menu}{#key menu}<ContextMenu
+      items={menu.items}
+      x={menu.x}
+      y={menu.y}
+      mark="file"
+      onclose={() => (menu = null)}
+    />{/key}{/if}
 
 <style>
+  .project-tile {
+    position: relative;
+    min-width: 0;
+  }
+  .project-tile .proj {
+    width: 100%;
+    height: 100%;
+    padding-inline-end: 38px;
+  }
+  .project-more {
+    position: absolute;
+    inset-block-start: 5px;
+    inset-inline-end: 5px;
+    z-index: 2;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .project-tile:hover .project-more,
+  .project-tile:focus-within .project-more {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  @media (hover: none) {
+    .project-more {
+      opacity: 1;
+      pointer-events: auto;
+    }
+  }
   .cards {
     display: grid;
     /* 一排四个，最多两排（MAX = 8） */

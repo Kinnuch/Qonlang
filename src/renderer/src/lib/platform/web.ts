@@ -412,6 +412,25 @@ export const webPlatform: PlatformAPI = {
   async clearRecent() {
     lsSet(LS_RECENT, [])
   },
+  async manageRecent(request) {
+    const key = request.entry.handleKey
+    const list = lsGet<RecentEntry[]>(LS_RECENT, [])
+    const index = list.findIndex((r) =>
+      key
+        ? r.handleKey === key && r.openedAt === request.entry.openedAt
+        : r.name === request.entry.name && r.openedAt === request.entry.openedAt
+    )
+    if (index < 0) return { ok: false, error: 'not-recent' }
+    if (request.action !== 'remove') return { ok: false, error: 'desktop-only' }
+    lsSet(
+      LS_RECENT,
+      list.filter((_, i) => i !== index)
+    )
+    return { ok: true }
+  },
+  async setActiveProject() {
+    // 浏览器没有桌面文件管理操作，也无需登记跨进程的文件占用标记。
+  },
 
   async getPrefs() {
     const saved = lsGet<Partial<Prefs>>(LS_PREFS, {})

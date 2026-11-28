@@ -5,7 +5,7 @@
    * 分隔符默认自动：不是每行都有同一个分隔符时，当成一行一条、不分列（句子里的逗号不会把句子切开）。
    * 记录怎么变成条目由调用方的 onimport（JSON 是 json.run）决定。
    */
-  import { onMount, untrack } from 'svelte'
+  import { onDestroy, onMount, untrack } from 'svelte'
   import { platform } from '$lib/platform'
   import { t } from '$lib/i18n/index.svelte'
   import {
@@ -16,6 +16,8 @@
     type TableTextChoice
   } from '$lib/importers/tableText'
   import { guessColumns, rowsToRecords, type ImportField } from '$lib/importers/corpusIO'
+  import { pairSentenceLines, replacePositionalLine } from '$lib/importers/pairedSentenceLines'
+  import { lazy, lazyMore } from './lazy.svelte'
   import { normalizeSentence } from '$lib/core/sentenceDedup'
   import { PREVIEW_LIMIT, type PreviewData } from '$lib/importers/preview'
   import { ioFieldLabel } from '$lib/ui/ioLabels'
@@ -70,6 +72,21 @@
   let raw = $state(untrack(() => initialText))
   let fileName = $state('')
   let split = $state<Split | 'auto'>(untrack(() => initialSplit))
+  let pairTranslations = $state(false)
+  let translationRaw = $state('')
+  let translationFileName = $state('')
+  let translationLanguage = $state(
+    untrack(() => fields.find((f) => f.key.startsWith('tr:'))?.key.slice(3) ?? 'en')
+  )
+  const translationLanguages = $derived(fields.filter((f) => f.key.startsWith('tr:')))
+  const languageListId = $props.id()
+  const pairLazy = lazy(40)
+  let live = true,
+    fileRequest = 0
+  onDestroy(() => {
+    live = false
+    fileRequest++
+  })
   /** 选的是 JSON 文件时它的内容（这时不分列、不挑字段） */
   let jsonText = $state('')
   // 粘贴JSON也走结构化通路；明确选「按行」时才把JSON外形的文字当普通文本。
@@ -86,9 +103,26 @@
   let hasHeader = $derived(resolved !== 'line')
   const header = $derived(hasHeader ? (table[0] ?? null) : null)
   const body = $derived(hasHeader ? table.slice(1) : table)
+  const linePairing = $derived(
+    sentenceLines && resolved === 'line' && !activeJson && pairTranslations
+  )
+  const paired = $derived(
+    pairSentenceLines(
+      raw,
+      translationRaw,
+      translationLanguage,
+      translationLanguages.map((field) => field.key.slice(3))
+    )
+  )
   // 换了表格或表头设置就重新猜一遍列；手动挑过的列在那之前一直算数
   let columns = $derived(guessColumns(header, fields, colCount))
-  const records = $derived(rowsToRecords(body, columns, header))
+  const records = $derived(linePairing ? paired.records : rowsToRecords(body, columns, header))
+  const canImport = $derived(
+    activeJson
+      ? !!jsonRecords?.length
+      : records.some((r) => r.text) &&
+          (!linePairing || (paired.validLanguage && !paired.orphanTranslations))
+  )
   /** 字段的显示名：正字法、文字带上它们的名字，自由行用列名 */
   function labelOf(key: string): string {
     if (key.startsWith('extra:')) return key.slice(6).replace(/^#\d+$/, t('io.fields.extra'))
@@ -141,12 +175,25 @@
     return recs.length ? { records: recs } : null
   }
 
-  async function pickFile(onlyJson = false): Promise<void> {
+  async function pickFile(onlyJson = false, translation = false): Promise<void> {
+    const request = ++fileRequest
     const [f] = await platform.readTextFiles({
       multiple: false,
-      extensions: onlyJson ? ['json'] : json ? ['csv', 'tsv', 'txt', 'json'] : ['csv', 'tsv', 'txt']
+      extensions: translation
+        ? ['txt']
+        : onlyJson
+          ? ['json']
+          : json
+            ? ['csv', 'tsv', 'txt', 'json']
+            : ['csv', 'tsv', 'txt']
     })
-    if (!f) return
+    if (!f || !live || request !== fileRequest) return
+    pairLazy.reset()
+    if (translation) {
+      translationRaw = f.content
+      translationFileName = f.name
+      return
+    }
     fileName = f.name
     const isJson = !!json && /\.json$/i.test(f.name)
     jsonText = isJson ? f.content : ''
@@ -157,6 +204,7 @@
     if (startWithJson) void pickFile(true)
   })
   function run(): void {
+    if (!canImport) return
     if (activeJson) {
       if (json && jsonRecords?.length) json.run(activeJson)
       return
@@ -201,7 +249,7 @@
             >{/each}
         </select></label
       >
-      {#if !activeJson}<label class="row check small"
+      {#if !activeJson && !linePairing}<label class="row check small"
           ><input
             type="checkbox"
             data-import-header
@@ -216,18 +264,117 @@
       {jsonRecords ? t('io.jsonFile') : t('io.badJson')}
     </p>
   {:else}
-    <textarea
-      class="textarea data"
-      data-import-raw
-      rows="4"
-      placeholder={t('io.pastePlaceholder')}
-      bind:value={raw}
-      onpaste={pastedSource}
-    ></textarea>
+    {#if sentenceLines && resolved === 'line' && !activeJson}<label class="row check small">
+        <input
+          type="checkbox"
+          data-import-pair-translations
+          bind:checked={pairTranslations}
+          onchange={() => pairLazy.reset()}
+        />
+        {t('sentenceLinePairs.enable')}
+      </label>{/if}
+    <div class="line-sources" class:paired={linePairing}>
+      <div class="line-source">
+        {#if linePairing}<label for={languageListId + '-original'}
+            >{t('sentenceLinePairs.original')}</label
+          >{/if}
+        <textarea
+          id={languageListId + '-original'}
+          class="textarea data"
+          data-import-raw
+          rows="4"
+          placeholder={t('io.pastePlaceholder')}
+          bind:value={raw}
+          onpaste={pastedSource}
+          oninput={() => pairLazy.reset()}
+        ></textarea>
+      </div>
+      {#if linePairing}<div class="line-source">
+          <div class="row pair-options">
+            <label class="grow" for={languageListId + '-translation'}
+              >{t('sentenceLinePairs.translation')}</label
+            >
+            <button
+              type="button"
+              class="btn sm"
+              data-import-pick-translation
+              onclick={() => pickFile(false, true)}><FileDown size={14} />{t('io.pickFile')}</button
+            >
+          </div>
+          <input
+            class="input"
+            data-import-translation-language
+            aria-label={t('sentenceLinePairs.language')}
+            list={languageListId}
+            bind:value={translationLanguage}
+            placeholder={t('sentenceLinePairs.language')}
+          />
+          <datalist id={languageListId}
+            >{#each translationLanguages as field (field.key)}<option value={field.key.slice(3)}
+                >{field.label ?? field.key.slice(3)}</option
+              >{/each}</datalist
+          >
+          <textarea
+            class="textarea"
+            id={languageListId + '-translation'}
+            data-import-translation-raw
+            rows="4"
+            placeholder={t('sentenceLinePairs.placeholder')}
+            bind:value={translationRaw}
+            oninput={() => pairLazy.reset()}
+          ></textarea>
+          {#if translationFileName}<span class="small muted">{translationFileName}</span>{/if}
+        </div>{/if}
+    </div>
+    {#if linePairing}
+      <p class="small muted" data-import-pair-counts>
+        {t('sentenceLinePairs.counts', {
+          originals: paired.sourceLines,
+          translations: paired.translationLines,
+          empty: paired.emptyTranslations
+        })}
+      </p>
+      {#if !paired.validLanguage}<p class="small warn">{t('sentenceLinePairs.badLanguage')}</p>{/if}
+      {#if paired.orphanTranslations}<p class="small warn" data-import-pair-orphans>
+          {t('sentenceLinePairs.orphans', { n: paired.orphanTranslations })}
+        </p>{/if}
+      {#if paired.rows.length}<div class="map paired-preview" data-import-pair-preview>
+          <table class="table">
+            <thead
+              ><tr
+                ><th>#</th><th>{t('sentenceLinePairs.original')}</th><th
+                  >{t('sentenceLinePairs.translation')}</th
+                ></tr
+              ></thead
+            ><tbody>
+              {#each paired.rows.slice(0, pairLazy.shown) as row, index (row.line)}<tr
+                  data-import-pair-row={row.line}
+                >
+                  <td>{row.line}</td><td class="data pair-original">{row.text || '—'}</td><td
+                    ><input
+                      class="input"
+                      value={row.translation}
+                      aria-label={t('sentenceLinePairs.rowTranslation', { n: row.line })}
+                      oninput={(e) =>
+                        (translationRaw = replacePositionalLine(
+                          translationRaw,
+                          index,
+                          e.currentTarget.value
+                        ))}
+                    /></td
+                  >
+                </tr>{/each}
+              {#if paired.rows.length > pairLazy.shown}<tr
+                  ><td colspan="3"><div use:lazyMore={pairLazy}></div></td></tr
+                >{/if}
+            </tbody>
+          </table>
+        </div>{/if}
+    {/if}
     {#if activeJson}<p class="small" class:warn={!jsonRecords}>
         {jsonRecords ? t('io.jsonFile') : t('io.badJson')}
       </p>{/if}
-    {#if !activeJson && colCount}
+    {#if !activeJson && !linePairing && colCount}
       <div class="map">
         <table class="table">
           <thead>
@@ -263,11 +410,8 @@
   <div class="row">
     <span class="small muted grow">{t('io.rowsReady', { n: total })}</span>
     <button class="btn" onclick={onclose}>{t('common.cancel')}</button>
-    <button
-      class="btn primary"
-      data-import-confirm
-      disabled={activeJson ? !jsonRecords?.length : !records.some((r) => r.text)}
-      onclick={run}>{t('io.import')}</button
+    <button class="btn primary" data-import-confirm disabled={!canImport} onclick={run}
+      >{t('io.import')}</button
     >
   </div>
 </div>
@@ -279,7 +423,7 @@
     records={sample}
     fieldLabel={labelOf}
     source={fileName}
-    testParse={testRows}
+    testParse={linePairing ? undefined : testRows}
     testPlaceholder={t('importPreview.phTable')}
   />
 </Portal>
@@ -316,6 +460,44 @@
   }
   .off {
     opacity: 0.45;
+  }
+  .line-sources {
+    min-width: 0;
+  }
+  .line-sources.paired {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .line-source {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  .pair-options {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pair-original {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .paired-preview td {
+    vertical-align: top;
+  }
+  .paired-preview td:first-child,
+  .paired-preview th:first-child {
+    min-width: 2.5em;
+    width: 2.5em;
+  }
+  .paired-preview td:last-child {
+    min-width: 180px;
+  }
+  @media (max-width: 1000px) {
+    .line-sources.paired {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .warn {
     color: var(--warn);

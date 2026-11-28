@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createLanguage, createLexeme, createProject } from '$lib/core/factory'
+import { createLanguage, createLexeme, createMorpheme, createProject } from '$lib/core/factory'
 import {
   badgeColorStyle,
   badgeForeground,
@@ -92,6 +92,27 @@ describe('safe readable badge colors', () => {
   })
 })
 describe('project tag color lifecycle', () => {
+  it('shares persisted colors with morphemes, retaining them while either module still uses the tag', () => {
+    const { p, word } = fixture(),
+      morpheme = createMorpheme(word.languageId)
+    morpheme.tags = ['shared']
+    word.tags = ['shared']
+    p.morphemes.push(morpheme)
+    setLexiconTagColor(p, 'shared', '#123456')
+    word.tags = []
+    expect(pruneLexiconTagColors(p)).toBe(false)
+    for (const restored of [
+      parseProject(serializeProject(p)),
+      projectFromFolder(projectToFolder(p))
+    ])
+      expect(lexiconTagColor(restored, restored.morphemes[0].tags[0])).toBe('#123456')
+    morpheme.tags = ['renamed']
+    followLexiconTagRename(p, 'shared', 'renamed')
+    expect(lexiconTagColor(p, 'renamed')).toBe('#123456')
+    expect(lexiconTagColor(p, 'shared')).toBeUndefined()
+    morpheme.tags = []
+    expect(pruneLexiconTagColors(p)).toBe(true)
+  })
   it('shares a tag color across records and languages but not separate projects', () => {
     const { p, word } = fixture()
     word.tags = ['shared']

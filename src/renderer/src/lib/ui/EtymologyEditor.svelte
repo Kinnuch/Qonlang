@@ -13,7 +13,7 @@
   } from '$lib/core/compoundBuilder'
   import { projectState } from '$lib/state/project.svelte'
   import HelpDot from './HelpDot.svelte'
-  import { morphemeLabel } from '$lib/core/etymology'
+  import { morphemeLabel, sourceForm } from '$lib/core/etymology'
   import { newId } from '$lib/core/factory'
   import {
     ETYMOLOGY_TYPES,
@@ -23,7 +23,9 @@
     type Project
   } from '$lib/core/model'
   import ReferencePicker from './ReferencePicker.svelte'
-  import { Plus, X, ArrowRight } from '@lucide/svelte'
+  import { sortable } from './sortable.svelte'
+  import { reorderEtymologySources } from '$lib/core/recordOrder'
+  import { Plus, X, ArrowRight, GripVertical, ChevronUp, ChevronDown } from '@lucide/svelte'
 
   let {
     etymology = $bindable(),
@@ -65,8 +67,9 @@
       const word = source.record,
         pos = compoundPos.get(word.posId ?? '')
       return {
-        form: word?.lemma ?? '',
+        form: ref.form ?? word?.lemma ?? '',
         detail: [
+          ref.formKey !== undefined ? t('compoundForms.from', { lemma: word.lemma }) : '',
           pos?.abbr || pickText(pos?.name ?? {}, glossLangs),
           pickText(word?.senses[0]?.definition ?? {}, glossLangs)
         ]
@@ -108,13 +111,17 @@
       const m = project.morphemes.find((x) => x.id === s.id)
       return m ? morphemeLabel(m) : ''
     }
-    if (s.kind === 'lexeme') return project.lexemes.find((m) => m.id === s.id)?.lemma ?? ''
+    if (s.kind === 'lexeme') return sourceForm(project, s)
     return s.form
   }
   function choose(i: number, id: Id): void {
     const src = etymology.sources[i]
     if (!src || src.kind === 'external') return
     src.id = id
+    if (src.kind === 'lexeme') {
+      delete src.formKey
+      delete src.form
+    }
     syncRelations()
     onchange()
   }
@@ -132,6 +139,13 @@
   function removeSource(i: number): void {
     etymology.sources.splice(i, 1)
     onchange()
+  }
+  function reorderSource(from: number, to: number): void {
+    if (
+      projectState.project === project &&
+      reorderEtymologySources(project, ownerId, etymology, from, to)
+    )
+      onchange()
   }
   function addStage(): void {
     etymology.stages.push({ id: newId(), form: '', type: '', notes: '' })
@@ -224,8 +238,15 @@
     </section>
   {/if}
 
-  {#each etymology.sources as s, i (i)}
-    <div class="row src" data-source-index={i}>
+  {#each etymology.sources as s, i (s)}
+    <div
+      class="row src"
+      data-source-index={i}
+      {...sortable('ety-sources:' + ownerId, i, reorderSource)}
+    >
+      <span class="muted" data-source-drag title={t('recordOrder.dragSources')}
+        ><GripVertical size={14} /></span
+      >
       {#if s.kind === 'external'}
         <span class="badge">{t('lexicon.sourceKinds.external')}</span>
         <input
@@ -260,6 +281,24 @@
           onpick={(id) => choose(i, id)}
         />
       {/if}
+      <button
+        type="button"
+        class="btn ghost icon sm"
+        data-source-up
+        aria-label={t('lexicon.moveUp')}
+        title={t('lexicon.moveUp')}
+        disabled={projectState.readOnly || i === 0}
+        onclick={() => reorderSource(i, i - 1)}><ChevronUp size={13} /></button
+      >
+      <button
+        type="button"
+        class="btn ghost icon sm"
+        data-source-down
+        aria-label={t('lexicon.moveDown')}
+        title={t('lexicon.moveDown')}
+        disabled={projectState.readOnly || i === etymology.sources.length - 1}
+        onclick={() => reorderSource(i, i + 1)}><ChevronDown size={13} /></button
+      >
       <button class="btn ghost icon sm" onclick={() => removeSource(i)}><X size={14} /></button>
     </div>
   {/each}

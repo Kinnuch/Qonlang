@@ -6,6 +6,7 @@ import type { Language, Phoneme, Phonotactics, Project, StressPosition } from '$
 import type { ParseOptions, SyllableScheme } from '../sca/parse'
 import { inferFeatures } from '$lib/ipa/features'
 import { canonicalG, gEquivalent, hasEquivalentG } from '$lib/ipa/equivalence'
+import { recognizeStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
 import { NUCLEUS_CLASS, CONSONANT_CLASS, createNucleusMatcher, prepareUnitMatcher } from './nuclei'
 export { stripMarks, syllableNucleusMatch, isSyllableNucleus } from './nuclei'
 import {
@@ -433,6 +434,7 @@ export function languageParseOptions(
     replacements,
     morphemes,
     syllables: syllableScheme(lang, replacements),
+    stressSymbols: stressSymbols(lang, project),
     // `-@ 别的音变 : 阶段 .. 阶段`：按名字找那一套（引用的那套按它自己绑的语言解析）
     resolveInclude: project
       ? (name: string) => {
@@ -603,8 +605,10 @@ export function phonotacticsFromInventory(lang: Language): {
  */
 export function analyzeWord(
   lang: Language,
-  ipa: string
+  ipa: string,
+  project?: Project
 ): { segments: string[]; syllables: Syllable[]; stress: number; text: string } {
+  ipa = recognizeStressSymbols(ipa, stressSymbols(lang, project))
   const nuclei = nucleusSet(lang)
   const inventory = new Set([...lang.phonemes.map((p) => p.symbol), ...nuclei])
   const consonants = consonantSet(lang)
@@ -663,7 +667,8 @@ export function analyzeWord(
   if (
     primary < 0 &&
     !secondary.size &&
-    (lang.prosody.type === 'stress' || lang.prosody.type === 'pitch')
+    (lang.prosody.type === 'stress' ||
+      (lang.prosody.type === 'pitch' && !lang.prosody.pitchPatterns?.length))
   )
     primary = syllables.some((s) => s.nucleus.length)
       ? stressIndex(syllables, lang.prosody.stressPosition)

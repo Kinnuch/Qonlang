@@ -1,4 +1,53 @@
 export default {
+  compoundForms: { from: 'Forma flexionada guardada de {lemma}' },
+  recentProjects: {
+    actions: 'Gestionar «{name}»',
+    rename: 'Cambiar nombre del proyecto',
+    move: 'Mover archivo de proyecto…',
+    reveal: 'Mostrar en la carpeta',
+    remove: 'Quitar de proyectos recientes',
+    trash: 'Mover a la papelera',
+    renameTitle: 'Cambiar nombre del proyecto (el archivo conserva {file})',
+    trashBody: '¿Mover este archivo de proyecto a la papelera?\n{path}',
+    errors: {
+      'not-recent': 'La lista ha cambiado. Selecciona el proyecto de nuevo.',
+      unsupported:
+        'Esta acción requiere un proyecto completo en un único archivo compatible. Puedes mostrar su carpeta o quitarlo de recientes.',
+      busy: 'El proyecto está en uso. Ciérralo y vuelve a intentarlo.',
+      changed: 'El archivo ha cambiado. Selecciona de nuevo el proyecto.',
+      exists: 'Ya existe un archivo con ese nombre en el destino.',
+      missing: 'No se encontró el archivo del proyecto.',
+      invalid: 'Introduce un nombre o un destino válido.',
+      io: 'Verifica el archivo y los permisos.',
+      'desktop-only': 'La gestión de archivos requiere la aplicación de escritorio.'
+    }
+  },
+  recordOrder: {
+    dragSources: 'Arrastre para ordenar las fuentes o use los botones de subir y bajar.',
+    dragSenses: 'Arrastre para ordenar los sentidos o use los botones de subir y bajar.'
+  },
+  morphemeColors: {
+    bulkHint:
+      'Las etiquetas nuevas se añaden a todos los morfemas seleccionados; al quitar una, se elimina de todos. Las etiquetas del mismo nombre comparten un color en el proyecto.'
+  },
+  sentenceLinePairs: {
+    enable: 'Emparejar traducciones por línea',
+    original: 'Texto original (una frase por línea)',
+    translation: 'Traducción (mismos números de línea)',
+    language: 'Idioma de traducción (p. ej., es)',
+    placeholder:
+      'Escriba cada traducción en su línea correspondiente. Mantenga líneas vacías donde no haya traducción.',
+    counts:
+      '{originals} líneas originales, {translations} traducidas; {empty} frases sin traducción.',
+    badLanguage: 'Introduzca un idioma de glosa existente o un código válido, como es o x-notes.',
+    orphans:
+      'Hay {n} líneas traducidas sin original. Añada el original o elimine las traducciones sobrantes.',
+    rowTranslation: 'Traducción de la línea {n}'
+  },
+  changelogPreview: {
+    hidden: 'No se muestran aquí {n} versiones anteriores.',
+    full: 'Ver todo el historial de cambios'
+  },
   corpusTextImport: {
     open: 'Importar líneas',
     lines: 'Una oración por línea',
@@ -500,7 +549,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto.'
     },
@@ -2301,6 +2350,56 @@ export default {
     exportTemplate: 'Exportar texto',
     exported: 'Exportado'
   },
+  prosodyNotation: {
+    title: 'Símbolos de acento',
+    primary: 'Acento primario',
+    secondary: 'Acento secundario',
+    standardPrimary: 'Acento primario IPA estándar',
+    standardSecondary: 'Acento secundario IPA estándar',
+    symbol: 'Símbolo nuevo',
+    invalid:
+      'Introduzca de uno a cuatro símbolos prefijos independientes, sin letras base, cifras, marcas combinantes ni límites de palabra.',
+    overrideLanguage: 'Definir símbolos para este idioma',
+    hint: 'Los símbolos preceden a la sílaba acentuada. Se heredan los ajustes del proyecto salvo indicación contraria. Solo cambian la visualización y el reconocimiento de entradas IPA explícitas; la escritura se conserva. El almacenamiento y las reglas usan ˈ y ˌ de IPA estándar, que siguen admitiéndose.'
+  },
+  pitchAccent: {
+    title: 'Patrones de acento tonal',
+    kind: 'Tipo de patrón',
+    unit: 'Unidad de cómputo',
+    syllable: 'Sílaba',
+    mora: 'Mora',
+    fallAt: 'Descenso tras la unidad',
+    levels: 'Secuencia tonal (H / L)',
+    after: 'Altura posterior a la palabra',
+    default: 'Patrón predeterminado',
+    none: 'Sin patrón tonal',
+    allCodas: 'Contar cada unidad de coda como una mora',
+    moraCodas: 'Codas contadas como una mora',
+    wordPattern: 'Patrón tonal de esta palabra',
+    inherit: 'Usar el valor del idioma',
+    missing: 'Patrón eliminado; seleccione otro',
+    contour: 'Contorno tonal',
+    hint: 'Añada y edite varios patrones y asígnelos a las entradas. H es alto y L bajo; una secuencia corta prolonga su último nivel. Se usan los núcleos IPA reales aunque la división silábica esté oculta.',
+    moraHint:
+      'Las vocales largas añaden una mora; la semilongitud se conserva sin añadir una mora completa. Las vocales compuestas se dividen por sus componentes. Cuente todas las codas o indique una lista.',
+    followingHint:
+      'El punto hueco representa una unidad posterior ajena a la palabra. Las flechas naranjas señalan los descensos y distinguen el patrón llano del final, incluso con una sola mora.',
+    wordHint:
+      'La asignación no reescribe la palabra ni la pronunciación. La posición de caída medial puede especificarse por palabra.',
+    following: '(+)',
+    kinds: {
+      flat: 'Llano',
+      head: 'Caída inicial',
+      medial: 'Caída medial',
+      final: 'Caída final',
+      custom: 'Personalizado'
+    }
+  },
+  ipaSlots: {
+    add: 'Añadir {name}',
+    enter: 'Introduzca el símbolo IPA o personalizado de esta consonante.',
+    impossible: 'Articulación marcada como imposible en la tabla IPA oficial'
+  },
   phonology: {
     hiatusHint:
       'Las vocales adyacentes independientes tienen núcleos distintos: aa → a.a. Declare los diptongos o vocales largas multiletra como fonemas, miembros de V o núcleos fonotácticos. La plantilla limita ataques y codas sin fusionar vocales.',
@@ -3182,6 +3281,15 @@ export default {
     importBad: 'Esto no es un archivo de traducción de la interfaz',
     untitled: 'Traducción sin título',
     groups: {
+      recentProjects: 'Archivos de proyecto',
+      compoundForms: 'Fuentes flexionadas de compuestos',
+      recordOrder: 'Orden de fuentes y sentidos',
+      morphemeColors: 'Colores de etiquetas de morfemas',
+      sentenceLinePairs: 'Frases y traducciones por línea',
+      changelogPreview: 'Historial de la página inicial',
+      prosodyNotation: 'Símbolos de acento',
+      pitchAccent: 'Patrones de acento tonal',
+      ipaSlots: 'Patrones de acento tonal / IPA',
       corpusTextImport: 'Importación de texto del corpus',
       recordViews: 'Vista de registros',
       compoundJoin: 'Ajustes de unión',

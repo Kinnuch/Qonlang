@@ -6,6 +6,7 @@
   import { etymologyTypeLabel } from '$lib/ui/labels'
   import { fiveRows } from '$lib/ui/fiveRows'
   import { valueLabel } from '$lib/engine/morph/allomorph'
+  import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
 
   let {
     morpheme,
@@ -49,7 +50,11 @@
     {#if features.length || morpheme.tags.length}
       <div class="chips">
         {#each features as f (f.key)}<span class="chip">{f.label}</span>{/each}
-        {#each morpheme.tags as tg (tg)}<span class="chip tag">{tg}</span>{/each}
+        {#each morpheme.tags as tg (tg)}<span
+            class="chip tag"
+            data-morpheme-tag={tg}
+            style={badgeColorStyle(lexiconTagColor(project, tg))}>{tg}</span
+          >{/each}
       </div>
     {/if}
   </header>

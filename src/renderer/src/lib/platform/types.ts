@@ -18,6 +18,14 @@ import type { CustomLocale } from '$lib/i18n/index.svelte'
 import type { GraphSettings } from '$lib/ui/graphSettings'
 import type { RecordViewMode, RecordViewPage } from '$lib/ui/recordViews'
 import type { ContextMenuRequest } from '../../../../shared/context-menu'
+import type { RecentProjectRequest, RecentProjectResult } from '../../../../shared/recent-projects'
+export type {
+  RecentProjectInfo,
+  RecentProjectRequest,
+  RecentProjectResult,
+  RecentProjectAction,
+  RecentProjectError
+} from '../../../../shared/recent-projects'
 export type { ContextMenuItem, ContextMenuRequest } from '../../../../shared/context-menu'
 
 export type MenuAction =
@@ -327,6 +335,9 @@ export interface PlatformAPI {
   getRecent(): Promise<RecentEntry[]>
   addRecent(entry: RecentEntry): Promise<void>
   clearRecent(): Promise<void>
+  manageRecent(request: RecentProjectRequest): Promise<RecentProjectResult>
+  /** 仅用于保护首页文件管理，不影响打开或编辑的权限。 */
+  setActiveProject(target: SaveTarget | null): Promise<void>
 
   getPrefs(): Promise<Prefs>
   setPrefs(p: Prefs): Promise<void>

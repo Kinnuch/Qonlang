@@ -1,4 +1,54 @@
 export default {
+  compoundForms: { from: 'Forme fléchie enregistrée de {lemma}' },
+  recentProjects: {
+    actions: 'Gérer « {name} »',
+    rename: 'Renommer le projet',
+    move: 'Déplacer le fichier…',
+    reveal: 'Afficher dans le dossier',
+    remove: 'Retirer des projets récents',
+    trash: 'Mettre à la corbeille',
+    renameTitle: 'Renommer le projet (le fichier garde le nom {file})',
+    trashBody: 'Mettre ce fichier de projet à la corbeille ?\n{path}',
+    errors: {
+      'not-recent': 'La liste a changé. Sélectionnez de nouveau le projet.',
+      unsupported:
+        'Cette action nécessite un projet complet dans un seul fichier pris en charge. Vous pouvez afficher son dossier ou retirer son entrée.',
+      busy: 'Ce projet est ouvert. Fermez-le et réessayez.',
+      changed: 'Le fichier a changé. Sélectionnez de nouveau le projet.',
+      exists: 'Ce nom de fichier existe déjà à destination.',
+      missing: 'Fichier de projet introuvable.',
+      invalid: 'Saisissez un nom ou une destination valide.',
+      io: 'Vérifiez le fichier et ses autorisations.',
+      'desktop-only': 'La gestion des fichiers nécessite l’application de bureau.'
+    }
+  },
+  recordOrder: {
+    dragSources: 'Faites glisser pour réordonner les sources, ou utilisez les boutons haut/bas.',
+    dragSenses: 'Faites glisser pour réordonner les sens, ou utilisez les boutons haut/bas.'
+  },
+  morphemeColors: {
+    bulkHint:
+      'Les nouveaux tags sont ajoutés à tous les morphèmes sélectionnés ; retirer un tag le retire de tous. Les tags de même nom partagent une couleur dans le projet.'
+  },
+  sentenceLinePairs: {
+    enable: 'Associer les traductions par ligne',
+    original: 'Texte original (une phrase par ligne)',
+    translation: 'Traduction (mêmes numéros de ligne)',
+    language: 'Langue de traduction (ex. fr)',
+    placeholder:
+      'Saisissez chaque traduction sur la ligne correspondante. Gardez les lignes vides sans traduction.',
+    counts:
+      '{originals} lignes originales, {translations} lignes traduites ; {empty} phrases sans traduction.',
+    badLanguage:
+      'Saisissez une langue de glose existante ou un code valide, tel que fr ou x-notes.',
+    orphans:
+      '{n} lignes traduites n’ont pas de texte original. Complétez les originaux ou supprimez les traductions en trop.',
+    rowTranslation: 'Traduction de la ligne {n}'
+  },
+  changelogPreview: {
+    hidden: '{n} versions antérieures ne sont pas affichées ici.',
+    full: 'Voir tout le journal des modifications'
+  },
   corpusTextImport: {
     open: 'Importer des lignes',
     lines: 'Une phrase par ligne',
@@ -504,7 +554,7 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer une étiquette de morphème, de déplacer des sens et d’associer les traductions ligne par ligne.',
       tsahun:
         'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet.'
     },
@@ -2305,6 +2355,56 @@ export default {
     exportTemplate: 'Exporter le texte',
     exported: 'Exporté'
   },
+  prosodyNotation: {
+    title: 'Symboles d’accent',
+    primary: 'Accent principal',
+    secondary: 'Accent secondaire',
+    standardPrimary: 'Accent principal IPA standard',
+    standardSecondary: 'Accent secondaire IPA standard',
+    symbol: 'Nouveau symbole',
+    invalid:
+      'Saisissez un à quatre symboles préfixés, sans lettre de base, chiffre, signe combinant ni frontière de mot.',
+    overrideLanguage: 'Définir les symboles pour cette langue',
+    hint: 'Les symboles précèdent la syllabe accentuée. Les réglages du projet sont hérités par défaut. Seuls l’affichage et la reconnaissance des entrées IPA explicites changent ; l’orthographe reste intacte. Le stockage et la syntaxe des règles utilisent ˈ et ˌ en IPA standard, toujours acceptés en entrée.'
+  },
+  pitchAccent: {
+    title: 'Modèles d’accent tonal',
+    kind: 'Type de modèle',
+    unit: 'Unité de comptage',
+    syllable: 'Syllabe',
+    mora: 'More',
+    fallAt: 'Descente après l’unité',
+    levels: 'Séquence de hauteurs (H / L)',
+    after: 'Hauteur après le mot',
+    default: 'Modèle par défaut',
+    none: 'Aucun modèle',
+    allCodas: 'Compter chaque unité de coda comme une more',
+    moraCodas: 'Codas comptées comme une more',
+    wordPattern: 'Modèle tonal de ce mot',
+    inherit: 'Hériter du modèle de la langue',
+    missing: 'Modèle supprimé ; veuillez choisir',
+    contour: 'Courbe de hauteur',
+    hint: 'Ajoutez et modifiez plusieurs modèles, puis attribuez-les aux entrées. H signifie haut, L bas ; une séquence courte prolonge son dernier niveau. Les noyaux IPA réels sont utilisés même si l’affichage syllabique est désactivé.',
+    moraHint:
+      'Une voyelle longue ajoute une more ; le signe de demi-longueur reste visible sans ajouter une more entière. Les voyelles composées sont divisées selon leurs composantes. Comptez toutes les codas ou définissez une liste.',
+    followingHint:
+      'Le point creux représente une unité suivante, absente du mot. Les flèches orange indiquent les chutes et distinguent le modèle plat du modèle final, même pour une seule more.',
+    wordHint:
+      'L’attribution ne modifie ni l’orthographe ni la prononciation. La position de chute médiane peut être précisée pour chaque mot.',
+    following: '(+)',
+    kinds: {
+      flat: 'Plat',
+      head: 'Chute initiale',
+      medial: 'Chute médiane',
+      final: 'Chute finale',
+      custom: 'Personnalisé'
+    }
+  },
+  ipaSlots: {
+    add: 'Ajouter {name}',
+    enter: 'Saisissez le symbole IPA ou personnalisé de cette consonne.',
+    impossible: 'Articulation indiquée impossible dans le tableau IPA officiel'
+  },
   phonology: {
     hiatusHint:
       'Les voyelles adjacentes indépendantes ont des noyaux distincts : aa → a.a. Déclarez les diphtongues ou voyelles longues multilettres comme phonèmes, membres de V ou noyaux phonotactiques. Le gabarit limite les attaques et codas sans fusionner les voyelles.',
@@ -3191,6 +3291,15 @@ export default {
     importBad: 'Ce n’est pas un fichier de traduction de l’interface',
     untitled: 'Traduction sans titre',
     groups: {
+      recentProjects: 'Fichiers de projet',
+      compoundForms: 'Sources fléchies des composés',
+      recordOrder: 'Ordre des sources et des sens',
+      morphemeColors: 'Couleurs des tags de morphèmes',
+      sentenceLinePairs: 'Phrases et traductions par ligne',
+      changelogPreview: 'Journal de la page d’accueil',
+      prosodyNotation: 'Symboles d’accent',
+      pitchAccent: 'Modèles d’accent tonal',
+      ipaSlots: 'Modèles d’accent tonal / IPA',
       corpusTextImport: 'Import de texte du corpus',
       recordViews: 'Affichage des éléments',
       compoundJoin: 'Ajustements de jonction',

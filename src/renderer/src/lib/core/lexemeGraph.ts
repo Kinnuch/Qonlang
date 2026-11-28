@@ -147,8 +147,8 @@ function formResolver(project: Project): {
     // 此处沿用原解析器的清理边界，不把存下的词形改写为查询键。
     const clean = item.form.replace(/^[-=*·]+|[-=·]+$/g, '')
     for (const scope of ['*', item.languageId]) {
-      remember(exact, scope, canonicalG(clean), item.key)
-      remember(lower, scope, canonicalG(clean.toLowerCase()), item.key)
+      remember(exact, scope, canonicalG(clean.normalize('NFC')), item.key)
+      remember(lower, scope, canonicalG(clean.normalize('NFC').toLowerCase()), item.key)
       remember(folded, scope, fold(clean), item.key)
     }
     const ignore = ignores.get(item.languageId) ?? ''
@@ -167,8 +167,8 @@ function formResolver(project: Project): {
       const lang = language(name),
         scope = lang?.id ?? '*'
       const hit =
-        exact.get(tuple(scope, canonicalG(clean))) ??
-        lower.get(tuple(scope, canonicalG(clean.toLowerCase()))) ??
+        exact.get(tuple(scope, canonicalG(clean.normalize('NFC')))) ??
+        lower.get(tuple(scope, canonicalG(clean.normalize('NFC').toLowerCase()))) ??
         folded.get(tuple(scope, fold(clean)))
       if (hit) return hit
       if (lang) {
@@ -273,12 +273,16 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
     reverse.get(key)!.add(group)
   }
   const morphemeForms = new Map<string, string[]>()
+  const preciseMorphemeForms = new Map<string, string[]>()
   for (const m of project.morphemes) {
     const piece = fold(strip(m.form))
     if (!piece) continue
     const key = tuple(m.languageId, piece)
     if (!morphemeForms.has(key)) morphemeForms.set(key, [])
     morphemeForms.get(key)!.push(`m:${m.id}`)
+    const exact = tuple(m.languageId, canonicalG(strip(m.form).normalize('NFC').toLowerCase()))
+    if (!preciseMorphemeForms.has(exact)) preciseMorphemeForms.set(exact, [])
+    preciseMorphemeForms.get(exact)!.push(`m:${m.id}`)
   }
   const external = (
     language: string,
@@ -334,9 +338,14 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
           sourceEdge(part.key, owner.key, owner.ety, 'external', part.part, part.parts)
           // 旧图从语素侧还能找到自定义来源里的同语言同成分，保留这条反查路径。
           const lang = resolver.language(s.language)
-          if (lang)
-            for (const key of morphemeForms.get(tuple(lang.id, fold(strip(part.piece)))) ?? [])
+          if (lang) {
+            const exact = preciseMorphemeForms.get(
+              tuple(lang.id, canonicalG(strip(part.piece).normalize('NFC').toLowerCase()))
+            )
+            const fallback = morphemeForms.get(tuple(lang.id, fold(strip(part.piece)))) ?? []
+            for (const key of exact ?? (fallback.length === 1 ? fallback : []))
               sourceEdge(key, owner.key, owner.ety, 'morpheme')
+          }
         }
       }
     }

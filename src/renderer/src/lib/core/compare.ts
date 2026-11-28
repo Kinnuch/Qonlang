@@ -9,7 +9,7 @@
  * 都是纯函数，不碰界面，不写死任何语言。
  */
 import type { Etymology, Id, Lexeme, LocalizedText, Morpheme, Project } from './model'
-import { findLanguageByName, morphemeLabel, splitSourceForm } from './etymology'
+import { findLanguageByName, morphemeLabel, sourceForm, splitSourceForm } from './etymology'
 import { languageParseOptions } from '$lib/engine/phon'
 import { parseRuleText, revertReplacements, runRules, type RuleProgram } from '$lib/engine/sca'
 import { canonicalG } from '$lib/ipa/equivalence'
@@ -74,20 +74,26 @@ export interface CompareContext {
   lexemeById: Map<Id, Lexeme>
   morphemeById: Map<Id, Morpheme>
   /** 语言 id（或 * 表示所有语言）→ 折叠后的写法 → 词条或语素 */
-  forms: Map<string, Map<string, { kind: 'lexeme' | 'morpheme'; id: Id }>>
+  forms: Map<string, Map<string, { kind: 'lexeme' | 'morpheme'; id: Id } | null>>
   langByName: Map<string, Id | null>
   ancestors: Map<string, Map<string, number>>
 }
 
 export function compareContext(project: Project, langs: string[]): CompareContext {
-  const forms = new Map<string, Map<string, { kind: 'lexeme' | 'morpheme'; id: Id }>>()
+  const forms: CompareContext['forms'] = new Map()
   const put = (lang: string, form: string, v: { kind: 'lexeme' | 'morpheme'; id: Id }): void => {
-    const k = fold(strip(form))
-    if (!k) return
+    const clean = canonicalG(strip(form).normalize('NFC'))
+    if (!clean) return
     for (const bucket of [lang, '*']) {
       let m = forms.get(bucket)
       if (!m) forms.set(bucket, (m = new Map()))
-      if (!m.has(k)) m.set(k, v)
+      for (const key of ['=' + clean, '~' + clean.toLowerCase(), '?' + fold(clean)]) {
+        if (!m.has(key)) m.set(key, v)
+        else {
+          const current = m.get(key)
+          if (current && (current.id !== v.id || current.kind !== v.kind)) m.set(key, null)
+        }
+      }
     }
   }
   for (const l of project.lexemes) put(l.languageId, l.lemma, { kind: 'lexeme', id: l.id })
@@ -167,7 +173,12 @@ export function sourceParts(ctx: CompareContext, ety: Etymology): SourcePart[] {
   for (const s of ety.sources) {
     if (s.kind === 'lexeme') {
       const l = ctx.lexemeById.get(s.id)
-      if (l) out.push({ ref: lexemeRef(ctx, l), form: l.lemma, languageId: l.languageId })
+      if (l)
+        out.push({
+          ref: lexemeRef(ctx, l),
+          form: sourceForm(ctx.project, s),
+          languageId: l.languageId
+        })
     } else if (s.kind === 'morpheme') {
       const m = ctx.morphemeById.get(s.id)
       if (m) out.push({ ref: morphemeRef(ctx, m), form: m.form, languageId: m.languageId })
@@ -177,7 +188,12 @@ export function sourceParts(ctx: CompareContext, ety: Etymology): SourcePart[] {
       const list = pieces.length ? pieces : [strip(s.form)]
       for (const piece of list) {
         if (!piece) continue
-        const hit = ctx.forms.get(lid ?? '*')?.get(fold(strip(piece)))
+        const bucket = ctx.forms.get(lid ?? '*'),
+          clean = canonicalG(strip(piece).normalize('NFC'))
+        const hit =
+          bucket?.get('=' + clean) ??
+          bucket?.get('~' + clean.toLowerCase()) ??
+          bucket?.get('?' + fold(clean))
         if (hit?.kind === 'lexeme') {
           const l = ctx.lexemeById.get(hit.id)!
           out.push({ ref: lexemeRef(ctx, l), form: s.form, languageId: lid })
@@ -185,7 +201,7 @@ export function sourceParts(ctx: CompareContext, ety: Etymology): SourcePart[] {
           const m = ctx.morphemeById.get(hit.id)!
           out.push({ ref: morphemeRef(ctx, m), form: s.form, languageId: lid })
         } else {
-          const key = `x:${s.language.trim().toLowerCase()}|${fold(piece)}`
+          const key = `x:${s.language.trim().toLowerCase()}|${canonicalG(piece.normalize('NFC').toLowerCase())}`
           let r = ctx.refs.get(key)
           if (!r) {
             r = {

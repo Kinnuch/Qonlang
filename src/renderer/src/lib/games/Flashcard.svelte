@@ -16,7 +16,9 @@
   let again = $state<GameWord[]>([])
   let known = $state(0)
 
-  const all = $derived(gameWords(project, language.id, {}, (w) => splitLetters(w, units)))
+  const all = $derived(
+    gameWords(project, language.id, { fullDefinition: true }, (w) => splitLetters(w, units))
+  )
   const deck = $derived(shuffle(all, makeRandom(seed)))
   const card = $derived<GameWord | null>(deck[at] ?? again[at - deck.length] ?? null)
   const total = $derived(deck.length + again.length)
@@ -101,6 +103,9 @@
     font-size: 34px;
   }
   .meaning {
+    max-width: 100%;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
     font-size: 24px;
     text-align: center;
   }

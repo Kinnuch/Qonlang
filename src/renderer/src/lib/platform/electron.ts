@@ -164,6 +164,11 @@ export const electronPlatform: PlatformAPI = {
   async clearRecent() {
     await bridge().invoke('recent:clear')
   },
+  manageRecent: (request) =>
+    bridge().invoke('recent:manage', request) as ReturnType<PlatformAPI['manageRecent']>,
+  async setActiveProject(target) {
+    await bridge().invoke('project:active', target?.path ?? null)
+  },
 
   async getPrefs() {
     const p = (await bridge().invoke('prefs:get')) as Partial<Prefs> | null

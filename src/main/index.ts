@@ -12,13 +12,17 @@ import {
   screen,
   type MenuItemConstructorOptions
 } from 'electron'
-import { join, basename, dirname } from 'path'
+import { join, basename, dirname, isAbsolute } from 'path'
+import lockfile from 'proper-lockfile'
+import { ProjectActivity } from './project-activity'
+import { RecentProjectManager } from './recent-projects'
 import { startMcpServer, type McpServerHandle, type McpTool } from './mcp'
 import { nativeLabel, pickLocale } from './locale'
 import { AccountClient } from './account'
 import { atomicWrite, projectContentHash, writeProjectFile } from './project-files'
 import { SUPPORT_PAYMENT_MODE } from '../shared/support-mode'
 import { validContextMenu } from '../shared/context-menu'
+import { installMacZoomOut } from './mac-zoom'
 import { decodeTextFile } from '../shared/text-file'
 import { pathToFileURL } from 'node:url'
 import {
@@ -77,6 +81,8 @@ const GUIDE_URL = 'https://kinnuch.github.io/cerf/qonlang/'
 /** 使用指南：中文界面打开中文版，其余打开英文版 */
 const guideUrlFor = (locale: string): string => GUIDE_URL + (locale.startsWith('zh') ? '' : 'en/')
 const RECENT_MAX = 10
+const projectActivity = new ProjectActivity()
+process.on('exit', () => projectActivity.clearSync())
 const rendererEntry = rendererEntryUrl(
   pathToFileURL(join(__dirname, '../renderer/index.html')).href,
   is.dev ? process.env['ELECTRON_RENDERER_URL'] : undefined
@@ -309,6 +315,22 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
 async function writeJson(file: string, v: unknown): Promise<void> {
   await fs.mkdir(dirname(file), { recursive: true })
   await fs.writeFile(file, JSON.stringify(v, null, 2), 'utf8')
+}
+/** 最近列表的短事务共用锁，跨窗口更新不覆盖别的记录。 */
+async function mutateRecent(change: (list: RecentEntry[]) => RecentEntry[]): Promise<void> {
+  await fs.mkdir(userData(), { recursive: true })
+  const release = await lockfile.lock(recentFile(), {
+    realpath: false,
+    stale: 30000,
+    retries: { retries: 100, minTimeout: 20, maxTimeout: 100, factor: 1.2 }
+  })
+  try {
+    const raw = await readJson<RecentEntry[]>(recentFile(), [])
+    const next = change(Array.isArray(raw) ? raw : []).slice(0, RECENT_MAX)
+    await atomicWrite(recentFile(), JSON.stringify(next, null, 2))
+  } finally {
+    await release()
+  }
 }
 
 export interface UpdateInfo {
@@ -932,6 +954,7 @@ function createWindow(): void {
   mainWindow.on('move', rememberBounds)
   mainWindow.on('maximize', rememberBounds)
   mainWindow.on('unmaximize', rememberBounds)
+  if (process.platform === 'darwin') installMacZoomOut(mainWindow.webContents)
   mainWindow.on('close', () => saveWindowState())
 
   mainWindow.on('close', (e) => {
@@ -1110,6 +1133,14 @@ function registerIpc(): void {
     readOnlyOpen = on
     if (on && app.isPackaged) mainWindow?.webContents.closeDevTools()
   })
+  ipcMain.handle('project:active', async (_e, path: unknown) => {
+    if (path === null) {
+      await projectActivity.setActive(null)
+      return
+    }
+    if (typeof path === 'string' && isAbsolute(path) && fileStamps.has(path))
+      await projectActivity.setActive(path)
+  })
   ipcMain.handle('app:closeNow', () => {
     forceClose = true
     dirty = false
@@ -1263,13 +1294,31 @@ function registerIpc(): void {
     return alive
   })
   ipcMain.handle('recent:add', async (_e, entry: RecentEntry) => {
-    const list = (await readJson<RecentEntry[]>(recentFile(), [])).filter(
-      (r) => r.path !== entry.path
+    if (
+      !entry ||
+      typeof entry.path !== 'string' ||
+      !isAbsolute(entry.path) ||
+      typeof entry.name !== 'string' ||
+      typeof entry.openedAt !== 'string'
     )
-    list.unshift(entry)
-    await writeJson(recentFile(), list.slice(0, RECENT_MAX))
+      return
+    await mutateRecent((list) => [entry, ...list.filter((r) => r.path !== entry.path)])
   })
-  ipcMain.handle('recent:clear', async () => writeJson(recentFile(), []))
+  ipcMain.handle('recent:clear', async () => mutateRecent(() => []))
+  const recentProjects = new RecentProjectManager({
+    getRecent: () => readJson<RecentEntry[]>(recentFile(), []),
+    mutateRecent,
+    activity: projectActivity,
+    chooseDirectory: async () => {
+      const result = await dialog.showOpenDialog(mainWindow!, {
+        properties: ['openDirectory', 'createDirectory']
+      })
+      return result.canceled ? null : (result.filePaths[0] ?? null)
+    },
+    reveal: (path) => shell.showItemInFolder(path),
+    trash: (path) => shell.trashItem(path)
+  })
+  ipcMain.handle('recent:manage', (_e, request: unknown) => recentProjects.handle(request))
 
   ipcMain.handle('fonts:list', async () => {
     await fs.mkdir(fontsDir(), { recursive: true })

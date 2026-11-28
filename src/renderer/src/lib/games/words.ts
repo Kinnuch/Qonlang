@@ -14,13 +14,14 @@ export interface GameWord {
   lexemeId: Id
   /** 词头（几个异写时取第一个） */
   word: string
-  /** 释义（第一个义项的第一小段） */
+  /** 单词卡展示完整义项；猜词、填字等使用简短提示。 */
   gloss: string
   posId: Id | null
   tags: string[]
 }
 
 export interface WordFilter {
+  fullDefinition?: boolean
   /** 只要这些词类（空 = 不限） */
   posIds?: Id[]
   /** 只要带这些标签的（空 = 不限） */
@@ -37,7 +38,7 @@ export function firstVariant(text: string): string {
   return text.split(/[,，;；/]/)[0].trim()
 }
 
-/** 释义取第一小段：逗号、分号、括号前 */
+/** 猜词等小游戏取逗号、分号或顿号前的简短提示。 */
 export function shortMeaning(text: string): string {
   const cut = text.split(/[,，;；、]/)[0].trim()
   return cut || text.trim()
@@ -66,7 +67,7 @@ export function gameWords(
     out.push({
       lexemeId: l.id,
       word,
-      gloss: shortMeaning(def),
+      gloss: filter.fullDefinition ? def.trim() : shortMeaning(def),
       posId: l.posId ?? null,
       tags: [...l.tags]
     })

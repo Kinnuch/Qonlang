@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.3 · unreleased
+
+- Corpus hover cards prioritize spelling with its diacritics. Line import can pair original sentences with a translation in the chosen language and preview the result by row.
+- Stabilized scrolling in the lexicon and reset the list for a new search. Flashcards show the complete definition even with commas inside parentheses. On macOS, Command with the minus or keypad subtract key zooms out.
+- Customize stress marks, define pitch accent patterns and assign them to entries. Add special sounds from vacant consonant chart cells, including lateral affricates. Existing character panel sections now include more phonetic superscripts, subscripts and superscript small capitals.
+- Recent project cards offer rename, move, reveal and delete actions. The start page shows the latest ten changelog entries and a link to the complete history with the number of remaining versions.
+- Morpheme tags support colors. Drag to reorder senses and etymology sources. Compound etymology suggestions now also match saved inflected forms.
+
 ## 1.1.2 · 2026-11-27
 
 - Create a compound from two existing entries in the Add entry menu. Preview the spelling and save links to both sources. For an existing word, choose a two- or three-part etymology from entries and morphemes in the same language.

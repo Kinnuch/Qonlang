@@ -31,6 +31,8 @@
   import GuideLink from '$lib/ui/GuideLink.svelte'
   import AppSettings from '$lib/ui/AppSettings.svelte'
   import HelpDot from '$lib/ui/HelpDot.svelte'
+  import StressSymbolsEditor from '$lib/ui/StressSymbolsEditor.svelte'
+  import { stressSymbols } from '$lib/core/stressSymbols'
   import { filterRows } from '$lib/ui/filterRows'
   import { pluginHost } from '$lib/plugins/host.svelte'
   import { BUILTIN_PLUGINS } from '$lib/plugins/builtin'
@@ -367,6 +369,16 @@
 
   <h2 class="cat">{t('settings.project')}</h2>
   <div class="groups" data-tour="settings-project">
+    <section class="card group" data-project-stress-symbols>
+      <StressSymbolsEditor
+        value={stressSymbols(null, project)}
+        disabled={projectState.readOnly}
+        onchange={(v) => {
+          project.settings.stressSymbols = v
+          projectState.touch()
+        }}
+      />
+    </section>
     <section class="card group" use:filterRows={{ q: ui.search, sel: ':scope > .grid > *' }}>
       <h3><FileText size={15} />{t('settings.groups.info')}</h3>
       <div class="grid">

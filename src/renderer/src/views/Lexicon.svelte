@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
+  import { sortable } from '$lib/ui/sortable.svelte'
+  import { reorderLexemeSenses } from '$lib/core/recordOrder'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import { copyRecords, pasteRecords } from '$lib/state/recordClipboard.svelte'
   import { deletable } from '$lib/ui/deletable'
@@ -33,6 +35,14 @@
   import { lexemesToRows, morphemesToRows } from '$lib/importers/csvImport'
   import { parseLexc, mergeLexicanter, type LexcFile } from '$lib/importers/lexicanter'
   import { derivePronunciations, pronunciationOf } from '$lib/core/pronounce'
+  import {
+    displayStressSymbols,
+    recognizeStressSymbols,
+    stressSymbols
+  } from '$lib/core/stressSymbols'
+  import LexemePitchEditor from '$lib/ui/LexemePitchEditor.svelte'
+  import PitchContour from '$lib/ui/PitchContour.svelte'
+  import { lexemePitchIpa } from '$lib/core/pitchAccent'
   import { etymologyOrigin } from '$lib/core/etymology'
   import {
     customFieldScript,
@@ -123,6 +133,7 @@
     ArrowLeft,
     Wand2,
     RotateCcw,
+    GripVertical,
     ChevronUp,
     ChevronDown,
     ChevronRight,
@@ -542,6 +553,16 @@
   /** 表格只画看得见的那些行（几千条也不卡），滚动位置照旧 */
   const listIds = $derived(list.map((l) => l.id))
   const rows = new VirtualRows('lexicon', () => listIds)
+  let listQuery: string | undefined
+  $effect.pre(() => {
+    const current = query
+    if (listQuery !== undefined && current !== listQuery && listScroller) {
+      ui.cancelScrollRestore('lexicon')
+      listScroller.scrollTop = 0
+      rows.top = 0
+    }
+    listQuery = current
+  })
   const firstRowByLetter = $derived.by(() => {
     const first = new Map<string, number>()
     list.forEach((word, index) => {
@@ -1979,7 +2000,7 @@
     {/if}
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (键盘用户可将焦点留在滚动区，虚拟行换出后仍能逐条导航) -->
     <div
-      class="scroll"
+      class="scroll lexicon-list"
       bind:this={listScroller}
       tabindex="0"
       role="region"
@@ -2476,8 +2497,18 @@
       </div>
       {#each l.senses as s, i (s.id)}
         {@const ownParts = posParts(project, l.posId)}
-        <div class="sense card">
+        <div
+          class="sense card"
+          data-sense-id={s.id}
+          {...sortable('lexeme-senses:' + l.id, i, (from, to) => {
+            if (projectState.project === project && reorderLexemeSenses(project, l.id, from, to))
+              touch(l)
+          })}
+        >
           <div class="row">
+            <span class="muted" data-sense-drag title={t('recordOrder.dragSenses')}
+              ><GripVertical size={14} /></span
+            >
             <span class="num">{i + 1}</span>
             <select
               class="select sense-pos"
@@ -2508,7 +2539,30 @@
                   >{/each}
               {/if}
             </select>
-            <span class="grow"></span>{#if l.senses.length > 1}<button
+            <span class="grow"></span>
+            <button
+              type="button"
+              class="btn ghost icon sm"
+              data-sense-up
+              aria-label={t('lexicon.moveUp')}
+              title={t('lexicon.moveUp')}
+              disabled={projectState.readOnly || i === 0}
+              onclick={() => {
+                if (reorderLexemeSenses(project, l.id, i, i - 1)) touch(l)
+              }}><ChevronUp size={13} /></button
+            >
+            <button
+              type="button"
+              class="btn ghost icon sm"
+              data-sense-down
+              aria-label={t('lexicon.moveDown')}
+              title={t('lexicon.moveDown')}
+              disabled={projectState.readOnly || i === l.senses.length - 1}
+              onclick={() => {
+                if (reorderLexemeSenses(project, l.id, i, i + 1)) touch(l)
+              }}><ChevronDown size={13} /></button
+            >
+            {#if l.senses.length > 1}<button
                 class="btn ghost icon sm"
                 onclick={() => {
                   l.senses.splice(i, 1)
@@ -2697,11 +2751,15 @@
             >
             <input
               class="input data"
-              value={pronunciation?.ipa ?? ''}
+              data-lexeme-ipa={o.id}
+              value={displayStressSymbols(
+                pronunciation?.ipa ?? '',
+                stressSymbols(selLang, project)
+              )}
               oninput={(e) => {
                 const v = (e.currentTarget as HTMLInputElement).value
                 l.pronunciations[o.id] = {
-                  ipa: v,
+                  ipa: recognizeStressSymbols(v, stressSymbols(selLang, project)),
                   irregular: true
                 }
                 touch(l)
@@ -2722,6 +2780,21 @@
             >
           </div>
         {/each}
+        <LexemePitchEditor
+          language={selLang}
+          value={l.pitchAccent}
+          disabled={projectState.readOnly}
+          onchange={(v) => {
+            l.pitchAccent = v
+            touch(l)
+          }}
+        />
+        <PitchContour
+          language={selLang}
+          ipa={lexemePitchIpa(selLang, l, project)}
+          choice={l.pitchAccent}
+          {project}
+        />
       </div>
       <StressSettingsEditor
         value={l.stress}
@@ -3431,12 +3504,19 @@
     margin-inline-end: 3px;
   }
   .tbl tbody tr.vpad {
+    overflow-anchor: none;
     cursor: default;
     background: none;
   }
   .tbl tbody tr.vpad td {
     padding: 0;
     border: 0;
+  }
+  .lexicon-list {
+    scrollbar-gutter: stable;
+  }
+  .tbl thead {
+    overflow-anchor: none;
   }
   .card-actions {
     margin-bottom: 12px;

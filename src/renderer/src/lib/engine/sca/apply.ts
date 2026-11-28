@@ -11,6 +11,7 @@ import {
 } from './parse'
 import { annotate, assignStress, plainAnnotated, type Annotated } from './syllables'
 import { canonicalG, gMemberIndex } from '$lib/ipa/equivalence'
+import { recognizeStressSymbols } from '$lib/core/stressSymbols'
 
 export interface TraceEntry {
   line: number
@@ -47,6 +48,8 @@ export interface WordStress {
 }
 
 export interface RunOptions {
+  /** 正字法输入可能含同形字母/标点，不把自定义显示符号作为重音剥离。 */
+  recognizeStressSymbols?: boolean
   /** 正字法等明确要求时忽略匹配的大小写；规则文字、输出与实际捕获不改。 */
   caseInsensitive?: boolean
   /** 输入里的点号按字面保留（文字转写时句号是标点）；默认去掉，点号只用来隔开字母 */
@@ -477,6 +480,9 @@ function applySimultaneous(
 
 /** 对一个词运行整套规则 */
 export function runRules(program: RuleProgram, word: string, options: RunOptions = {}): RunResult {
+  const input = word
+  if (program.stressSymbols && options.recognizeStressSymbols !== false)
+    word = recognizeStressSymbols(word, program.stressSymbols)
   const keep = options.keepUnits?.length ? new Set(options.keepUnits) : null
   const replacements = keep
     ? program.replacements.filter(([, to]) => !keep.has(to))
@@ -592,7 +598,7 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       current = next
     }
   }
-  return { input: word, output: revertReplacements(current, replacements), stages, trace }
+  return { input, output: revertReplacements(current, replacements), stages, trace }
 }
 
 /** 词两头的标点（逗号、句号、引号……）：单独过规则，不挡住词首、词末（`kam,` 里的逗号） */
@@ -617,6 +623,8 @@ export function runRulesOnText(
   text: string,
   options: RunOptions = {}
 ): string {
+  if (program.stressSymbols && options.recognizeStressSymbols !== false)
+    text = recognizeStressSymbols(text, program.stressSymbols)
   const conv = (x: string): string =>
     x ? runRules(program, x, { ...options, trace: false }).output : ''
   return mapRuleWords(text, conv)
@@ -629,6 +637,8 @@ export function runSingleRule(
   word: string,
   options: RunOptions = {}
 ): string {
+  if (program.stressSymbols && options.recognizeStressSymbols !== false)
+    word = recognizeStressSymbols(word, program.stressSymbols)
   const inner = applyReplacements(
     word,
     program.replacements,
@@ -662,6 +672,8 @@ export function changedRuleResult(
   word: string,
   options: RunOptions = {}
 ): string | null {
+  if (program.stressSymbols && options.recognizeStressSymbols !== false)
+    word = recognizeStressSymbols(word, program.stressSymbols)
   const inner = applyReplacements(
     word,
     program.replacements,

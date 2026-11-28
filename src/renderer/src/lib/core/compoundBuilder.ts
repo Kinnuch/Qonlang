@@ -5,6 +5,8 @@ import { canonicalG } from '$lib/ipa/equivalence'
 export interface CompoundRef {
   kind: 'lexeme' | 'morpheme'
   id: Id
+  formKey?: string
+  form?: string
 }
 interface IndexedPart {
   ref: CompoundRef
@@ -25,6 +27,11 @@ export interface CompoundCombination {
   separators: string[]
 }
 const keyOf = (text: string): string => canonicalG(text.normalize('NFC').toLowerCase()).trim()
+const formVariants = (text: string): string[] =>
+  text
+    .split(/[,，;；/]+\s*/)
+    .map((form) => form.trim())
+    .filter(Boolean)
 export function prepareCompoundIndex(
   project: Project,
   languageId: Id,
@@ -33,22 +40,29 @@ export function prepareCompoundIndex(
   const byForm = new Map<string, IndexedPart[]>(),
     records = new Map<string, CompoundSourceRecord>(),
     seen = new Set<string>()
-  function add(source: CompoundSourceRecord, form: string): void {
+  function add(source: CompoundSourceRecord, form: string, formKey?: string): void {
     const { kind, record } = source,
       id = record.id
     if (id === options.excludeId) return
     const key = keyOf(form),
-      identity = JSON.stringify([kind, id, key])
+      identity = JSON.stringify([kind, id, formKey ?? '', key])
     if (!key || seen.has(identity)) return
     seen.add(identity)
     records.set(kind + ':' + id, source)
     const bucket = byForm.get(key) ?? []
-    bucket.push({ ref: { kind, id }, form: form.trim() })
+    bucket.push({
+      ref: { kind, id, ...(formKey !== undefined ? { formKey, form: form.trim() } : {}) },
+      form: form.trim()
+    })
     byForm.set(key, bucket)
   }
   for (const word of project.lexemes)
-    if (word.languageId === languageId && word.id !== options.excludeId)
+    if (word.languageId === languageId && word.id !== options.excludeId) {
       add({ kind: 'lexeme', record: word }, word.lemma)
+      for (const [slot, value] of Object.entries(word.forms))
+        for (const form of formVariants(value.surface))
+          add({ kind: 'lexeme', record: word }, form, slot)
+    }
   for (const morpheme of project.morphemes)
     if (
       morpheme.languageId === languageId &&
@@ -201,7 +215,21 @@ export function compoundSourcesValid(
         ref.kind === 'lexeme'
           ? project.lexemes.find((word) => word.id === ref.id)
           : project.morphemes.find((morpheme) => morpheme.id === ref.id)
-      return !!record && record.languageId === languageId
+      if (!record || record.languageId !== languageId) return false
+      if (ref.formKey !== undefined || ref.form !== undefined) {
+        if (
+          ref.kind !== 'lexeme' ||
+          typeof ref.formKey !== 'string' ||
+          typeof ref.form !== 'string'
+        )
+          return false
+        const current = (record as Lexeme).forms[ref.formKey]
+        return (
+          !!current &&
+          formVariants(current.surface).some((form) => keyOf(form) === keyOf(ref.form!))
+        )
+      }
+      return true
     })
   )
 }

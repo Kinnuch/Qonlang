@@ -23,6 +23,7 @@ export function sampleProgramForRule(program: RuleProgram, rule: ParsedRule): Ru
     replacements: program.replacements,
     syllables: program.syllables,
     hasStress: program.hasStress,
+    ...(program.stressSymbols ? { stressSymbols: program.stressSymbols } : {}),
     lines: [],
     steps: rule.simultaneous
       ? program.steps.filter(

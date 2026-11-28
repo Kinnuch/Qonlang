@@ -22,7 +22,8 @@ export const DEFAULT_DIMENSIONS = [
   'height',
   'backness',
   'round',
-  'syllabic'
+  'syllabic',
+  'lateral'
 ] as const
 
 /** 比较用的写法：去掉连音弧这类组合符，t͡s 与 ts 算同一个 */
@@ -46,6 +47,7 @@ export function defaultFeatures(symbol: string): Record<string, string> {
           voice: 'voiceless',
           place: PLACES[pi].en,
           manner: MANNERS[mi].en,
+          ...(MANNERS[mi].en.includes('lateral') ? { lateral: 'yes' } : {}),
           syllabic: 'no'
         }
       if (cell[1] && bare(cell[1]) === base)
@@ -54,6 +56,7 @@ export function defaultFeatures(symbol: string): Record<string, string> {
           voice: 'voiced',
           place: PLACES[pi].en,
           manner: MANNERS[mi].en,
+          ...(MANNERS[mi].en.includes('lateral') ? { lateral: 'yes' } : {}),
           syllabic: 'no'
         }
     }
@@ -99,7 +102,9 @@ export function diacriticFeatures(symbol: string): Record<string, string> {
   if (/̃/.test(symbol.normalize('NFD'))) f.nasal = 'yes'
   if (/ʲ/.test(symbol)) f.palatalized = 'yes'
   if (/ʷ/.test(symbol)) f.labialized = 'yes'
-  if (/̥/.test(symbol.normalize('NFD'))) f.voice = 'voiceless'
+  if (/[̥̊]/.test(symbol.normalize('NFD'))) f.voice = 'voiceless'
+  if (/̬/.test(symbol.normalize('NFD'))) f.voice = 'voiced'
+  if (/̪/.test(symbol.normalize('NFD'))) f.place = 'dental'
   if (/̩/.test(symbol.normalize('NFD'))) f.syllabic = 'yes'
   if (/̯/.test(symbol.normalize('NFD'))) f.syllabic = 'no'
   return f

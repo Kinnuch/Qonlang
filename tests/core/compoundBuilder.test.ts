@@ -13,6 +13,7 @@ import {
   serializeProject
 } from '$lib/core/serialize'
 import { createLexemeGraph } from '$lib/core/lexemeGraph'
+import { sourceForm } from '$lib/core/etymology'
 const fixture = () => {
   const p = createProject({
       name: 'Compound QA',
@@ -36,6 +37,58 @@ const refs = (combination: { parts: { kind: string; id: string }[] }) =>
   combination.parts.map((part) => part.kind + ':' + part.id)
 
 describe('bounded compound source suggestions', () => {
+  it('includes stored inflections and their variants with the right lexical ID and slot reference', () => {
+    const { p, lang, add } = fixture(),
+      stem = add('stem', 'lemma'),
+      tail = add('tail', 'tail')
+    stem.forms['case:one'] = {
+      surface: 'pre·qara / pre·qáru',
+      derived: false,
+      override: true,
+      trace: ['manual']
+    }
+    const index = prepareCompoundIndex(p, lang.id),
+      result = findCompoundCombinations(index, 'pre·qárutail')
+    const chosen = result.combinations.find((combination) => combination.parts[0].id === stem.id)!
+    expect(chosen.parts).toEqual([
+      { kind: 'lexeme', id: stem.id, formKey: 'case:one', form: 'pre·qáru' },
+      { kind: 'lexeme', id: tail.id }
+    ])
+    expect(chosen.forms).toEqual(['pre·qáru', 'tail'])
+    expect(compoundSourcesValid(p, lang.id, chosen.parts)).toBe(true)
+    const owner = add('owner', 'pre·qárutail')
+    owner.etymology.sources = chosen.parts.map((part) => ({ ...part }))
+    expect(sourceForm(p, owner.etymology.sources[0])).toBe('pre·qáru')
+    for (const restored of [
+      parseProject(serializeProject(p)),
+      projectFromFolder(projectToFolder(p))
+    ])
+      expect(restored.lexemes.find((word) => word.id === owner.id)!.etymology.sources).toEqual(
+        chosen.parts
+      )
+  })
+  it('preserves homographic inflections as separate choices and rejects stale, foreign and self form references', () => {
+    const { p, lang, other, add } = fixture(),
+      first = add('one', 'lemma'),
+      second = add('two', 'lemma'),
+      tail = add('tail', 'b')
+    for (const word of [first, second])
+      word.forms.slot = { surface: 'a', derived: true, override: false, trace: [] }
+    const choices = findCompoundCombinations(prepareCompoundIndex(p, lang.id), 'ab').combinations
+    expect(choices.filter((combination) => combination.parts[0].formKey === 'slot')).toHaveLength(2)
+    const chosen = choices.find((combination) => combination.parts[0].id === first.id)!
+    expect(compoundSourcesValid(p, lang.id, chosen.parts, first.id)).toBe(false)
+    first.forms.slot.surface = 'changed'
+    expect(compoundSourcesValid(p, lang.id, chosen.parts)).toBe(false)
+    first.forms.slot.surface = 'a'
+    first.languageId = other.id
+    expect(compoundSourcesValid(p, lang.id, chosen.parts)).toBe(false)
+    expect(
+      findCompoundCombinations(prepareCompoundIndex(p, lang.id, { excludeId: second.id }), 'ab')
+        .combinations
+    ).toEqual([])
+    expect(tail.id).toBe('tail')
+  })
   it('carries live source records for constant-time labels without rebuilding on definition changes', () => {
     const { p, lang, add } = fixture()
     const word = add('source', 'a')

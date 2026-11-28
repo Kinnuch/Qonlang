@@ -23,6 +23,7 @@
   import type { ProjectTemplate } from '$lib/core/model'
   import { createLanguage } from '$lib/core/factory'
   import { mdToHtml } from '$lib/core/markdown'
+  import { recentChangelog, fullChangelogUrl } from '$lib/core/changelogPreview'
   import { parseProject } from '$lib/core/serialize'
   import { localizeExampleDocs, type ExampleDocsEn } from '$lib/core/exampleDocs'
   import { guideUrl } from '$lib/core/guide'
@@ -245,7 +246,10 @@
   let game = $state<GameId | null>(null)
 
   /** 极简 Markdown：标题、列表、段落；界面不是中文时显示英文的更新日志 */
-  const changelogHtml = $derived(mdToHtml(i18n.locale.startsWith('zh') ? changelogZh : changelogEn))
+  const changelogPreview = $derived(
+    recentChangelog(i18n.locale.startsWith('zh') ? changelogZh : changelogEn)
+  )
+  const changelogHtml = $derived(mdToHtml(changelogPreview.markdown))
   const open = (url: string): void => void platform.openExternal(url)
 
   let { snapshot, onsnapshothandled }: { snapshot: string | null; onsnapshothandled: () => void } =
@@ -527,7 +531,15 @@
 
     {#if recent.length}
       <h2>{t('welcome.recentProjects')}</h2>
-      <div class="projects"><RecentProjects {recent} onopen={openRecent} /></div>
+      <div class="projects">
+        <RecentProjects
+          {recent}
+          onopen={openRecent}
+          onrefresh={async () => {
+            recent = await platform.getRecent()
+          }}
+        />
+      </div>
     {/if}
 
     <h2>{t('games.title')}</h2>
@@ -628,7 +640,19 @@
             </div>
           {/each}
         {:else if footerPanel === 'changelog'}
-          <div class="card panel md">{@html changelogHtml}</div>
+          <div class="card panel md" data-welcome-changelog>
+            {@html changelogHtml}
+            {#if changelogPreview.hidden}<p class="small muted" data-changelog-hidden>
+                {t('changelogPreview.hidden', { n: changelogPreview.hidden })}
+              </p>{/if}
+            <button
+              type="button"
+              class="btn sm"
+              data-changelog-full
+              onclick={() => open(fullChangelogUrl(i18n.locale))}
+              >{t('changelogPreview.full')}</button
+            >
+          </div>
         {:else if footerPanel === 'dev'}
           <div class="card panel dev">
             <!-- 遇到问题先引到 GitHub：报告问题（正文带诊断信息）、复制诊断信息 -->

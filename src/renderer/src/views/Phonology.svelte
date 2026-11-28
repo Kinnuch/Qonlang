@@ -34,6 +34,7 @@
     symbolInfo
   } from '$lib/ipa/data'
   import { inferFeatures } from '$lib/ipa/features'
+  import { consonantCellPossible, emptyConsonantSymbol, consonantName } from '$lib/ipa/data'
   import {
     analyzeWord,
     checkWord,
@@ -81,6 +82,10 @@
   import RuleEditor from '$lib/ui/RuleEditor.svelte'
   import StressRuleEditor from '$lib/ui/StressRuleEditor.svelte'
   import StressText from '$lib/ui/StressText.svelte'
+  import StressSymbolsEditor from '$lib/ui/StressSymbolsEditor.svelte'
+  import PitchPatternsEditor from '$lib/ui/PitchPatternsEditor.svelte'
+  import PitchContour from '$lib/ui/PitchContour.svelte'
+  import { stressSymbols } from '$lib/core/stressSymbols'
   import { lexemeStress } from '$lib/core/stressInfo'
   import Hint from '$lib/ui/Hint.svelte'
   import {
@@ -210,7 +215,18 @@
   }
 
   // ───── 音位 ─────
-  function addPhoneme(symbol: string): Phoneme | null {
+  const consonantSlotIndex = $derived.by(() => {
+    const result = new Map<string, Phoneme>()
+    for (const p of lang?.phonemes ?? []) {
+      const f = phonemeFeatures(p)
+      if (f.type === 'consonant' && f.manner && f.place && f.voice) {
+        const key = `${f.manner}:${f.place}:${f.voice}`
+        if (!result.has(key)) result.set(key, p)
+      }
+    }
+    return result
+  })
+  function addPhoneme(symbol: string, features?: Record<string, string>): Phoneme | null {
     if (!lang || !symbol.trim()) return null
     const s = symbol.trim()
     if (inventory.has(canonicalG(s)))
@@ -222,7 +238,7 @@
     const p: Phoneme = {
       id: newId(),
       symbol: s,
-      features: inferFeatures(s),
+      features: features ?? inferFeatures(s),
       graphemes: {},
       notes: ''
     }
@@ -237,6 +253,25 @@
       lang.phonemes.find((p) => gEquivalent(p.symbol, symbol))
     if (existing) removePhoneme(existing)
     else selectedPhoneme = addPhoneme(symbol)?.id ?? null
+  }
+  async function addEmptyConsonant(manner: number, place: number, voiced: boolean): Promise<void> {
+    if (!lang || projectState.readOnly || !consonantCellPossible(manner, place, voiced)) return
+    const owner = lang,
+      source = project
+    let symbol = emptyConsonantSymbol(manner, place, voiced)
+    if (!symbol) symbol = (await ui.prompt(t('ipaSlots.enter'), ''))?.trim() ?? ''
+    if (!symbol || lang !== owner || projectState.project !== source || projectState.readOnly)
+      return
+    const phoneme = addPhoneme(symbol, {
+      ...inferFeatures(symbol),
+      type: 'consonant',
+      voice: voiced ? 'voiced' : 'voiceless',
+      place: PLACES[place].en,
+      manner: MANNERS[manner].en,
+      syllabic: 'no',
+      ...(MANNERS[manner].en.includes('lateral') ? { lateral: 'yes' } : {})
+    })
+    selectedPhoneme = phoneme?.id ?? null
   }
   function removePhoneme(p: Phoneme): void {
     if (!lang) return
@@ -569,7 +604,7 @@
   const primaryOrtho = $derived(lang?.orthographies.find((o) => o.isPrimary) ?? null)
   /** 划音节、标重音：选了自定义重音的先按重音规则标上（音标里已经带 ˈ 的不动） */
   const analyze = (ipa: string, word?: WordStress): string =>
-    lang ? analyzeWord(lang, stressWord(lang, ipa, word)).text : ipa
+    lang ? analyzeWord(lang, stressWord(lang, ipa, word, project), project).text : ipa
   const syllResults = $derived.by(() => {
     if (!lang) return []
     return syllTest
@@ -587,10 +622,12 @@
       .slice(0, 12)
       .map((l) => {
         const ipa = ipaOf(l, primaryOrtho ?? undefined)
-        return { lemma: l.lemma, ipa, out: analyze(ipa, lexemeStress(project, l)) }
+        return { id: l.id, lemma: l.lemma, ipa, out: analyze(ipa, lexemeStress(project, l)) }
       })
   })
-  const stressDiagnostics = $derived(lang ? (customStressProgram(lang)?.diagnostics ?? []) : [])
+  const stressDiagnostics = $derived(
+    lang ? (customStressProgram(lang, project)?.diagnostics ?? []) : []
+  )
   const STRESS: StressPosition[] = [
     'initial',
     'second',
@@ -821,6 +858,34 @@
   {/if}
 {/snippet}
 
+{#snippet consonantSlot(sym: string | null, manner: number, place: number, voiced: boolean)}
+  {@const custom = !sym
+    ? consonantSlotIndex.get(
+        `${MANNERS[manner].en}:${PLACES[place].en}:${voiced ? 'voiced' : 'voiceless'}`
+      )
+    : undefined}
+  {#if sym}{@render chartCell(sym)}{:else if custom}<button
+      class="sym in"
+      data-consonant-added={`${manner}:${place}:${voiced ? 1 : 0}`}
+      disabled={projectState.readOnly}
+      title={custom.symbol}
+      onclick={() => togglePhoneme(custom.symbol)}>{custom.symbol}</button
+    >{:else if consonantCellPossible(manner, place, voiced)}{@const name = consonantName(
+      manner,
+      place,
+      voiced
+    )}<button
+      class="sym empty-sym"
+      data-consonant-empty={`${manner}:${place}:${voiced ? 1 : 0}`}
+      disabled={projectState.readOnly}
+      title={t('ipaSlots.add', { name: zh ? name.zh : name.en })}
+      aria-label={t('ipaSlots.add', { name: zh ? name.zh : name.en })}
+      onclick={() => addEmptyConsonant(manner, place, voiced)}
+      ><span aria-hidden="true">+</span></button
+    >{:else}<span class="ph impossible" title={t('ipaSlots.impossible')} aria-hidden="true"
+    ></span>{/if}
+{/snippet}
+
 {#snippet classForm()}
   {#if classEditor}
     {@const c = classEditor.value}
@@ -995,7 +1060,12 @@
                   <tr>
                     <th>{zh ? MANNERS[mi].zh : MANNERS[mi].en}</th>
                     {#each row as cell, pi (pi)}<td
-                        >{@render chartCell(cell[0])}{@render chartCell(cell[1])}</td
+                        >{@render consonantSlot(cell[0], mi, pi, false)}{@render consonantSlot(
+                          cell[1],
+                          mi,
+                          pi,
+                          true
+                        )}</td
                       >{/each}
                   </tr>
                 {/each}
@@ -1381,6 +1451,29 @@
       </section>
       <section class="block">
         <h3>{t('phonology.prosody')}</h3>
+        <label class="row check small"
+          ><input
+            type="checkbox"
+            data-language-stress-override
+            checked={!!lang.prosody.stressSymbols}
+            disabled={projectState.readOnly}
+            onchange={(e) => {
+              const effective = stressSymbols(lang, project)
+              lang!.prosody.stressSymbols = e.currentTarget.checked
+                ? { ...effective, additional: effective.additional?.map((r) => ({ ...r })) }
+                : undefined
+              touch()
+            }}
+          />{t('prosodyNotation.overrideLanguage')}</label
+        >
+        {#if lang.prosody.stressSymbols}<StressSymbolsEditor
+            value={lang.prosody.stressSymbols}
+            disabled={projectState.readOnly}
+            onchange={(v) => {
+              lang!.prosody.stressSymbols = v
+              touch()
+            }}
+          />{/if}
         <div class="grid2">
           <label class="field"
             ><span>{t('phonology.prosodyType')}</span>
@@ -1400,6 +1493,11 @@
             >
           {/if}
         </div>
+        {#if lang.prosody.type === 'pitch'}<PitchPatternsEditor
+            language={lang}
+            onchange={touch}
+            disabled={projectState.readOnly}
+          />{/if}
         {#if (lang.prosody.type === 'stress' || lang.prosody.type === 'pitch') && lang.prosody.stressPosition === 'custom'}
           <div class="field custom-stress">
             <span class="row"
@@ -1498,7 +1596,17 @@
               >{#each syllResults as r, ri (ri)}<tr
                   ><td class="data">{r.w}</td>{#if syllInput === 'spelling'}<td class="data muted"
                       >{#if r.ipa !== r.w}<StressText text={r.ipa} />{/if}</td
-                    >{/if}<td class="data out"><StressText text={r.out} /></td></tr
+                    >{/if}<td class="data out"
+                    ><StressText
+                      text={r.out}
+                      language={lang}
+                      {project}
+                    />{#if lang.prosody.type === 'pitch'}<PitchContour
+                        language={lang}
+                        ipa={r.ipa}
+                        {project}
+                      />{/if}</td
+                  ></tr
                 >{/each}</tbody
             >
           </table>
@@ -1510,7 +1618,18 @@
               >{#each sampleAnalyses as r, ri (ri)}<tr
                   ><td class="data">{r.lemma}</td><td class="data muted"
                     ><StressText text={r.ipa} /></td
-                  ><td class="data out"><StressText text={r.out} /></td></tr
+                  ><td class="data out"
+                    ><StressText
+                      text={r.out}
+                      language={lang}
+                      {project}
+                    />{#if lang.prosody.type === 'pitch'}<PitchContour
+                        language={lang}
+                        ipa={r.ipa}
+                        choice={project.lexemes.find((l) => l.id === r.id)?.pitchAccent}
+                        {project}
+                      />{/if}</td
+                  ></tr
                 >{/each}</tbody
             >
           </table>
@@ -2108,6 +2227,28 @@
   .ph {
     display: inline-block;
     width: 30px;
+  }
+  .empty-sym {
+    border-color: transparent;
+    background: transparent;
+  }
+  .empty-sym span {
+    opacity: 0;
+  }
+  .empty-sym:hover,
+  .empty-sym:focus-visible {
+    border: 1px dashed var(--accent);
+    background: var(--accent-soft);
+    outline-offset: 2px;
+  }
+  .empty-sym:hover span,
+  .empty-sym:focus-visible span {
+    opacity: 1;
+  }
+  .impossible {
+    height: 28px;
+    vertical-align: middle;
+    background: var(--bg-sunken);
   }
   .table-wrap {
     overflow-x: auto;

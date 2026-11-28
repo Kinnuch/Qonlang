@@ -3,6 +3,7 @@
  * 滚动条长短、滚动位置都跟全画出来一样。行高不一样（释义折行）也行：画出来的行量一次记下，
  * 没画过的按一个估计的行高算（第一次量完就定下来，免得估计一变整段空白跟着伸缩）；
  * 可见区域上面的行量出来跟估计不一样时，滚动位置补上差值，眼前的内容不跳。
+ * 滚动交给浏览器以可见真实行作锚点，测量回调只更新高度，不与滚轮抢写 scrollTop。
  * 量好的高度按行 id 记在模块里，离开页面再回来还用得上。
  * 行高都对齐到整数个物理像素：上面那截空白是各行高度之和，带小数的话整张表就落在半个像素上，
  * 字会糊成一片（滚得越深越明显）。
@@ -31,7 +32,6 @@ export class VirtualRows {
   private estimateFixed: boolean
   private boxEl: HTMLElement | null = null
   private observer: ResizeObserver | null = null
-  private indexCache: { ids: readonly string[]; map: Map<string, number> } | null = null
 
   constructor(
     key: string,
@@ -80,16 +80,9 @@ export class VirtualRows {
     return Math.max(0, off[off.length - 1] - (off[this.range.end] ?? 0))
   }
 
-  private indexOf(ids: readonly string[]): Map<string, number> {
-    if (this.indexCache?.ids !== ids)
-      this.indexCache = { ids, map: new Map(ids.map((id, i) => [id, i])) }
-    return this.indexCache.map
-  }
-
-  /** 滚动容器：记下滚动位置与可见高度；滚动位置的补偿自己做，关掉浏览器的滚动锚定 */
+  /** 记录实际视口；被保留的可见行由浏览器原生滚动锚定。 */
   box = (node: HTMLElement): { destroy: () => void } => {
     this.boxEl = node
-    node.style.overflowAnchor = 'none'
     const onScroll = (): void => {
       this.top = node.scrollTop
     }
@@ -118,15 +111,6 @@ export class VirtualRows {
   }
 
   private measure(entries: ResizeObserverEntry[]): void {
-    const ids = this.ids()
-    const index = this.indexOf(ids)
-    const box = this.boxEl
-    const scrollTop = box?.scrollTop ?? this.top
-    // 顶端在可见区域上沿之上的行（包括露出一半的那行）高度变了，下面的内容会被推开：滚动位置跟着补
-    const off = this.offsets
-    const hit = firstEndingAfter(off, scrollTop)
-    const first = off[hit] < scrollTop ? hit + 1 : hit
-    let shift = 0
     let changed = false
     for (const e of entries) {
       const target = e.target as HTMLElement
@@ -135,26 +119,16 @@ export class VirtualRows {
       if (!id || !h) continue
       const old = this.heights.get(id)
       if (old !== undefined && Math.abs(old - h) < 0.5) continue
-      const i = index.get(id)
-      if (i !== undefined && i < first) shift += h - (old ?? this.estimate)
       this.heights.set(id, h)
       changed = true
     }
     if (!changed) return
-    // 第一次量到行高：用它们的平均值当估计，此后不再改；上面没量过的行跟着新估计变高变矮，也补进滚动位置
+    // 第一次量到行高后固定估值，避免每次新增测量都改变未渲染区的总高度。
     if (!this.estimateFixed) {
-      const next = snap(average(this.heights))
-      let unmeasured = 0
-      for (let i = 0; i < first; i++) if (!this.heights.has(ids[i])) unmeasured++
-      shift += unmeasured * (next - this.estimate)
-      this.estimate = next
+      this.estimate = snap(average(this.heights))
       this.estimateFixed = true
     }
     this.measured++
-    if (shift && box) {
-      box.scrollTop = scrollTop + shift
-      this.top = box.scrollTop
-    }
   }
 
   /** 默认滚到中间；按字母跳转时将第一条匹配行放在固定表头的下方。 */

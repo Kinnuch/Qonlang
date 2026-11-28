@@ -3,6 +3,8 @@
  * 组合附标用 ◌ 展示；插入时只插附标本身。
  */
 
+import { PHONETIC_MODIFIERS, modifierBase } from './phoneticModifiers'
+
 export interface Sym {
   s: string
   zh: string
@@ -28,6 +30,7 @@ export const PLACES = [
 export const MANNERS = [
   { zh: '塞音', en: 'plosive' },
   { zh: '塞擦音', en: 'affricate' },
+  { zh: '边塞擦音', en: 'lateral affricate' },
   { zh: '鼻音', en: 'nasal' },
   { zh: '颤音', en: 'trill' },
   { zh: '闪音', en: 'tap or flap' },
@@ -56,6 +59,7 @@ export const PULMONIC: Cell[][] = [
     _,
     _
   ],
+  [_, _, _, ['t͡ɬ', 'd͡ɮ'], _, _, _, _, _, _, _],
   [
     [null, 'm'],
     [null, 'ɱ'],
@@ -100,6 +104,48 @@ export function consonantName(
     zh: `${voiced ? '浊' : '清'}${p.zh}${m.zh}`,
     en: `${voiced ? 'voiced' : 'voiceless'} ${p.en} ${m.en}`
   }
+}
+
+/** 官方 IPA 交互表 arrImp（左右清/浊分列），不是“未收符号”就判成不可能。
+ * https://www.internationalphoneticassociation.org/IPAcharts/IPA_charts_EI/scripts/arrays.js
+ */
+const IMPOSSIBLE_IPA = new Set([
+  'plosive:9:1',
+  'plosive:10:1',
+  ...['nasal'].flatMap((m) => [9, 10].flatMap((p) => [`${m}:${p}:0`, `${m}:${p}:1`])),
+  ...['trill', 'tap or flap'].flatMap((m) =>
+    [7, 10].flatMap((p) => [`${m}:${p}:0`, `${m}:${p}:1`])
+  ),
+  ...['lateral fricative', 'lateral approximant', 'lateral affricate'].flatMap((m) =>
+    [0, 1, 9, 10].flatMap((p) => [`${m}:${p}:0`, `${m}:${p}:1`])
+  ),
+  'approximant:10:0',
+  'approximant:10:1'
+])
+
+export function consonantCellPossible(manner: number, place: number, voiced: boolean): boolean {
+  const name = MANNERS[manner]?.en
+  if (!name || !PLACES[place]) return false
+  // 塞擦音是本表的扩展行；没有声门或咽部的口腔阻塞—摩擦组合。
+  if (name === 'affricate' && (place === 9 || place === 10)) return false
+  return !IMPOSSIBLE_IPA.has(`${name}:${place}:${voiced ? 1 : 0}`)
+}
+
+/** 有明确定义的空槽建议使用 IPA 附标；没有通用符号时让用户明确录入。 */
+export function emptyConsonantSymbol(manner: number, place: number, voiced: boolean): string {
+  if (!consonantCellPossible(manner, place, voiced)) return ''
+  const row = PULMONIC[manner],
+    pair = row[place],
+    own = pair[voiced ? 1 : 0]
+  if (own) return own
+  const opposite = pair[voiced ? 0 : 1]
+  if (opposite) return opposite + (voiced ? '\u032c' : '\u0325')
+  if (place === 2 || place === 4) {
+    const base = row[3][voiced ? 1 : 0] ?? row[3][1]
+    if (base)
+      return base + (place === 2 ? '\u032a' : '\u0320') + (!voiced && !row[3][0] ? '\u0325' : '')
+  }
+  return ''
 }
 
 export const OTHER_PULMONIC: Sym[] = [
@@ -283,10 +329,25 @@ export const TONES: Sym[] = [
   { s: '²', zh: '上标 2', en: 'superscript 2' },
   { s: '³', zh: '上标 3', en: 'superscript 3' },
   { s: '⁴', zh: '上标 4', en: 'superscript 4' },
-  { s: '⁵', zh: '上标 5', en: 'superscript 5' }
+  { s: '⁵', zh: '上标 5', en: 'superscript 5' },
+  ...Array.from('⁶⁷⁸⁹', (s) => ({
+    s,
+    zh: '上标 ' + modifierBase(s),
+    en: 'superscript ' + modifierBase(s)
+  }))
 ]
 
 export const SYMBOLS: Sym[] = [
+  ...Array.from('₀₁₂₃₄₅₆₇₈₉₊₋₌₍₎', (s) => ({
+    s,
+    zh: '下标 ' + modifierBase(s),
+    en: 'subscript ' + modifierBase(s)
+  })),
+  ...Array.from('⁺⁻⁼⁽⁾', (s) => ({
+    s,
+    zh: '上标 ' + modifierBase(s),
+    en: 'superscript ' + modifierBase(s)
+  })),
   { s: '∅', zh: '零 / 空', en: 'zero / null' },
   { s: '→', zh: '变为', en: 'becomes' },
   { s: '←', zh: '来自', en: 'from' },
@@ -320,7 +381,7 @@ export const SYMBOLS: Sym[] = [
   { s: '◌', zh: '虚位圆圈', en: 'dotted circle' }
 ]
 
-export const LATIN_EXTRA: { zh: string; en: string; items: string[] }[] = [
+export const LATIN_EXTRA: { zh: string; en: string; items: string[]; modifier?: boolean }[] = [
   { zh: '长音', en: 'Macron', items: ['ā', 'ē', 'ī', 'ō', 'ū', 'ǣ', 'Ā', 'Ē', 'Ī', 'Ō', 'Ū'] },
   {
     zh: '锐音',
@@ -457,7 +518,8 @@ export const LATIN_EXTRA: { zh: string; en: string; items: string[] }[] = [
     zh: '上环 / 横杠',
     en: 'Ring & stroke',
     items: ['å', 'ů', 'ẘ', 'ẙ', 'ƀ', 'đ', 'ǥ', 'ħ', 'ɨ', 'ł', 'ø', 'ŧ', 'ʉ', 'ƶ']
-  }
+  },
+  ...PHONETIC_MODIFIERS.map((group) => ({ ...group, modifier: true }))
 ]
 
 /** 全部符号扁平化（用于搜索与命名） */
@@ -479,7 +541,10 @@ export function allSymbols(): Sym[] {
   )
   out.push(...OTHER_VOWELS, ...DIACRITICS, ...SUPRASEGMENTALS, ...TONES, ...SYMBOLS)
   for (const g of LATIN_EXTRA)
-    for (const s of g.items) out.push({ s, zh: `${g.zh} ${s}`, en: `${g.en} ${s}` })
+    for (const s of g.items) {
+      const base = g.modifier ? modifierBase(s) : s
+      out.push({ s, zh: `${g.zh} ${base}`, en: `${g.en} ${base}` })
+    }
   return out
 }
 

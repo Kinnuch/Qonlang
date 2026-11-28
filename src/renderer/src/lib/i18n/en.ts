@@ -3,6 +3,56 @@ import type zh from './zh'
 type Dict = typeof zh
 
 const en: Dict = {
+  compoundForms: { from: 'Stored inflection of {lemma}' },
+  recentProjects: {
+    actions: 'Manage {name}',
+    rename: 'Rename project',
+    move: 'Move project file…',
+    reveal: 'Show in folder',
+    remove: 'Remove from recent projects',
+    trash: 'Move to trash',
+    renameTitle: 'Rename project (file name stays {file})',
+    trashBody: 'Move this project file to the system trash?\n{path}',
+    errors: {
+      'not-recent': 'The recent list changed. Select the project again.',
+      unsupported:
+        'This action requires a supported, complete single-file project. You can still reveal it or remove its recent entry.',
+      busy: 'The project is in use. Close it and try again.',
+      changed: 'The file changed. Select the project again.',
+      exists: 'A file with this name already exists at the destination.',
+      missing: 'The project file could not be found.',
+      invalid: 'Enter a valid project name or destination.',
+      io: 'The operation failed. Check the file and its permissions.',
+      'desktop-only': 'File management is available in the desktop app.'
+    }
+  },
+  recordOrder: {
+    dragSources: 'Drag to reorder sources, or use the move up/down buttons.',
+    dragSenses: 'Drag to reorder senses, or use the move up/down buttons.'
+  },
+  morphemeColors: {
+    bulkHint:
+      'New tags are added to all selected morphemes; removing a tag removes it from all selected morphemes. Tags with the same name share a project color.'
+  },
+  sentenceLinePairs: {
+    enable: 'Pair translations by line',
+    original: 'Original text (one sentence per line)',
+    translation: 'Translation (same line numbers)',
+    language: 'Translation language (e.g. en)',
+    placeholder:
+      'Enter each translation on its matching line. Keep blank lines for missing translations.',
+    counts:
+      '{originals} original lines, {translations} translation lines; {empty} sentences have no translation.',
+    badLanguage:
+      'Enter an existing gloss language or a valid language code, such as en or x-notes.',
+    orphans:
+      '{n} translation lines have no original text. Add the originals or remove the extra translations before importing.',
+    rowTranslation: 'Translation on line {n}'
+  },
+  changelogPreview: {
+    hidden: '{n} earlier versions are not shown here.',
+    full: 'View the full changelog'
+  },
   corpusTextImport: {
     open: 'Import lines',
     lines: 'One sentence per line',
@@ -495,7 +545,7 @@ const en: Dict = {
     galleryNext: 'Next',
     exampleDesc: {
       aelith:
-        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss.',
+        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring a morpheme tag, dragging senses and pairing sentences with translations by line.',
       tsahun:
         'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Temporary classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root.'
     },
@@ -2275,6 +2325,56 @@ const en: Dict = {
     exportTemplate: 'Export text',
     exported: 'Exported'
   },
+  prosodyNotation: {
+    title: 'Stress symbols',
+    primary: 'Primary stress symbol',
+    secondary: 'Secondary stress symbol',
+    standardPrimary: 'Standard IPA primary stress',
+    standardSecondary: 'Standard IPA secondary stress',
+    symbol: 'New symbol',
+    invalid:
+      'Enter one to four spacing prefix symbols; do not use base letters, digits, combining marks or word boundaries.',
+    overrideLanguage: 'Override stress symbols for this language',
+    hint: 'Symbols precede stressed syllables. Project settings apply unless overridden. Only pronunciation display and explicit IPA input recognition change; spelling is unchanged, while stored stress and rule syntax use standard IPA ˈ and ˌ. Standard IPA input remains accepted.'
+  },
+  pitchAccent: {
+    title: 'Pitch-accent patterns',
+    kind: 'Pattern type',
+    unit: 'Counting unit',
+    syllable: 'Syllable',
+    mora: 'Mora',
+    fallAt: 'Fall after unit',
+    levels: 'Pitch sequence (H / L)',
+    after: 'Pitch after word',
+    default: 'Default pattern',
+    none: 'No pitch pattern',
+    allCodas: 'Count each coda unit as a mora',
+    moraCodas: 'Codas counted as a mora',
+    wordPattern: 'Pitch pattern for this word',
+    inherit: 'Use language default',
+    missing: 'Pattern removed; choose another',
+    contour: 'Pitch contour',
+    hint: 'Add and edit multiple patterns, then assign them to entries. H is high and L is low; short custom sequences extend their final level. Contours use actual IPA nuclei independently of the syllabification display switch.',
+    moraHint:
+      'Long vowels add a mora; half-length marks remain visible without adding a full mora. Compound vowels are divided by their component vowels. Count all codas or specify a coda list.',
+    followingHint:
+      'The hollow point is a following unit, not part of the entry. Orange downward arrows mark falls, distinguishing flat and final-fall patterns even for a one-mora word.',
+    wordHint:
+      'Assignment does not rewrite spelling or pronunciation. A word may override the fall position of a medial-fall pattern.',
+    following: '(+)',
+    kinds: {
+      flat: 'Flat',
+      head: 'Initial fall',
+      medial: 'Medial fall',
+      final: 'Final fall',
+      custom: 'Custom'
+    }
+  },
+  ipaSlots: {
+    add: 'Add {name}',
+    enter: 'Enter the IPA or custom symbol for this consonant.',
+    impossible: 'Articulation shaded impossible in the official IPA chart'
+  },
   phonology: {
     hiatusHint:
       'Independent adjacent vowels have separate nuclei: aa → a.a. Explicitly list diphthongs or multiletter long vowels as phonemes, V-class members or phonotactic nuclei. Templates limit onset and coda lengths; they do not merge vowels automatically.',
@@ -3143,6 +3243,15 @@ const en: Dict = {
     importBad: 'Not an interface translation file',
     untitled: 'Untitled translation',
     groups: {
+      recentProjects: 'Project files',
+      compoundForms: 'Inflected compound sources',
+      recordOrder: 'Source and sense order',
+      morphemeColors: 'Morpheme tag colors',
+      sentenceLinePairs: 'Paired sentence lines',
+      changelogPreview: 'Home changelog',
+      prosodyNotation: 'Stress symbols',
+      pitchAccent: 'Pitch-accent patterns',
+      ipaSlots: 'Pitch-accent patterns / IPA',
       corpusTextImport: 'Corpus text import',
       recordViews: 'Record browsing',
       compoundJoin: 'Joining adjustments',

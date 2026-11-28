@@ -90,6 +90,8 @@ export type DisplayLanguageSelection =
   { mode: 'one' | 'two'; languages: string[] } | { mode: 'all' }
 
 export interface ProjectSettings {
+  /** 前置重音标记；语言未单独设置时采用此项目默认。缺省保留 IPA 的 ˈ / ˌ。 */
+  stressSymbols?: StressSymbols
   /** 同名词库标签共用徽章色；未设置时跟随当前主题。 */
   lexiconTagColors?: Record<string, string>
   folderView?: 'icons' | 'details'
@@ -376,6 +378,11 @@ export type StressPosition =
   'initial' | 'second' | 'final' | 'penult' | 'antepenult' | 'weight' | 'manual' | 'custom'
 
 export interface ProsodySettings {
+  stressSymbols?: StressSymbols
+  pitchPatterns?: PitchPattern[]
+  defaultPitchPatternId?: Id | null
+  /** 按拍展示时哪些尾音另计一拍；未设置时每个尾音单位计一拍，空列表则不计。 */
+  moraicCodas?: string[]
   type: ProsodyType
   /** 重音位置（type 为 stress / pitch 时） */
   stressPosition: StressPosition
@@ -385,6 +392,29 @@ export interface ProsodySettings {
   stressRule?: string
   /** 声调：声调清单（名称、标记、数字） */
   tones: Tone[]
+}
+
+export interface StressSymbols {
+  primary: string
+  secondary: string
+  additional?: { symbol: string; name: string }[]
+}
+
+export interface PitchPattern {
+  id: Id
+  name: string
+  kind: 'flat' | 'head' | 'medial' | 'final' | 'custom'
+  unit: 'syllable' | 'mora'
+  /** 中高型在第几个单位之后下降；词条可另指定。 */
+  fallAt?: number
+  /** 自定义模式逐单位 H/L；较长词延续最后一级。 */
+  levels?: ('H' | 'L')[]
+  after?: 'H' | 'L'
+}
+
+export interface PitchAccent {
+  patternId: Id
+  fallAt?: number
 }
 
 export interface Tone {
@@ -564,6 +594,7 @@ export interface MorphemeSlot {
 // ───────────────────────── 词位 ─────────────────────────
 
 export interface Lexeme {
+  pitchAccent?: PitchAccent
   id: Id
   languageId: Id
   /** 属于这门语言的哪个历时阶段；没有就是最新的阶段 */
@@ -704,7 +735,7 @@ export interface Etymology {
 
 export type EtymologySource =
   | { kind: 'morpheme'; id: Id }
-  | { kind: 'lexeme'; id: Id }
+  | { kind: 'lexeme'; id: Id; formKey?: string; form?: string }
   | { kind: 'external'; language: string; form: string; meaning: string }
 
 export interface InflectedForm {

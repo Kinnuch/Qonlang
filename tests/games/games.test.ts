@@ -31,6 +31,12 @@ function setup() {
 }
 
 describe('取词', () => {
+  it('单词卡保留义项中的括号、标点与正文', () => {
+    const { p, L } = setup()
+    const definition = '（说明，含标点）正文；补充\n(second, part)'
+    p.lexemes[0].senses[0].definition = { zh: definition }
+    expect(gameWords(p, L.id, { fullDefinition: true })[0].gloss).toBe(definition)
+  })
   it('挑有写法有释义的词；异写取第一个、释义取第一小段', () => {
     const { p, L } = setup()
     const ws = gameWords(p, L.id)

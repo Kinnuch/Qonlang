@@ -42,7 +42,6 @@
   import Phrasebook from './Phrasebook.svelte'
   import Docs from './Docs.svelte'
   import CommandPalette from '$lib/ui/CommandPalette.svelte'
-  import PromptDialog from '$lib/ui/PromptDialog.svelte'
   import NewLexemeDialog from '$lib/ui/NewLexemeDialog.svelte'
   import { errorMessage } from '$lib/ui/errorText'
   import GuideTour from '$lib/ui/GuideTour.svelte'
@@ -544,7 +543,6 @@
 <WordPopover />
 <GuideTour />
 <CommandPalette />
-<PromptDialog />
 <NewLexemeDialog />
 <SentenceMergeDialog />
 

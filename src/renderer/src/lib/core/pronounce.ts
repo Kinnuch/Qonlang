@@ -16,6 +16,7 @@ import { languageParseOptions } from '$lib/engine/phon'
 import { inferFeatures } from '$lib/ipa/features'
 import { canonicalG } from '$lib/ipa/equivalence'
 import { lexemeStress } from './stressInfo'
+import { recognizeStressSymbols, stressSymbols } from './stressSymbols'
 import {
   preparePhonemeMapping,
   prepareLiteralMapping,
@@ -97,7 +98,11 @@ export function orthographyRunner(
   const advanced = program === undefined ? orthoProgram(lang, ortho, direction) : program
   const runOptions = {
     ...(direction === 'toIpa'
-      ? { keepUnits: ipaUnits(lang), caseInsensitive: orthographyIgnoresCase(ortho) }
+      ? {
+          keepUnits: ipaUnits(lang),
+          caseInsensitive: orthographyIgnoresCase(ortho),
+          recognizeStressSymbols: false
+        }
       : {}),
     ...options
   }
@@ -171,12 +176,12 @@ export function spellToIpa(
 const stressCache = new Map<string, { key: string; program: RuleProgram }>()
 
 /** 音系页「音节与韵律」里自定义重音规则解析出来的规则（诊断也在里面）；没选自定义时为 null */
-export function customStressProgram(lang: Language): RuleProgram | null {
+export function customStressProgram(lang: Language, project?: Project): RuleProgram | null {
   const pr = lang.prosody
   const rule = pr.stressRule?.trim()
   if (!rule || pr.stressPosition !== 'custom' || !(pr.type === 'stress' || pr.type === 'pitch'))
     return null
-  const opts = languageParseOptions(lang)
+  const opts = languageParseOptions(lang, project)
   const key = rule + '\n' + JSON.stringify(opts)
   let hit = stressCache.get(lang.id)
   if (!hit || hit.key !== key) {
@@ -187,9 +192,15 @@ export function customStressProgram(lang: Language): RuleProgram | null {
 }
 
 /** 选了自定义重音时按那里的重音规则给音标标上重音；已经带 ˈ ˌ 的（正字法里标过、手填的）不动 */
-export function stressWord(lang: Language, ipa: string, word?: WordStress): string {
+export function stressWord(
+  lang: Language,
+  ipa: string,
+  word?: WordStress,
+  project?: Project
+): string {
+  ipa = recognizeStressSymbols(ipa, stressSymbols(lang, project))
   if (/[ˈˌ]/.test(ipa)) return ipa
-  const program = customStressProgram(lang)
+  const program = customStressProgram(lang, project)
   return program ? runRulesOnText(program, ipa, { keepUnits: ipaUnits(lang), word }) : ipa
 }
 

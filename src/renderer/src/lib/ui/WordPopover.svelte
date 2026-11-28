@@ -10,10 +10,11 @@
   import { t, pickText } from '$lib/i18n/index.svelte'
   import { wordHover } from '$lib/state/wordHover.svelte'
   import LexemeCard from './LexemeCard.svelte'
-  import { etymologyText, morphemeLabel } from '$lib/core/etymology'
+  import { etymologyText, morphemeLabel, sourceForm } from '$lib/core/etymology'
   import { posText, sensePos } from '$lib/core/pos'
   import type { Id } from '$lib/core/model'
   import type { HoverChoice } from '$lib/state/wordHover.svelte'
+  import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
   import { analyzeToken, glossIndexFor } from '$lib/engine/gloss'
   import { BookOpen, Blocks, X, TriangleAlert, SearchX, Pencil } from '@lucide/svelte'
 
@@ -57,7 +58,7 @@
     for (const s of ety.sources) {
       if (s.kind === 'lexeme') {
         const x = project.lexemes.find((y) => y.id === s.id)
-        if (x) out.push({ label: x.lemma, lexemeId: x.id })
+        if (x) out.push({ label: sourceForm(project, s), lexemeId: x.id })
       } else if (s.kind === 'morpheme') {
         const m = project.morphemes.find((y) => y.id === s.id)
         if (m)
@@ -100,10 +101,12 @@
     const lq = q.toLowerCase()
     const rank = (form: string, text: string): number => {
       const f = fold(form)
-      if (f === fq) return 0
-      if (f.startsWith(fq)) return 1
-      if (f.includes(fq)) return 2
-      return text.toLowerCase().includes(lq) ? 3 : -1
+      if (form === q) return 0
+      if (form.normalize('NFC').toLowerCase() === q.normalize('NFC').toLowerCase()) return 1
+      if (f === fq) return 2
+      if (f.startsWith(fq)) return 3
+      if (f.includes(fq)) return 4
+      return text.toLowerCase().includes(lq) ? 5 : -1
     }
     const hits: AssignHit[] = []
     // 写法能切开（几个词、词根加一串词缀连写）：先列出切法，挑一个就整个换成这几段
@@ -386,6 +389,13 @@
             {#if morpheme.gloss}<span class="badge mono">{morpheme.gloss}</span>{/if}
           </div>
           <p>{pickText(morpheme.meaning, glossLangs)}</p>
+          {#if morpheme.tags.length}<div class="row wrap">
+              {#each morpheme.tags as tag (tag)}<span
+                  class="badge"
+                  data-morpheme-tag={tag}
+                  style={badgeColorStyle(lexiconTagColor(project!, tag))}>{tag}</span
+                >{/each}
+            </div>{/if}
           {#if morpheme.etymology.sources.length}
             <p class="small muted data">
               {etymologyText(project!, morpheme.etymology, morphemeLabel(morpheme))}
