@@ -911,6 +911,7 @@ function onSomeDisplay(x: number, y: number, width: number, height: number): boo
 }
 
 function createWindow(): void {
+  shortcutRecording = false
   // macOS 关闭窗口后进程还在；新窗口不能继承上一次「不保存/保存后关闭」的豁免。
   forceClose = false
   dirty = false
@@ -1560,18 +1561,21 @@ function buildMenu(): void {
       label: N('menuFile'),
       submenu: [
         {
+          id: 'shortcut:save',
           label: N('save'),
           accelerator: nativeAccelerator('save', shortcutSettings),
           registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'save')
         },
         {
+          id: 'shortcut:saveAs',
           label: N('saveAs'),
           accelerator: nativeAccelerator('saveAs', shortcutSettings),
           registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'saveAs')
         },
         {
+          id: 'shortcut:open',
           label: N('open'),
           accelerator: nativeAccelerator('open', shortcutSettings),
           registerAccelerator: false,

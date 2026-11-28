@@ -55,11 +55,26 @@ export const toneContourLevels = (raw: readonly (number | null)[] | undefined): 
     : [null]
 export function parseToneLevels(text: string): ToneContour {
   const out: ToneContour = []
+  const ipaLevels: Record<string, number> = {
+    '˩': 1,
+    '˨': 2,
+    '˧': 3,
+    '˦': 4,
+    '˥': 5,
+    '\u030f': 1,
+    '\u0300': 2,
+    '\u0304': 3,
+    '\u0301': 4,
+    '\u030b': 5
+  }
   for (const c of text.toUpperCase())
     if (c === 'H') out.push(5)
     else if (c === 'L') out.push(1)
     else if (c === 'M') out.push(3)
     else if (/[1-5]/.test(c)) out.push(+c)
+    else if (ipaLevels[c]) out.push(ipaLevels[c])
+    else if (c === '\u030c') out.push(1, 5)
+    else if (c === '\u0302') out.push(5, 1)
     else if (c === '∅' || c === '0') out.push(null)
   return toneContourLevels(out)
 }
@@ -119,9 +134,7 @@ export function createToneSystem(lang: Language): ToneSystem {
   const old = lang.prosody.tones.map((t) => ({
     id: t.id,
     name: t.name || t.digits || t.letter,
-    levels: parseToneLevels(
-      t.digits || t.letter.replace(/[˩˨˧˦˥]/g, (c) => String('˩˨˧˦˥'.indexOf(c) + 1))
-    )
+    levels: parseToneLevels(t.digits || t.letter)
   }))
   return {
     enabled: true,
