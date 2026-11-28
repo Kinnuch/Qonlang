@@ -47,7 +47,7 @@
   import {
     generationNotation,
     generationLists,
-    generationLanguage,
+    prepareGenerationAnalysis,
     generationInventory,
     setGenerationNotation,
     generateCandidates,
@@ -84,6 +84,7 @@
   import StressText from '$lib/ui/StressText.svelte'
   import StressSymbolsEditor from '$lib/ui/StressSymbolsEditor.svelte'
   import PitchPatternsEditor from '$lib/ui/PitchPatternsEditor.svelte'
+  import ToneFlowEditor from '$lib/ui/ToneFlowEditor.svelte'
   import PitchContour from '$lib/ui/PitchContour.svelte'
   import { stressSymbols } from '$lib/core/stressSymbols'
   import { lexemeStress } from '$lib/core/stressInfo'
@@ -733,7 +734,7 @@
     if (!lang) return
     const primary = lang.orthographies.find((o) => o.isPrimary)
     const out: { lemma: string; ipa: string; v: Violation[] }[] = []
-    const work = generationLanguage(lang)
+    const prepared = prepareGenerationAnalysis(lang)
     for (const l of project.lexemes) {
       if (l.languageId !== lang.id) continue
       const ipa =
@@ -742,9 +743,9 @@
             ? orthographyInput(primary, l.lemma)
             : l.lemma
           : ipaOf(l, primary)
-      const a = analyzeWord(work, ipa)
-      const v = checkWord(a.segments, a.syllables, work.phonotactics)
-      if (v.length) out.push({ lemma: l.lemma, ipa, v })
+      const a = prepared.analyze(ipa)
+      const v = checkWord(a.segments, a.syllables, prepared.phonotactics)
+      if (v.length) out.push({ lemma: l.lemma, ipa: prepared.display(ipa), v })
     }
     violations = out
   }
@@ -1493,7 +1494,30 @@
             >
           {/if}
         </div>
-        {#if lang.prosody.type === 'pitch'}<PitchPatternsEditor
+        {#if lang.prosody.type === 'pitch' || lang.prosody.type === 'tone'}
+          <label class="field"
+            ><span>{t('toneFlow.display')}</span><select
+              class="select"
+              data-prosody-display
+              value={lang.prosody.pitchDisplay ?? 'marks'}
+              disabled={projectState.readOnly}
+              onchange={(e) => {
+                lang!.prosody.pitchDisplay = e.currentTarget.value as 'line' | 'marks'
+                touch()
+              }}
+              ><option value="line">{t('toneFlow.displayModes.line')}</option><option value="marks"
+                >{t('toneFlow.displayModes.marks')}</option
+              ></select
+            ></label
+          >
+          <ToneFlowEditor
+            language={lang}
+            {project}
+            onchange={touch}
+            disabled={projectState.readOnly}
+          />
+        {/if}
+        {#if lang.prosody.type === 'pitch' && !lang.prosody.toneSystem?.enabled}<PitchPatternsEditor
             language={lang}
             onchange={touch}
             disabled={projectState.readOnly}
@@ -1519,7 +1543,7 @@
               </p>{/each}
           </div>
         {/if}
-        {#if lang.prosody.type === 'tone'}
+        {#if lang.prosody.type === 'tone' && !lang.prosody.toneSystem?.enabled}
           <div class="tones">
             <div class="row">
               <span class="small muted">{t('phonology.tones')}</span><HelpDot key="tones" /><span
@@ -1601,7 +1625,7 @@
                       text={r.out}
                       language={lang}
                       {project}
-                    />{#if lang.prosody.type === 'pitch'}<PitchContour
+                    />{#if lang.prosody.type === 'pitch' || lang.prosody.type === 'tone'}<PitchContour
                         language={lang}
                         ipa={r.ipa}
                         {project}
@@ -1623,7 +1647,7 @@
                       text={r.out}
                       language={lang}
                       {project}
-                    />{#if lang.prosody.type === 'pitch'}<PitchContour
+                    />{#if lang.prosody.type === 'pitch' || lang.prosody.type === 'tone'}<PitchContour
                         language={lang}
                         ipa={r.ipa}
                         choice={project.lexemes.find((l) => l.id === r.id)?.pitchAccent}
@@ -1642,7 +1666,7 @@
         <div class="row">
           <h3 class="grow">
             {t('phonology.phonotactics')}
-            <HelpDot tip={t('phonology.generationModeHint')} />
+            <HelpDot tip={t('phonology.generationModeHint') + '\n' + t('generationFold.hint')} />
           </h3>
           <div class="seg" data-generation-mode>
             <button

@@ -15,7 +15,11 @@ import {
 import { createDoc, createEtymology, createProject, newId } from './factory'
 import { splitRegisters } from './register'
 import { normalizeDisplayLanguages } from './displayLanguages'
-import { normalizeBadgeColor, normalizeLexiconTagColors } from './lexemeColors'
+import {
+  normalizeBadgeColor,
+  normalizeLexiconTagColors,
+  normalizeMorphemeTypeColors
+} from './lexemeColors'
 import { normalizeDocFolders } from './docFolders'
 import { normalizeScriptFolderScope, normalizeScriptIds } from './scriptScope'
 import { ensureProjectFolders } from './projectFolders'
@@ -65,12 +69,22 @@ export function serializeProject(p: Project): string {
 }
 
 /** 解析并迁移到当前 schema。缺失的顶层集合补空，未知字段保留。 */
-export function parseProject(text: string): Project {
+export function parseProject(
+  text: string,
+  options: { requireCollections?: boolean } = {}
+): Project {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     throw new ProjectParseError('文件不是合法的 JSON', 'invalid-json')
+  }
+  if (
+    options.requireCollections &&
+    (!raw || typeof raw !== 'object' || !('languages' in raw) || !Array.isArray(raw.languages))
+  ) {
+    // 文件夹导出的 project.json 只是清单，不能当作完整工程再次导出。
+    throw new ProjectParseError('请选择完整的工程文件', 'not-a-project')
   }
   return projectFromObject(raw)
 }
@@ -124,6 +138,11 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
     const colors = normalizeLexiconTagColors(merged.settings.lexiconTagColors)
     if (colors) merged.settings.lexiconTagColors = colors
     else delete merged.settings.lexiconTagColors
+  }
+  if (merged.settings.morphemeTypeColors !== undefined) {
+    const colors = normalizeMorphemeTypeColors(merged.settings.morphemeTypeColors)
+    if (colors) merged.settings.morphemeTypeColors = colors
+    else delete merged.settings.morphemeTypeColors
   }
   for (const pos of merged.posList)
     if (pos.color !== undefined) {

@@ -1,7 +1,24 @@
 import type { Language, Lexeme, Orthography, PhonotacticLists, Project } from './model'
 import { generateNaturalWords, type WordGenOptions } from '$lib/engine/phon/wordgen'
-import { phonemeKind, phonotacticsFromInventory, spellingUnits } from '$lib/engine/phon'
-import { hasPhonemeRules, orthographyInput, spellingVariants } from './phonemeSpelling'
+import {
+  phonemeKind,
+  phonotacticsFromInventory,
+  spellingUnits,
+  languageParseOptions,
+  nucleusSet,
+  segment,
+  syllabify,
+  SUPRASEGMENTAL_IGNORE,
+  checkWord,
+  type Violation,
+  type Syllable
+} from '$lib/engine/phon'
+import {
+  hasPhonemeRules,
+  orthographyInput,
+  orthographyIgnoresCase,
+  spellingVariants
+} from './phonemeSpelling'
 import {
   hasOrthographyRules,
   orthoProgram,
@@ -9,7 +26,7 @@ import {
   spellToIpa,
   transcribe
 } from './pronounce'
-import { stripStress } from '$lib/engine/sca'
+import { stripStress, parseRuleText, applyReplacements, revertReplacements } from '$lib/engine/sca'
 import { lexemeStress } from './stressInfo'
 import { canonicalG } from '$lib/ipa/equivalence'
 
@@ -41,7 +58,16 @@ export function generationLanguage(lang: Language): Language {
   if (generationNotation(lang) === 'ipa') return lang
   const written = spellingUnits(lang)
   const lists = generationLists(lang)
-  const units = [...new Set([...written.units, ...lists.nuclei])]
+  const replacements = generationReplacements(lang)
+  const units = [...new Set([...written.units, ...lists.nuclei, ...replacements.flat()])]
+  const aliasVowels = new Set(
+    replacements
+      .filter(
+        ([from, to]) =>
+          written.isVowel(to) || lists.nuclei.includes(from) || lists.nuclei.includes(to)
+      )
+      .map(([from]) => from)
+  )
   return {
     ...lang,
     classes: [],
@@ -52,15 +78,101 @@ export function generationLanguage(lang: Language): Language {
       notes: '',
       graphemes: {},
       features: {
-        type: written.isVowel(symbol) || lists.nuclei.includes(symbol) ? 'vowel' : 'consonant'
+        type:
+          written.isVowel(symbol) || lists.nuclei.includes(symbol) || aliasVowels.has(symbol)
+            ? 'vowel'
+            : 'consonant'
       }
     })),
     phonotactics: lists
   }
 }
 
+/** 与当前主正字法相同的全词多合声明：沿规则解析器的顺序，不能逐个音节提前折合。 */
+export function generationReplacements(lang: Language): [string, string][] {
+  const primary = lang.orthographies.find((ortho) => ortho.isPrimary) ?? lang.orthographies[0]
+  return parseRuleText(primary?.rulesToIpa ?? '', languageParseOptions(lang)).replacements
+}
+
+export interface GenerationAnalysis {
+  segments: string[]
+  syllables: Syllable[]
+}
+export function prepareGenerationAnalysis(lang: Language): {
+  normalize: (text: string) => string
+  display: (text: string) => string
+  restore: (text: string) => string
+  analyze: (text: string) => GenerationAnalysis
+  phonotactics: PhonotacticLists
+} {
+  const work = generationLanguage(lang),
+    spelling = generationNotation(lang) === 'spelling',
+    primary = lang.orthographies.find((ortho) => ortho.isPrimary) ?? lang.orthographies[0]
+  const replacements = generationReplacements(lang),
+    ignoreCase = !!(spelling && primary && orthographyIgnoresCase(primary))
+  const normalize = (text: string): string =>
+    applyReplacements(
+      (ignoreCase ? text.toLowerCase() : text).normalize('NFC'),
+      replacements,
+      true,
+      false,
+      ignoreCase
+    )
+  const publicRows = replacements.filter(([, to]) => !/[\p{Co}\p{Cc}\p{Cs}]/u.test(to))
+  const internalRows = replacements.filter(([, to]) => /[\p{Co}\p{Cc}\p{Cs}]/u.test(to))
+  const display = (text: string): string =>
+    revertReplacements(applyReplacements(text, publicRows, true, false, ignoreCase), internalRows)
+  const lists = generationLists(lang)
+  const phonotactics: PhonotacticLists = {
+    ...lists,
+    onsets: lists.onsets.map(normalize),
+    nuclei: lists.nuclei.map(normalize),
+    codas: lists.codas.map(normalize),
+    illegal: lists.illegal.map(normalize)
+  }
+  const inventory = [
+    ...new Set([
+      ...work.phonemes.map((phoneme) => normalize(phoneme.symbol)),
+      ...replacements.map(([, to]) => to),
+      ...phonotactics.nuclei
+    ])
+  ].filter(Boolean)
+  const nuclei = new Set([...nucleusSet(work)].map(normalize))
+  const onsets = phonotactics.onsets.length ? new Set(phonotactics.onsets) : undefined
+  const analyze = (text: string): GenerationAnalysis => {
+    const segments = segment(normalize(text), inventory).filter(
+      (unit) => !SUPRASEGMENTAL_IGNORE.has(unit)
+    )
+    return {
+      segments,
+      syllables: syllabify(segments, { nuclei, onsets, ignore: SUPRASEGMENTAL_IGNORE })
+    }
+  }
+  return {
+    normalize,
+    display,
+    restore: (text) => revertReplacements(text, replacements),
+    analyze,
+    phonotactics
+  }
+}
+
+/** 原词只检查不回写；与造词生成后的全词复查共用同一分析器。 */
+export function checkGenerationWord(
+  lang: Language,
+  text: string
+): { text: string; violations: Violation[] } {
+  const prepared = prepareGenerationAnalysis(lang),
+    analyzed = prepared.analyze(text)
+  return {
+    text: prepared.display(text),
+    violations: checkWord(analyzed.segments, analyzed.syllables, prepared.phonotactics)
+  }
+}
+
 export function generationInventory(lang: Language): ReturnType<typeof phonotacticsFromInventory> {
   if (generationNotation(lang) === 'ipa') return phonotacticsFromInventory(lang)
+  const display = prepareGenerationAnalysis(lang).display
   const ortho = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
   const consonants: string[] = [],
     vowels: string[] = [],
@@ -78,10 +190,10 @@ export function generationInventory(lang: Language): ReturnType<typeof phonotact
     else unknown.push(spelling)
   }
   return {
-    onsets: [...new Set(consonants)],
-    nuclei: [...new Set(vowels)],
-    codas: [...new Set(consonants)],
-    unknown
+    onsets: [...new Set(consonants.map(display))],
+    nuclei: [...new Set(vowels.map(display))],
+    codas: [...new Set(consonants.map(display))],
+    unknown: unknown.map(display)
   }
 }
 
@@ -113,7 +225,8 @@ export function generateCandidates(
     learn: boolean
   }
 ): GeneratedCandidate[] {
-  const primary = lang.orthographies.find((o) => o.isPrimary)
+  const primary = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
+  const prepared = prepareGenerationAnalysis(lang)
   const spelling = generationNotation(lang) === 'spelling'
   const mine = project.lexemes.filter((l) => l.languageId === lang.id && l.lemma.trim())
   const written = (text: string): string => (primary ? orthographyInput(primary, text) : text)
@@ -127,19 +240,45 @@ export function generateCandidates(
   const reverse = !spelling && primary ? orthoProgram(lang, primary, 'fromIpa') : null
   const runReverse =
     !spelling && primary ? orthographyRunner(lang, primary, 'fromIpa', {}, reverse) : null
-  return generateNaturalWords(generationLanguage(lang), { ...options, lexicon, exclude: existing })
+  const used = new Set<string>(
+    [...existing].flatMap((text) => [canonicalG(text), canonicalG(prepared.normalize(text))])
+  )
+  const forward = primary ? orthoProgram(lang, primary, 'toIpa') : null
+  return generateNaturalWords(generationLanguage(lang), {
+    ...options,
+    lexicon,
+    exclude: existing,
+    analyze: prepared.analyze,
+    componentKey: (text) => canonicalG(prepared.normalize(text)),
+    restoreComponent: prepared.restore,
+    validationPhonotactics: prepared.phonotactics
+  })
     .map((word) => {
-      if (spelling)
-        return { spelt: word.ipa, ipa: spellToIpa(lang, primary, word.ipa), like: word.like }
+      if (spelling) {
+        const ipa = spellToIpa(lang, primary, word.ipa)
+        // 有高级程序时它已处理多合声明；旧的默认写法回退不处理声明，在此只补这一次。
+        return {
+          spelt: prepared.display(word.ipa),
+          ipa: forward ? ipa : prepared.display(ipa),
+          like: word.like
+        }
+      }
       const converted =
         primary && hasOrthographyRules(primary, 'fromIpa') ? runReverse!(word.ipa).output : null
       return {
-        ipa: word.ipa,
+        ipa: prepared.display(word.ipa),
         spelt: converted && reverse?.hasStress ? stripStress(converted) : converted,
         like: word.like
       }
     })
-    .filter((word) => !existing.has(canonicalG(word.spelt ?? word.ipa)))
+    .filter((word) => {
+      const text = word.spelt ?? word.ipa
+      if (/[\p{Co}\p{Cc}\p{Cs}]/u.test(text + word.ipa)) return false
+      const key = canonicalG(spelling ? (primary ? orthographyInput(primary, text) : text) : text)
+      if (used.has(key)) return false
+      used.add(key)
+      return true
+    })
 }
 
 /** 自动生成的逆向表保留存盘；只有实际启用或手调数据才需要兼容编辑入口。 */

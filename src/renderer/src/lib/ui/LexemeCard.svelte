@@ -29,6 +29,7 @@
   import { displayStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
   import PitchContour from './PitchContour.svelte'
   import { lexemePitchIpa } from '$lib/core/pitchAccent'
+  import { resolveWordTone } from '$lib/core/toneFlow'
   import { displayTextRows } from '$lib/core/displayLanguages'
   import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
 
@@ -144,10 +145,15 @@
   const pron = $derived(
     lang
       ? lang.orthographies
-          .map((o) => ({ name: o.name, p: pronunciationOf(lang, o, l, project) }))
-          .filter((x): x is { name: string; p: Pronunciation } => !!x.p?.ipa)
+          .map((o) => ({ id: o.id, name: o.name, p: pronunciationOf(lang, o, l, project) }))
+          .filter((x): x is { id: string; name: string; p: Pronunciation } => !!x.p?.ipa)
       : []
   )
+  const primaryOrtho = $derived(
+    lang?.orthographies.find((o) => o.isPrimary) ?? lang?.orthographies[0]
+  )
+  const toneIpa = $derived(lang ? lexemePitchIpa(lang, l, project) : '')
+  const tone = $derived(lang ? resolveWordTone(project, lang, toneIpa, l) : null)
   const dialects = $derived(lang ? lang.dialects.filter((d) => l.dialectIds.includes(d.id)) : [])
   const scripts = $derived(
     lang
@@ -244,19 +250,23 @@
             data-lexicon-pos={pos.id}
             style={badgeColorStyle(pos.color)}>{pos.abbr || pickText(pos.name, glossLangs)}</span
           >{/each}
-        {#each pron as p, pi (pi)}<span class="ipa data" title={orthoIpaLabel(p.name, pron.length)}
+        {#if lang && tone}<PitchContour
+            language={lang}
+            ipa={toneIpa}
+            choice={l.pitchAccent}
+            lexeme={l}
+            {project}
+            realization={tone}
+            compact
+          />{/if}
+        {#each pron.filter((p) => !tone || p.id !== primaryOrtho?.id) as p, pi (pi)}<span
+            class="ipa data"
+            title={orthoIpaLabel(p.name, pron.length)}
             >{pronText(
               displayStressSymbols(p.p.ipa, stressSymbols(lang, project))
             )}{#if pron.length > 1}<span class="tiny">{p.name}</span>{/if}</span
           >{/each}
       </div>
-      {#if lang}<PitchContour
-          language={lang}
-          ipa={lexemePitchIpa(lang, l, project)}
-          choice={l.pitchAccent}
-          {project}
-          compact
-        />{/if}
       {#if features.length || dialects.length}
         <div class="chips">
           {#each features as f (f.cat)}<span class="chip" title={f.cat}
@@ -392,7 +402,7 @@
       <span class="data cellform"
         >{f.surface}{#if f.derived && ui.prefs.showDerivedMark}<span class="tiny muted">
             ⚙</span
-          >{/if}{#if f.ipa}<span class="form-ipa">{pronText(f.ipa)}</span>{/if}</span
+          >{/if}{#if f.ipa}<span class="form-ipa">{pronText(f.ipa, lang, project)}</span>{/if}</span
       >
     {:else}
       <span class="muted">—</span>
@@ -471,7 +481,9 @@
                 ><span class="fv data" class:alt={i % 2 === 1}
                   >{row.v}{#if row.derived && ui.prefs.showDerivedMark}<span class="tiny muted">
                       ⚙</span
-                    >{/if}{#if row.ipa}<span class="form-ipa">{pronText(row.ipa)}</span>{/if}</span
+                    >{/if}{#if row.ipa}<span class="form-ipa"
+                      >{pronText(row.ipa, lang, project)}</span
+                    >{/if}</span
                 >
               {/each}
             </div>

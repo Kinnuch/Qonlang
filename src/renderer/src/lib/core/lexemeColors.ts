@@ -1,5 +1,35 @@
 /** 词库标签与词类徽章的项目颜色；严格限制为不含CSS语法的十六进制值。 */
-import type { Project } from './model'
+import type { MorphemeType, Project } from './model'
+import { MORPHEME_TYPES } from './factory'
+
+export function normalizeMorphemeTypeColors(
+  value: unknown
+): Partial<Record<MorphemeType, string>> | undefined {
+  const valid = normalizeLexiconTagColors(value)
+  if (!valid) return undefined
+  const entries = MORPHEME_TYPES.filter((type) => Object.hasOwn(valid, type)).map((type) => [
+    type,
+    valid[type]
+  ])
+  return entries.length ? Object.fromEntries(entries) : undefined
+}
+
+export function setMorphemeTypeColor(
+  project: Project,
+  type: MorphemeType,
+  value?: string
+): boolean {
+  if (project.meta.readOnly || !MORPHEME_TYPES.includes(type)) return false
+  const color = normalizeBadgeColor(value)
+  if ((value !== undefined && !color) || color === project.settings.morphemeTypeColors?.[type])
+    return false
+  const colors = { ...project.settings.morphemeTypeColors }
+  if (color) colors[type] = color
+  else delete colors[type]
+  if (Object.keys(colors).length) project.settings.morphemeTypeColors = colors
+  else delete project.settings.morphemeTypeColors
+  return true
+}
 export function normalizeBadgeColor(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const color = value.trim().toLowerCase()

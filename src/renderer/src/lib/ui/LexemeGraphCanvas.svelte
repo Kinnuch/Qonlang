@@ -525,6 +525,7 @@
         onpointercancel={(e) => end(e, true)}
         onlostpointercapture={(e) => end(e, true)}
         onwheel={wheel}
+        data-wheel-zoom
         oncontextmenu={(e) => openMenu(e, null)}
       >
         <g transform={`translate(${bw / 2 + view.x} ${bh / 2 + view.y}) scale(${view.k})`}>

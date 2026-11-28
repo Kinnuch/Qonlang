@@ -5,6 +5,7 @@
   import { createLexeme, createMorpheme, MORPHEME_TYPES } from '$lib/core/factory'
   import type { Id, Project, MorphemeType } from '$lib/core/model'
   import { rankReferences, referenceOptions } from '$lib/core/referenceSearch'
+  import { badgeColorStyle } from '$lib/core/lexemeColors'
   import { projectState } from '$lib/state/project.svelte'
   import { derivePronunciations } from '$lib/core/pronounce'
   import { t } from '$lib/i18n/index.svelte'
@@ -250,9 +251,12 @@
               onclick={() => choose(h.id)}
             >
               <strong class="data">{h.label || '∅'}</strong>
-              {#if h.kind}<span class="badge">{h.kind}</span>{/if}<span class="small muted"
-                >{h.note}</span
-              >
+              {#if h.kind}<span
+                  class="badge"
+                  style={badgeColorStyle(
+                    h.morphemeType && project.settings.morphemeTypeColors?.[h.morphemeType]
+                  )}>{h.kind}</span
+                >{/if}<span class="small muted">{h.note}</span>
               {#if !localOnly && h.languageId !== languageId}<small
                   >{languageNames.get(h.languageId)}</small
                 >{/if}

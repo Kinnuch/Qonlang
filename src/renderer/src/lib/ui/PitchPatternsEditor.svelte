@@ -3,6 +3,8 @@
   import { newId } from '$lib/core/factory'
   import { t } from '$lib/i18n/index.svelte'
   import HelpDot from './HelpDot.svelte'
+  import ToneArrowEditor from './ToneArrowEditor.svelte'
+  import { parseToneLevels, toneTier } from '$lib/core/toneFlow'
   import { Plus, X } from '@lucide/svelte'
   let {
     language,
@@ -112,14 +114,19 @@
         >{/if}
       {#if p.kind === 'custom'}<div class="row">
           <label class="field grow"
-            ><span>{t('pitchAccent.levels')}</span><input
+            ><span class="row"
+              >{t('toneFlow.contour')}<HelpDot tip={t('toneFlow.contourHint')} /></span
+            ><input
               class="input mono"
-              value={p.levels?.join(' ') ?? ''}
+              placeholder="HL | H | L"
+              value={p.contours?.map((c) => toneTier([c])).join(' | ') ??
+                p.levels?.join(' | ') ??
+                ''}
               {disabled}
               oninput={(e) => {
-                p.levels = Array.from(e.currentTarget.value.toUpperCase()).filter(
-                  (v): v is 'H' | 'L' => v === 'H' || v === 'L'
-                )
+                p.contours = e.currentTarget.value.trim()
+                  ? e.currentTarget.value.split(/[|/]/).map(parseToneLevels)
+                  : []
                 onchange()
               }}
             /></label
@@ -135,6 +142,14 @@
             ></label
           >
         </div>{/if}
+      <ToneArrowEditor
+        value={p.arrow}
+        {disabled}
+        onchange={(arrow) => {
+          p.arrow = arrow
+          onchange()
+        }}
+      />
     </div>{/each}
   <label class="row check small"
     ><input

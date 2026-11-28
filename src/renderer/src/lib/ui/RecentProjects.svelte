@@ -12,6 +12,7 @@
   } from '$lib/platform'
   import { onDestroy } from 'svelte'
   import { ui } from '$lib/state/ui.svelte'
+  import { projectState, type RecentExportKind } from '$lib/state/project.svelte'
   import ContextMenu from './ContextMenu.svelte'
   import type { ContextAction } from './contextActions'
   import { parseProject, readProjectText } from '$lib/core/serialize'
@@ -36,6 +37,7 @@
     /** 项目里写的名字（读出来之前先用最近列表里的） */
     name: string
     author: string
+    viewOnly?: boolean
     /** 右下角那几个字：用项目自己的文字写的一个词 */
     art?: { text: string; css: string; vertical: boolean; rtl: boolean }
   }
@@ -75,6 +77,7 @@
       entry,
       name: project.meta.name || entry.name,
       author: project.meta.author || '',
+      viewOnly: project.meta.readOnly,
       art: artOf(project)
     }
   }
@@ -159,6 +162,15 @@
       working = false
     }
   }
+  async function exportCard(card: Card, kind: RecentExportKind): Promise<void> {
+    if (working || !live) return
+    working = true
+    try {
+      await projectState.exportRecent({ ...card.entry }, kind)
+    } finally {
+      working = false
+    }
+  }
   function openMenu(event: MouseEvent, card: Card): void {
     event.preventDefault()
     event.stopPropagation()
@@ -176,6 +188,30 @@
         })
     }
     items.push(
+      { id: 'sep-export', type: 'separator', label: '' },
+      {
+        id: 'export-folder',
+        label: t('settings.exportFolder'),
+        enabled: !card.viewOnly,
+        run: () => void exportCard(card, 'folder')
+      },
+      {
+        id: 'export-csv',
+        label: t('settings.exportCsv'),
+        enabled: !card.viewOnly,
+        run: () => void exportCard(card, 'csv')
+      },
+      {
+        id: 'export-readonly',
+        label: t('readonly.export'),
+        run: () => void exportCard(card, 'readOnly')
+      },
+      {
+        id: 'export-study',
+        label: t('studyExport.open'),
+        enabled: !card.viewOnly,
+        run: () => void exportCard(card, 'study')
+      },
       { id: 'sep', type: 'separator', label: '' },
       { id: 'remove', label: t('recentProjects.remove'), run: () => void manage('remove', card) }
     )

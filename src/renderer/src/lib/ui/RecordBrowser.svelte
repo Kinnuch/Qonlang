@@ -5,6 +5,7 @@
   import { t } from '$lib/i18n/index.svelte'
   import { lazyMore, type Lazy } from './lazy.svelte'
   import { galleryIndex, masonryLayout, type RecordViewMode } from './recordViews'
+  import { matchesShortcut, shortcutTitle } from '$lib/state/shortcuts.svelte'
 
   let {
     items,
@@ -116,11 +117,11 @@
       e.target.closest('input,textarea,select,button,[contenteditable="true"],.editor')
     )
       return
-    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    if (matchesShortcut('galleryPrev', e) || matchesShortcut('galleryNext', e)) {
+      const next = matchesShortcut('galleryNext', e)
       e.preventDefault()
       e.stopPropagation()
-      move(e.key === 'ArrowLeft' ? -1 : 1, true)
+      move(next ? 1 : -1, true)
     }
   }
 </script>
@@ -133,7 +134,7 @@
       data-record-previous
       disabled={index <= 0}
       aria-label={t('recordViews.previous')}
-      title={t('recordViews.previous')}
+      title={shortcutTitle('galleryPrev', t('recordViews.previous'))}
       onclick={() => move(-1)}><ChevronLeft size={18} /></button
     >
     <span class="small" aria-live="polite" data-record-position
@@ -145,7 +146,7 @@
       data-record-next
       disabled={index < 0 || index >= items.length - 1}
       aria-label={t('recordViews.next')}
-      title={t('recordViews.next')}
+      title={shortcutTitle('galleryNext', t('recordViews.next'))}
       onclick={() => move(1)}><ChevronRight size={18} /></button
     >
   </div>

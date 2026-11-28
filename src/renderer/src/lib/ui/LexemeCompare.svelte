@@ -21,6 +21,9 @@
   import { etymologyTypeLabel, pronText } from '$lib/ui/labels'
   import { posText } from '$lib/core/pos'
   import { pronunciationOf } from '$lib/core/pronounce'
+  import { lexemePitchIpa } from '$lib/core/pitchAccent'
+  import { resolveWordTone } from '$lib/core/toneFlow'
+  import PitchContour from './PitchContour.svelte'
   import { ArrowLeft, TriangleAlert } from '@lucide/svelte'
 
   let {
@@ -80,6 +83,8 @@
         const lang = project.languages.find((l) => l.id === w.languageId)
         const pos = project.posList.find((p) => p.id === w.posId)
         const ortho = lang?.orthographies.find((o) => o.isPrimary) ?? lang?.orthographies[0]
+        const ipa = lang && ortho ? (pronunciationOf(lang, ortho, w, project)?.ipa ?? '') : ''
+        const toneIpa = ipa || (lang ? lexemePitchIpa(lang, w, project) : '')
         return {
           w,
           path,
@@ -88,7 +93,10 @@
           pieces: meaningPieces(defs.join('；')),
           langName: lang?.name ?? '',
           pos: pos ? posText(pos, glossLangs) : '',
-          ipa: lang && ortho ? (pronunciationOf(lang, ortho, w, project)?.ipa ?? '') : '',
+          ipa,
+          toneIpa,
+          language: lang,
+          tone: lang ? resolveWordTone(project, lang, toneIpa, w) : null,
           registers: [...new Set(w.senses.flatMap((s) => s.registers ?? []))].join('、'),
           tags: w.tags.join('、'),
           dialects: (lang?.dialects ?? [])
@@ -247,10 +255,19 @@
           </tr>
         </thead>
         <tbody>
-          {#if cols.some((c) => c.ipa)}
+          {#if cols.some((c) => c.ipa || c.tone)}
             <tr>
               <th>{t('lexicon.compareRows.pron')}</th>
-              {#each cols as c (c.w.id)}<td class="data">{c.ipa ? pronText(c.ipa) : '—'}</td>{/each}
+              {#each cols as c (c.w.id)}<td class="data"
+                  >{#if c.tone && c.language}<PitchContour
+                      language={c.language}
+                      ipa={c.toneIpa}
+                      lexeme={c.w}
+                      {project}
+                      realization={c.tone}
+                      compact
+                    />{:else}{c.ipa ? pronText(c.ipa, c.language, project) : '—'}{/if}</td
+                >{/each}
             </tr>
           {/if}
           <tr>

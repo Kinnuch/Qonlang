@@ -2080,7 +2080,7 @@
           </table>
           {#if !p.appliesToAll}
             <div class="row">
-              <button class="btn sm" onclick={deriveOne}
+              <button class="btn sm" data-derive-one onclick={deriveOne}
                 ><Play size={14} />{t('paradigms.deriveOne')}</button
               >
             </div>
@@ -2090,9 +2090,14 @@
     </div>
     {#if !p.appliesToAll}
       <div class="row wrap">
-        <button class="btn sm" disabled={!boundLexemes.length} onclick={deriveAllBound}
+        <button
+          class="btn sm"
+          data-derive-all-bound
+          disabled={!boundLexemes.length}
+          onclick={deriveAllBound}
           ><Play size={14} />{t('paradigms.deriveAll', { n: boundLexemes.length })}</button
         >
+        <HelpDot tip={t('derivedCache.hint')} />
       </div>
     {/if}
     <button class="btn sm danger" onclick={() => removeParadigm(p)}

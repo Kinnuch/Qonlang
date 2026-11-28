@@ -3,6 +3,12 @@
   import { platform } from '$lib/platform'
   import { newId } from '$lib/core/factory'
   import type { ContextAction } from './contextActions'
+  import {
+    eventShortcut,
+    normalizeShortcut,
+    resolvedShortcut,
+    formatShortcut
+  } from '../../../../shared/shortcuts'
   let {
     items,
     x,
@@ -20,9 +26,7 @@
   const initial = untrack(() => ({ items, x, y })),
     id = newId()
   const labelShortcut = (value: string): string =>
-    value
-      .replace('CmdOrCtrl+', /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl+')
-      .replace('Alt+Left', 'Alt+←')
+    formatShortcut(normalizeShortcut(value) ?? value, /Mac/.test(navigator.platform))
   function choose(item: ContextAction): void {
     if (item.enabled === false || item.type === 'separator') return
     onclose()
@@ -87,18 +91,10 @@
         (item) =>
           item.enabled !== false &&
           item.shortcut &&
-          (item.shortcut === 'F2'
-            ? e.key === 'F2'
-            : item.shortcut === 'Alt+Left'
-              ? e.altKey && e.key === 'ArrowLeft'
-              : item.shortcut === 'Delete'
-                ? e.key === 'Delete'
-                : item.shortcut === 'CmdOrCtrl+Enter'
-                  ? (e.ctrlKey || e.metaKey) && e.key === 'Enter'
-                  : item.shortcut.startsWith('CmdOrCtrl+') &&
-                    (e.ctrlKey || e.metaKey) &&
-                    item.shortcut.split('+').at(-1)?.toLowerCase() === e.key.toLowerCase() &&
-                    item.shortcut.includes('Shift') === e.shiftKey)
+          resolvedShortcut(
+            normalizeShortcut(item.shortcut) ?? '',
+            /Mac/.test(navigator.platform)
+          ) === eventShortcut(e)
       )
       if (shortcut) {
         e.preventDefault()

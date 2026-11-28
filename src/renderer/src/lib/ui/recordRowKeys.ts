@@ -1,5 +1,6 @@
 import { tick } from 'svelte'
 import { ui, type Section } from '$lib/state/ui.svelte'
+import { matchesShortcut } from '$lib/state/shortcuts.svelte'
 
 interface RowNavigation {
   section: Section
@@ -19,13 +20,9 @@ export function recordRowKeys(
   let cursor = -1
   async function keydown(event: KeyboardEvent): Promise<void> {
     if (
-      !['ArrowUp', 'ArrowDown'].includes(event.key) ||
+      (!matchesShortcut('recordPrev', event) && !matchesShortcut('recordNext', event)) ||
       event.defaultPrevented ||
       event.isComposing ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
       ui.section !== options.section ||
       ui.syntaxOpen
     )
@@ -55,10 +52,10 @@ export function recordRowKeys(
       return
     const { items, selected } = options
     if (!items.length) return
+    const down = matchesShortcut('recordNext', event)
     event.preventDefault()
     const current =
       items[cursor]?.id === selected ? cursor : items.findIndex((item) => item.id === selected)
-    const down = event.key === 'ArrowDown'
     const next =
       current < 0
         ? down

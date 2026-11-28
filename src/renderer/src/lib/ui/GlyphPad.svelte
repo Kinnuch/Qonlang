@@ -7,6 +7,7 @@
    * 节点工具拖轮廓和笔画上的点；橡皮按圆形笔刷的轨迹擦除墨迹。选中的（没选就是整个字）可以改宽高、翻转、反向、勾线、加粗、复制。
    */
   import { onMount, untrack } from 'svelte'
+  import { matchesShortcut, shortcutLabel, shortcutTitle } from '$lib/state/shortcuts.svelte'
   import { rangeFill } from '$lib/ui/rangeFill'
   import type { GlyphDrawing } from '$lib/core/model'
   import { GUIDES } from '$lib/script/drawnFont'
@@ -1187,7 +1188,7 @@
     }
     if (drag?.kind === 'erase') {
       const command = e.ctrlKey || e.metaKey
-      if (e.key === 'Escape' || (command && e.key.toLowerCase() === 'z')) {
+      if (e.key === 'Escape' || matchesShortcut('undo', e)) {
         stop()
         drag = null
         eraserCursor = null
@@ -1196,8 +1197,6 @@
       }
       return
     }
-    const mod = e.ctrlKey || e.metaKey
-    const key = e.key.toLowerCase()
     if (curveNodes.length && (e.key === 'Escape' || e.key === 'Enter')) {
       stop()
       if (e.key === 'Enter') finishCurve()
@@ -1205,25 +1204,27 @@
         curveNodes = []
         drag = null
       }
-    } else if (e.key === 'Delete' || e.key === 'Backspace') {
+    } else if (matchesShortcut('glyphDelete', e)) {
       stop()
       if (tool === 'node' && selNode) deleteNode(selNode)
       else deleteSel()
-    } else if (mod && key === 'z' && curveNodes.length) {
+    } else if (matchesShortcut('undo', e) && curveNodes.length) {
       stop()
       curveNodes = curveNodes.slice(0, -1)
-    } else if (mod && key === 'z') {
+    } else if (matchesShortcut('undo', e)) {
       stop()
-      if (e.shiftKey) redo()
-      else undo()
-    } else if (mod && key === 'y') {
+      undo()
+    } else if (matchesShortcut('redo', e)) {
       stop()
       redo()
-    } else if (mod && key === 'a') {
+    } else if (matchesShortcut('glyphSelectAll', e)) {
       stop()
       tool = 'select'
       selS = strokes.map((_, i) => i)
       selC = contours.map((_, i) => i)
+    } else if (matchesShortcut('glyphSave', e)) {
+      stop()
+      if (!curveNodes.length) save()
     } else if (e.key.startsWith('Arrow') && hasSel) {
       stop()
       const step = e.shiftKey ? 50 : 10
@@ -1435,10 +1436,10 @@
       disabled={zoom === 1 && !center}
       onclick={resetView}><Scan size={14} />{Math.round(zoom * 100)}%</button
     >
-    <button class="btn ghost sm" title={t('glyphPad.undo')} onclick={undo}
+    <button class="btn ghost sm" title={shortcutTitle('undo', t('glyphPad.undo'))} onclick={undo}
       ><Undo2 size={14} /></button
     >
-    <button class="btn ghost sm" title={t('glyphPad.redo')} onclick={redo}
+    <button class="btn ghost sm" title={shortcutTitle('redo', t('glyphPad.redo'))} onclick={redo}
       ><Redo2 size={14} /></button
     >
     <button class="btn ghost sm" title={t('glyphPad.clear')} onclick={clearAll}
@@ -1604,6 +1605,7 @@
     onpointercancel={up}
     onlostpointercapture={up}
     onwheel={onWheel}
+    data-wheel-zoom
     onauxclick={(e) => e.preventDefault()}
     ondragstart={noDrag}
   >
@@ -1941,7 +1943,12 @@
     >
     <span class="grow"></span>
     <button class="btn sm" onclick={oncancel}>{t('common.cancel')}</button>
-    <button class="btn sm primary" data-save-drawing disabled={curveNodes.length > 0} onclick={save}
+    <button
+      class="btn sm primary"
+      data-save-drawing
+      title={shortcutLabel('glyphSave')}
+      disabled={curveNodes.length > 0}
+      onclick={save}
       >{componentMode ? t('glyphEditor.saveComponentChanges') : t('glyphPad.save')}</button
     >
   </div>

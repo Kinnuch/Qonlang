@@ -17,6 +17,8 @@ import { platform, type RecentEntry, type SaveTarget } from '$lib/platform'
 import { t } from '$lib/i18n/index.svelte'
 import { ui } from './ui.svelte'
 
+export type RecentExportKind = 'folder' | 'csv' | 'readOnly' | 'study'
+
 class ProjectState {
   project = $state<Project | null>(null)
   target = $state<SaveTarget | null>(null)
@@ -409,30 +411,65 @@ class ProjectState {
   }
 
   /** 纯欣赏模式导出：另存一份带只读标记、加过密的项目文件（别人用千语集打开只能看，拿记事本打开是一串乱码） */
-  async exportReadOnly(): Promise<void> {
-    if (!this.project) return
-    const copy = $state.snapshot(this.project) as Project
+  async exportReadOnly(project = this.project): Promise<void> {
+    if (!project) return
+    const copy = $state.snapshot(project) as Project
     copy.meta = { ...copy.meta, readOnly: true }
     const name = (copy.meta.name || 'qonlang') + '-' + t('readonly.suffix') + PROJECT_EXTENSION
     const ok = await platform.saveTextFile(name, await serializeForDisk(copy))
     if (ok) ui.toast(t('readonly.exported'))
   }
 
-  async exportFolder(): Promise<void> {
-    if (!this.project) return
-    const files = projectToFolder($state.snapshot(this.project) as Project)
-    await platform.exportFolder(files, this.project.meta.name || 'qianyuji')
+  async exportFolder(project = this.project): Promise<void> {
+    if (!project) return
+    if (project.meta.readOnly) {
+      ui.toast(t('readonly.exportBlocked'))
+      return
+    }
+    const files = projectToFolder($state.snapshot(project) as Project)
+    await platform.exportFolder(files, project.meta.name || 'qianyuji')
   }
 
   /** 整个项目导出成一个 CSV（改完从「打开项目」选它就能读回来） */
-  async exportCsv(): Promise<void> {
-    if (!this.project) return
-    const csv = projectToCsv($state.snapshot(this.project) as Project)
-    const ok = await platform.saveTextFile(
-      `${this.project.meta.name || 'qonlang'}.csv`,
-      '\ufeff' + csv
-    )
+  async exportCsv(project = this.project): Promise<void> {
+    if (!project) return
+    if (project.meta.readOnly) {
+      ui.toast(t('readonly.exportBlocked'))
+      return
+    }
+    const csv = projectToCsv($state.snapshot(project) as Project)
+    const ok = await platform.saveTextFile(`${project.meta.name || 'qonlang'}.csv`, '\ufeff' + csv)
     if (ok) ui.toast(t('projectCsv.exported'))
+  }
+
+  /** 开始页直接导出所选文件的已保存内容；学习包使用现有的逐项设置页。 */
+  async exportRecent(entry: RecentEntry, kind: RecentExportKind): Promise<void> {
+    if (this.project) return
+    const session = this.projectSession
+    try {
+      const source = await platform.openRecent(entry)
+      if (!source) {
+        ui.error(t('recentProjects.errors.missing'))
+        return
+      }
+      const project = parseProject(await readProjectText(source.content), {
+        requireCollections: true
+      })
+      if (this.projectSession !== session || this.project) return
+      if (isSealed(source.content)) project.meta.readOnly = true
+      if (kind === 'readOnly') await this.exportReadOnly(project)
+      else if (kind === 'csv') await this.exportCsv(project)
+      else if (kind === 'folder') await this.exportFolder(project)
+      else if (project.meta.readOnly) ui.toast(t('readonly.exportBlocked'))
+      else {
+        this.load(project, source.target)
+        ui.go('studyExport')
+        await this.remember()
+      }
+    } catch (error) {
+      if (error instanceof ProjectParseError) this.handleParseError(error)
+      else ui.error(t('errors.saveFailed', { msg: (error as Error).message }))
+    }
   }
 
   close(): void {

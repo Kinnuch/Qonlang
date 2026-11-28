@@ -84,6 +84,7 @@
     style:height={`${dispH}px`}
     style:background-image={`url(${img.src})`}
     onwheel={wheel}
+    data-wheel-zoom
     role="presentation"
   >
     <div

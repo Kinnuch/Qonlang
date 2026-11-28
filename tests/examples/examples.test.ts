@@ -89,6 +89,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
         (m) => m.languageId === p.settings.defaultLanguageId && m.tags.length
       )!
       expect(p.settings.lexiconTagColors?.[taggedMorpheme.tags[0]]).toBe('#c9d9ba')
+      expect(p.settings.morphemeTypeColors?.[taggedMorpheme.type]).toBe('#bed2e3')
       expect(about.markdown).toContain(name === 'Aelith' ? 'teli 和 kaso' : 'tsa55 和 wa55')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       localizeExampleDocs(p, name === 'Aelith' ? 'aelith' : 'tsahun', en, 'en')

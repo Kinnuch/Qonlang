@@ -22,7 +22,9 @@
   // 确认框挂在最外层：开始页上也要能弹（第二个千语集的提醒、开始页里的确认）
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte'
   import PromptDialog from '$lib/ui/PromptDialog.svelte'
-  import { refreshPage } from '$lib/ui/refresh'
+  import { dispatchShortcut } from '$lib/state/shortcutDispatcher'
+  import { SHORTCUT_ACTIONS } from '../../shared/shortcuts'
+  import { installCtrlHorizontalWheel } from '$lib/ui/ctrlHorizontalWheel'
   import { backgroundStyle } from '$lib/skin/presets'
 
   let ready = $state(false)
@@ -42,6 +44,7 @@
     window.addEventListener('unhandledrejection', onRejection)
     const stopTheme = ui.watchSystemTheme()
     const stopChars = chars.install()
+    const stopWheel = installCtrlHorizontalWheel(document)
     platform.onMenu(runMenuAction)
     void (async () => {
       await ui.loadPrefs()
@@ -87,6 +90,7 @@
       window.removeEventListener('unhandledrejection', onRejection)
       stopTheme()
       stopChars()
+      stopWheel()
     }
   })
 
@@ -103,7 +107,10 @@
     const locale = i18n.locale
     platform.setNativeText(
       locale,
-      Object.fromEntries(NATIVE_KEYS.map((k) => [k, t(`native.${k}`)]))
+      Object.fromEntries([
+        ...NATIVE_KEYS.map((k) => [k, t(`native.${k}`)]),
+        ...SHORTCUT_ACTIONS.map((action) => ['shortcut:' + action.id, t(action.label)])
+      ])
     )
   })
 
@@ -130,65 +137,9 @@
     const id = setTimeout(() => void projectState.snapshot(), 5000)
     return () => clearTimeout(id)
   })
-
-  function isEditable(el: EventTarget | null): boolean {
-    const h = el as HTMLElement | null
-    return !!h && (h.tagName === 'INPUT' || h.tagName === 'TEXTAREA' || h.isContentEditable)
-  }
-  function onKeydown(e: KeyboardEvent): void {
-    const mod = e.ctrlKey || e.metaKey
-    if (ui.supportOpen && e.altKey && e.key === 'ArrowLeft') {
-      e.preventDefault()
-      ui.supportOpen = false
-      return
-    }
-    if (ui.supportOpen && e.key === 'F5') {
-      e.preventDefault()
-      return
-    }
-    if (e.key === 'F5' && projectState.project) {
-      e.preventDefault()
-      refreshPage()
-      return
-    }
-    if (e.altKey && e.key === 'ArrowLeft' && projectState.project) {
-      e.preventDefault()
-      ui.back()
-      return
-    }
-    if (!mod) return
-    // 撤销 / 重做：焦点在输入框里时交给输入框自己的撤销
-    if ((e.key === 'z' || e.key === 'Z') && !isEditable(e.target) && projectState.project) {
-      e.preventDefault()
-      if (e.shiftKey) projectState.redo()
-      else projectState.undo()
-      return
-    }
-    if ((e.key === 'y' || e.key === 'Y') && !isEditable(e.target) && projectState.project) {
-      e.preventDefault()
-      projectState.redo()
-      return
-    }
-    if (e.key === 's' || e.key === 'S') {
-      e.preventDefault()
-      if (projectState.project) void projectState.save(e.shiftKey)
-    } else if (e.key === 'o' || e.key === 'O') {
-      e.preventDefault()
-      void projectState.open()
-    } else if (e.key === '\\') {
-      e.preventDefault()
-      ui.inspectorOpen = !ui.inspectorOpen
-    } else if (e.key === 'k' || e.key === 'K') {
-      e.preventDefault()
-      if (projectState.project) ui.paletteOpen = !ui.paletteOpen
-    } else if (e.key === 'i' || e.key === 'I') {
-      e.preventDefault()
-      chars.toggle()
-    }
-  }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={dispatchShortcut} />
 
 {#if !ready}
   <div class="boot muted">{t('common.loading')}</div>

@@ -97,7 +97,7 @@
     {/each}
   </div>
   <ul class="list">
-    {#each list as c, i (c.kind + c.name + c.sub)}
+    {#each list as c, i (c)}
       <li>
         <button
           class="item"

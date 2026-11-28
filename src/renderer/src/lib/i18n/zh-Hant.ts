@@ -3,7 +3,159 @@
  * 改了下次重新生成就沒了。要改先改 zh.ts，再跑 `npm run i18n:hant`。
  */
 export default {
+  generationFold: {
+    hint: '拼寫模式會在完整詞上按目前主正字法的多合宣告折合寫法；顯示、複製與加入詞庫使用同一結果。檢查既有詞時只按折合後的單位核對，不改寫原詞。'
+  },
+  derivedCache: {
+    hint: '重新推導會清理可確認已廢棄的自動形式，並保留手填、覆寫與其他有效構形。舊的子維度生成器仍可供完整槽位繼承；鎖定槽及複雜模式明確保留的槽不受影響。'
+  },
   compoundForms: { from: '已存屈折形，詞條：{lemma}' },
+  toneFlow: {
+    title: '聲調流程',
+    enabled: '啟用可配置聲調流程',
+    hint: '承調單位可選音節或拍，每單位可有多個聲層點。H=5、M=3、L=1，∅明確無調。新流程未啟用時保留原音高模式。',
+    orderHint:
+      '執行順序：詞調 → 詞形調號（可選）→ 語素 → 逐單位覆蓋 → 預設補調 → 同調條件變體 → 連讀規則 → 表層限制。變體首個命中有效，規則與限制按列表順序；後執行項優先，未滿足的限制會列出。',
+    graphHint:
+      '聲層點與 IPA 單位分開，長單位不截斷。空心點為詞後延續，不寫入詞條。緊湊顯示可切折線或附符，並顯示純聲層。',
+    arrows: '箭頭',
+    arrowPositions: '箭頭單位位置',
+    arrowHint:
+      '留空隨實際下降；填寫從1起的單位編號可指定位置。可關閉或固定向上、向下；只改變標記，不改變聲層。',
+    arrowModes: {
+      auto: '自動',
+      none: '無箭頭',
+      up: '向上',
+      down: '向下'
+    },
+    auto: '自動',
+    phonemes: '聲調素',
+    addPhoneme: '新增聲調素',
+    contour: '聲層輪廓',
+    contourHint:
+      '請輸入 H、M、L 或1—5；例如 HL、53、L。∅為無調。一個聲調素可在一個音節或拍上形成多級輪廓。',
+    variants: '同調的條件變體',
+    addVariant: '新增變體',
+    patterns: '詞調模式',
+    wordPattern: '詞調模式',
+    addPattern: '新增詞調',
+    defaultPattern: '預設詞調',
+    noPattern: '不使用詞調模式',
+    defaultFill: '未指派單位的預設補調',
+    noTone: '保持無調',
+    repeat: '模式較短時',
+    repeats: {
+      none: '其餘留給預設補調',
+      last: '延續最後一調',
+      cycle: '迴圈序列'
+    },
+    rules: '連讀與前後文規則',
+    addRule: '新增連讀規則',
+    target: '目標聲調',
+    output: '輸出聲調',
+    levels: '直接指定聲層',
+    simultaneous: '本條規則對所有位置同時匹配',
+    active: '啟用',
+    position: '單位位置',
+    positions: {
+      any: '不限',
+      initial: '首單位',
+      medial: '中間單位',
+      final: '末單位'
+    },
+    at: '指定第幾個單位',
+    atHint: '正數從1開始，負數從末尾數；留空不限定。',
+    minUnits: '最少單位數',
+    maxUnits: '最多單位數',
+    before: '前方聲調',
+    after: '後方聲調',
+    any: '不限',
+    matches: {
+      boundary: '詞邊界',
+      none: '無調',
+      toned: '有調',
+      H: '含 H',
+      L: '含 L'
+    },
+    morphemeTone: '給此語素定義聲調',
+    morphemeHint: '語素的聲調序列可由詞條在指定承調單位範圍中引用。不猜測語素邊界，不改寫原詞形。',
+    wordTone: '此詞的聲調指派',
+    wordHint:
+      '先繼承語言詞調，再疊加語素範圍與逐單位覆蓋。明確無調不會被預設補調改寫。停用只隱藏本詞流程，不刪除指派。',
+    wordEnabled: '對此詞執行聲調流程',
+    nucleus: '顯式調核',
+    autoNucleus: '繼承詞調或按首 H',
+    noNucleus: '明確無核',
+    unitAssignments: '逐單位覆蓋',
+    keepAssignment: '繼承前面步驟',
+    untoned: '明確無調 ∅',
+    missing: '引用已失效',
+    morphemeAssignments: '語素的單位範圍',
+    start: '起始單位',
+    count: '單位數量',
+    trace: '預覽與回溯',
+    underlying: '底層聲層',
+    surface: '表層聲層',
+    phases: {
+      pattern: '詞調對映',
+      written: '詞形調號',
+      morpheme: '語素指派',
+      unit: '逐單位覆蓋',
+      default: '預設補調',
+      variant: '條件變體',
+      sandhi: '連讀規則',
+      constraint: '表層限制'
+    },
+    diagnostics: {
+      'pattern-missing': '詞調模式已失效：',
+      'tone-missing': '聲調素已失效：',
+      'morpheme-missing': '語素不存在或不屬此語言：',
+      range: '指派範圍超出當前單位：',
+      'constraint-unsatisfied': '最終表層未滿足此限制（後執行項優先）：',
+      limit: '預覽達到上限：最多512單位、每類128規則。'
+    },
+    preview: '聲調預覽',
+    previewIpa: '示例 IPA 單詞',
+    previewWord: '引用詞條作為示例',
+    chooseWord: '搜尋示例詞條',
+    contextBefore: '詞前上下文聲調',
+    contextAfter: '詞後上下文聲調',
+    showFinal: '最終結果',
+    stage: '步驟',
+    display: '詞庫的緊湊標記',
+    displayModes: {
+      line: '行內折線',
+      marks: 'IPA 後附調符'
+    },
+    legacy: '原有音高模式（聲調流程啟用時不執行）'
+  },
+  shortcutStatus: { all: '全部', assigned: '已指派', custom: '由我指派', unassigned: '未指派' },
+  toneConstraints: {
+    readWritten: '從詞條已有的調號或調值數字讀取聲調',
+    title: '表層限制',
+    add: '新增限制',
+    enabled: '啟用此限制',
+    rule: '表層規則',
+    trigger: '適用條件',
+    min: '最少承調單位',
+    max: '最多承調單位',
+    limit: '含 H 的單位上限',
+    run: '連續全 H 的單位數',
+    side: '優先位置',
+    first: '詞首一側',
+    last: '詞末一側',
+    'initial-low': '首單位低調',
+    'max-high': '限制含 H 的單位數',
+    'require-high': '至少一個 H',
+    'join-highs': 'H 之間保持連續高調',
+    'high-run': '連續全 H 的單位',
+    always: '所有詞',
+    'nucleus-initial': '調核在首單位',
+    'nucleus-noninitial': '調核在非首單位',
+    'has-nucleus': '有調核',
+    'no-nucleus': '無調核',
+    help: '承調單位由語言設為音節或拍。留空表示詞長不限。限制在變調之後由上往下執行，靠後的限制優先。互相衝突時，預覽會列出仍未滿足的限制。'
+  },
   recentProjects: {
     actions: '管理「{name}」',
     rename: '重新命名專案',
@@ -44,6 +196,48 @@ export default {
     rowTranslation: '第 {n} 行譯文'
   },
   changelogPreview: { hidden: '另有 {n} 個較早版本未在此顯示。', full: '查看完整更新日誌' },
+  shortcuts: {
+    title: '快速鍵',
+    hint: '快速鍵只儲存在本機，按標示範圍生效。輸入框保留原生文字編輯；部分系統或瀏覽器組合可能被保留。點擊現有按鍵可更改，點擊“+”可增加組合。',
+    search: '搜尋動作、範圍或按鍵',
+    scope: '適用範圍',
+    allScopes: '全部範圍',
+    restoreAll: '恢復全部預設',
+    restoreBody: '恢復本機所有應用程式快速鍵？專案內容不會改變。',
+    invalid: '請按可辨識的按鍵或組合鍵。',
+    reserved: '此組合由系統結束操作保留。',
+    conflict: '與以下動作在相同範圍衝突：{actions}',
+    duplicate: '此動作已指派相同的組合。',
+    saveFailed: '快速鍵未能儲存，已恢復原有綁定。',
+    change: '更改綁定',
+    remove: '移除此鍵',
+    unbound: '未指派',
+    add: '新增快速鍵',
+    clear: '清除',
+    restore: '恢復預設',
+    press: '請按新組合；Esc取消',
+    empty: '沒有符合的動作。',
+    desktopOnly: '僅桌面版',
+    copyPath: '複製專案檔案路徑',
+    refresh: '重新整理目前頁面',
+    inspector: '顯示／隱藏檢視器',
+    focusSearch: '聚焦搜尋框',
+    saveLayout: '儲存介面配置偏好',
+    internalLink: '插入內部連結',
+    openLink: '開啟游標處連結',
+    pathCopied: '已複製專案檔案路徑。',
+    clipboardFailed: '無法存取剪貼簿。',
+    layoutSaved: '目前介面配置與偏好已儲存到本機。',
+    scopes: {
+      global: '全域',
+      project: '專案',
+      records: '記錄與目錄',
+      list: '詞庫／語素列表',
+      gallery: '單卡畫廊',
+      glyph: '手寫板',
+      docs: '文件編輯器'
+    }
+  },
   corpusTextImport: {
     open: '按行匯入',
     lines: '每行一條例句',
@@ -139,6 +333,7 @@ export default {
     limited: '僅顯示部分組合；若未列出所需來源，請在下方手動選擇。'
   },
   badgeColors: {
+    morphemeType: '語素類型「{name}」的顏色',
     newTag: '新標籤顏色（同名標籤共用）',
     tag: '標籤「{name}」的顏色（同名標籤共用）',
     pos: '詞類徽章顏色',
@@ -513,7 +708,7 @@ export default {
     galleryNext: '下一張',
     exampleDesc: {
       aelith:
-        '黏著先驗語：語系節點與分組統計、語言內部的歷時階段與詞條的歷史形式鏈、祖語→現代語的語系與姊妹語（關係圖裡對比同源詞的音變與意思）、滿足 / 不滿足環境兩路的音變規則、特徵與重音規則、音節邊界 σ、自定義重音、母音和諧、流水線構形的九種步驟（含構形套構形）、變體與繼承、槽位繼承與影響發音的槽位、按維度取值挑異體形、一個詞類幾個構形、一個詞條几個構形、按陰陽換字母、連讀濁化反推、連寫複合詞自動切分、複合詞類、檢視器模組、詞源鏈、從構形生成的詞條、已 gloss 的語料、盧恩刻文與手寫字形、收藏與記號、「微調」裡現寫的音類、兩個音併成一個的音變、帶標點的例句。臨時音類按位置對應，並從詞庫尋找實際變化的規則示例。可以直接在規則之間加入說明。 例句可以跳回引用它的 HTML 文件。文字頁可開啟附標與 RIME 遷移入門。工作台能同時找出「在…裡」與中間的詞。關係圖可沿公開資料查看四層網絡，拖曳固定節點，並分別調整力度和顏色組。 可練習字母跳轉與詞尾排序。 工作台可收納同一譯文位置的備選，並拖回重新選擇。 可試用手繪部件、網格預設與語料、短語與文件的共用資料夾。 可試用標籤和詞類配色，並在專案根目錄查看包含子目錄的數量。可以在複合詞的連接處試用自訂微調，也可以在語料卡上選擇「編輯」開啟行間註釋。可練習語素標籤配色、拖曳義項，以及原文和譯文逐行配對。',
+        '黏著先驗語：語系節點與分組統計、語言內部的歷時階段與詞條的歷史形式鏈、祖語→現代語的語系與姊妹語（關係圖裡對比同源詞的音變與意思）、滿足 / 不滿足環境兩路的音變規則、特徵與重音規則、音節邊界 σ、自定義重音、母音和諧、流水線構形的九種步驟（含構形套構形）、變體與繼承、槽位繼承與影響發音的槽位、按維度取值挑異體形、一個詞類幾個構形、一個詞條几個構形、按陰陽換字母、連讀濁化反推、連寫複合詞自動切分、複合詞類、檢視器模組、詞源鏈、從構形生成的詞條、已 gloss 的語料、盧恩刻文與手寫字形、收藏與記號、「微調」裡現寫的音類、兩個音併成一個的音變、帶標點的例句。臨時音類按位置對應，並從詞庫尋找實際變化的規則示例。可以直接在規則之間加入說明。 例句可以跳回引用它的 HTML 文件。文字頁可開啟附標與 RIME 遷移入門。工作台能同時找出「在…裡」與中間的詞。關係圖可沿公開資料查看四層網絡，拖曳固定節點，並分別調整力度和顏色組。 可練習字母跳轉與詞尾排序。 工作台可收納同一譯文位置的備選，並拖回重新選擇。 可試用手繪部件、網格預設與語料、短語與文件的共用資料夾。 可試用標籤和詞類配色，並在專案根目錄查看包含子目錄的數量。可以在複合詞的連接處試用自訂微調，也可以在語料卡上選擇「編輯」開啟行間註釋。可練習語素類型與標籤配色、拖曳義項，以及原文和譯文逐行配對。',
       tsahun:
         '孤立聲調語：五個聲調與連讀變調、羅馬化與西里爾雙正字法（按寫法切音節、數音，可逐條調整音位對應）、音節文字的拼合與豎排、按字號逐詞寫的意音文字、重疊構形、帶空格的屈折形、同形詞候選、用文字字型顯示的異體字模組。臨時音類把多字元數字調對應到完整調符串。可選構形依詞條語素槽重現語料中的小品詞組合。 可試用標籤和詞類配色，並在專案根目錄查看包含子目錄的數量。'
     },
@@ -2599,7 +2794,7 @@ export default {
     stored: '錄入值',
     deriveOne: '推導該詞並寫入',
     deriveAll: '推導全部（{n} 個詞條）',
-    derivedCount: '已寫入 {n} 個推導形式（{words} 個詞條；已覆蓋的槽位保持不變）',
+    derivedCount: '已更新 {n} 項詞形（{words} 個詞條；含過時自動形式清理，手填與覆寫保持不變）',
     deriveProgress: '正在推導…',
     reportProgress: '正在進行一致性檢查…',
     report: '一致性檢查',
@@ -3092,6 +3287,8 @@ export default {
     importBad: '該檔案不是介面翻譯檔案',
     untitled: '未命名翻譯',
     groups: {
+      generationFold: '多合字母折合',
+      derivedCache: '自動形式清理',
       recentProjects: '專案檔案',
       compoundForms: '屈折形複合來源',
       recordOrder: '來源與義項排序',

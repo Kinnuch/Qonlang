@@ -2,10 +2,20 @@
 import { t } from '$lib/i18n/index.svelte'
 import { ETYMOLOGY_TYPES } from '$lib/core/model'
 import { ui } from '$lib/state/ui.svelte'
+import type { Language, Project } from '$lib/core/model'
+import { displayStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
 
 /** 发音两边的符号：设置里选音位标注 /…/、音值标注 […]，或者什么都不加 */
-export function pronText(ipa: string): string {
-  const s = (ipa ?? '').trim()
+export function pronText(
+  ipa: string,
+  language?: Language | null,
+  project?: Project | null
+): string {
+  const s = (
+    language || project
+      ? displayStressSymbols(ipa ?? '', stressSymbols(language, project))
+      : (ipa ?? '')
+  ).trim()
   if (!s) return ''
   const mode = ui.prefs.pronBrackets
   return mode === 'none' ? s : mode === 'bracket' ? `[${s}]` : `/${s}/`

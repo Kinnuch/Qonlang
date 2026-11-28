@@ -151,7 +151,7 @@ export function paradigmSlots(
     if (seen.has(key)) continue
     if (!includeDisabled && p.disabledSlots.includes(key)) continue
     // 维度是眼下这几个维度的真子集：它只是回退用的写法，不单独占一格
-    if (hideSubsets) {
+    if (hideSubsets && !p.lockedSlots?.includes(key)) {
       const kd = slotKeyDims(key, catOf)
       if (kd.length && kd.length < dimSet.size && kd.every((d) => dimSet.has(d))) continue
     }
@@ -1169,7 +1169,7 @@ function generateFormInner(
     ctx.project,
     paradigm,
     slot,
-    variantId ?? lexeme.paradigmVariantId
+    variantId === undefined ? lexeme.paradigmVariantId : variantId
   )
   if (g.kind === 'none' || g.kind === 'table') return null
   if (g.kind === 'plugin') {
@@ -1261,7 +1261,112 @@ function generateFormInner(
   return { surface, trace }
 }
 
-/** 推导一个词位的全部槽位并写回 forms（覆盖值不动）。返回改动数。 */
+/** 只清理已失效的自动缓存：旧生成器仍保留，供新增维度后的完整槽位继承。 */
+export function pruneObsoleteDerivedForms(
+  project: Project,
+  lexeme: Lexeme,
+  paradigm: Paradigm,
+  variantId: Id | null
+): number {
+  if (project.meta.readOnly) return 0
+  const hideSubsets = !project.settings.complexSlots,
+    langs = project.settings.glossLanguages
+  const contexts = paradigmsFor(project, lexeme)
+  const assigned = contexts.some((lp) => lp.paradigm.id === paradigm.id)
+  if (!contexts.some((lp) => lp.paradigm.id === paradigm.id && lp.variantId === variantId))
+    contexts.push({ paradigm, variantId, primary: true })
+  const liveKeys = new Set(lexemeSlots(project, lexeme).map((slot) => slot.key)),
+    liveOrigins = new Set<string>()
+  const signature = (pid: Id, key: string, vid?: Id | null): string =>
+    JSON.stringify([pid, key, vid ?? null])
+  for (const lp of contexts) {
+    const name = lexemeParadigmLabel(lp, langs)
+    for (const slot of paradigmSlots(lp.paradigm, project.categories, langs, true, hideSubsets)) {
+      liveOrigins.add(signature(lp.paradigm.id, slot.key, lp.variantId))
+      // 临时停用的格仍不是废弃缓存；其他有效构形的同名格也保护。
+      liveKeys.add(slot.label)
+      liveKeys.add(`${name}·${slot.label}`)
+    }
+  }
+  const dimensions = new Set(paradigm.dimensionIds),
+    legacyKeys = new Set<string>(),
+    visited = new Set<Id>()
+  let source: Paradigm | undefined = paradigm
+  while (source && !visited.has(source.id) && visited.size < 9) {
+    visited.add(source.id)
+    for (const key of extraSlotKeys(source)) {
+      const slot = slotFromKey(paradigm, project.categories, langs, key)
+      if (!slot) continue
+      const dims = new Set(slot.values.map((value) => value.categoryId))
+      if (!dims.size || dims.size >= dimensions.size || [...dims].some((id) => !dimensions.has(id)))
+        continue
+      legacyKeys.add(slot.label)
+      for (const lp of contexts.filter((lp) => lp.paradigm.id === paradigm.id))
+        legacyKeys.add(`${lexemeParadigmLabel(lp, langs)}·${slot.label}`)
+    }
+    source = source.inheritsFrom
+      ? project.paradigms.find((p) => p.id === source!.inheritsFrom)
+      : undefined
+  }
+  let count = 0
+  for (const [key, form] of Object.entries(lexeme.forms)) {
+    if (!form.derived || form.override) continue
+    const origin = form.generatedBy
+    const knownObsolete = origin
+      ? origin.paradigmId === paradigm.id &&
+        (origin.variantId ?? null) === variantId &&
+        !liveOrigins.has(signature(origin.paradigmId, origin.slotKey, origin.variantId))
+      : assigned && !liveKeys.has(key) && legacyKeys.has(key)
+    if (knownObsolete) {
+      delete lexeme.forms[key]
+      count++
+    }
+  }
+  return count
+}
+
+/** 混合构形的同名格分配变化时，已知稳定来源的自动形式挪到当前键，避免旧前缀键留下重复缓存。 */
+export function alignDerivedFormKeys(project: Project, lexeme: Lexeme): number {
+  if (project.meta.readOnly) return 0
+  const signature = (origin: NonNullable<InflectedForm['generatedBy']>): string =>
+    JSON.stringify([origin.paradigmId, origin.slotKey, origin.variantId ?? null])
+  const current = new Map(
+    lexemeSlots(project, lexeme).map((slot) => [
+      signature({
+        paradigmId: slot.lp.paradigm.id,
+        slotKey: slot.slot.key,
+        variantId: slot.lp.variantId
+      }),
+      slot.key
+    ])
+  )
+  let count = 0
+  for (const [from, form] of Object.entries(lexeme.forms)) {
+    if (!form.derived || form.override || !form.generatedBy) continue
+    const to = current.get(signature(form.generatedBy))
+    if (!to || to === from) continue
+    const target = lexeme.forms[to]
+    if (
+      target &&
+      (!target.derived ||
+        target.override ||
+        !target.generatedBy ||
+        signature(target.generatedBy) !== signature(form.generatedBy))
+    )
+      continue
+    if (!target) lexeme.forms[to] = form
+    delete lexeme.forms[from]
+    // 词源中指定了这一条屈折形的引用随同一格迁移，引用词条ID和所选写法不变。
+    for (const owner of [...project.lexemes, ...project.morphemes])
+      for (const source of owner.etymology.sources)
+        if (source.kind === 'lexeme' && source.id === lexeme.id && source.formKey === from)
+          source.formKey = to
+    count++
+  }
+  return count
+}
+
+/** 推导一个词位的全部槽位并写回 forms（人工与覆盖值不动）。返回改动数，含已证明失效的自动缓存清理。 */
 export function deriveForms(
   ctx: MorphContext,
   lexeme: Lexeme,
@@ -1269,21 +1374,44 @@ export function deriveForms(
   slots?: SlotDef[],
   variantId?: Id | null
 ): number {
-  const defs =
-    slots ?? paradigmSlots(paradigm, ctx.project.categories, ctx.project.settings.glossLanguages)
+  if (ctx.project.meta.readOnly) return 0
+  const vid =
+    variantId === undefined
+      ? (paradigmsFor(ctx.project, lexeme).find((lp) => lp.paradigm.id === paradigm.id)
+          ?.variantId ??
+        lexeme.paradigmVariantId ??
+        null)
+      : variantId
+  const current = paradigmSlots(
+    paradigm,
+    ctx.project.categories,
+    ctx.project.settings.glossLanguages,
+    false,
+    !ctx.project.settings.complexSlots
+  )
+  const allowed = new Set(
+    paradigmSlots(
+      paradigm,
+      ctx.project.categories,
+      ctx.project.settings.glossLanguages,
+      true,
+      !ctx.project.settings.complexSlots
+    ).map((slot) => slot.key)
+  )
+  const defs = slots ? slots.filter((slot) => allowed.has(slot.key)) : current
   const keys = new Map(
     lexemeSlots(ctx.project, lexeme)
-      .filter(
-        (s) => s.lp.paradigm.id === paradigm.id && (s.lp.variantId ?? null) === (variantId ?? null)
-      )
+      .filter((s) => s.lp.paradigm.id === paradigm.id && (s.lp.variantId ?? null) === (vid ?? null))
       .map((s) => [s.slot.key, s.key])
   )
-  let n = 0
+  let n =
+    pruneObsoleteDerivedForms(ctx.project, lexeme, paradigm, vid) +
+    alignDerivedFormKeys(ctx.project, lexeme)
   for (const s of defs) {
     const key = keys.get(s.key) ?? s.label
     const cur = lexeme.forms[key]
-    if (cur?.override) continue
-    const result = generateFormWithDiagnostics(ctx, lexeme, paradigm, s, variantId)
+    if (cur && (!cur.derived || cur.override)) continue
+    const result = generateFormWithDiagnostics(ctx, lexeme, paradigm, s, vid)
     const g = result.generated
     if (!g) {
       // 绑定失败会使旧自动结果失效；手填值和普通无生成器的旧行为保持。
@@ -1293,12 +1421,21 @@ export function deriveForms(
       }
       continue
     }
-    if (!cur || cur.surface !== g.surface || !cur.derived || cur.ipa !== g.ipa) {
+    if (
+      !cur ||
+      cur.surface !== g.surface ||
+      !cur.derived ||
+      cur.ipa !== g.ipa ||
+      cur.generatedBy?.paradigmId !== paradigm.id ||
+      cur.generatedBy.slotKey !== s.key ||
+      (cur.generatedBy.variantId ?? null) !== vid
+    ) {
       const f: InflectedForm = {
         surface: g.surface,
         derived: true,
         override: false,
-        trace: g.trace
+        trace: g.trace,
+        generatedBy: { paradigmId: paradigm.id, slotKey: s.key, ...(vid ? { variantId: vid } : {}) }
       }
       if (g.ipa) f.ipa = g.ipa
       lexeme.forms[key] = f

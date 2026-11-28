@@ -59,6 +59,7 @@
   import { SEARCH_FIELDS } from '$lib/core/searchFields'
   import SentenceMergeDialog from '$lib/ui/SentenceMergeDialog.svelte'
   import SelectionMenu from '$lib/ui/SelectionMenu.svelte'
+  import { shortcutTitle } from '$lib/state/shortcuts.svelte'
   import { ensureScriptFont } from '$lib/script/fonts'
   import Languages from './Languages.svelte'
   import SoundChanges from './SoundChanges.svelte'
@@ -94,31 +95,6 @@
   $effect(() => {
     if (ui.section !== 'script') inspectorTitleStyle = ''
   })
-  /** 只横向溢出的区域（表格、链图）普通滚轮直接横向滚；既能竖滚又能横滚的区域，竖向到头后再横向滚 */
-  function hwheel(node: HTMLElement): { destroy(): void } {
-    const onWheel = (e: WheelEvent): void => {
-      if (e.shiftKey || e.ctrlKey || !e.deltaY || e.deltaX) return
-      let el = e.target as HTMLElement | null
-      while (el && el !== node) {
-        const cs = getComputedStyle(el)
-        const ox = cs.overflowX
-        if ((ox === 'auto' || ox === 'scroll') && el.scrollWidth > el.clientWidth + 1) {
-          const canScrollY = el.scrollHeight > el.clientHeight + 1
-          const atEnd =
-            e.deltaY > 0 ? el.scrollTop + el.clientHeight >= el.scrollHeight - 1 : el.scrollTop <= 0
-          if (!canScrollY || atEnd) {
-            const before = el.scrollLeft
-            el.scrollLeft += e.deltaY
-            if (el.scrollLeft !== before) e.preventDefault()
-          }
-          return
-        }
-        el = el.parentElement
-      }
-    }
-    node.addEventListener('wheel', onWheel, { passive: false })
-    return { destroy: () => node.removeEventListener('wheel', onWheel) }
-  }
   // 注册各语言内嵌的文字字体
   $effect(() => {
     for (const l of projectState.project?.languages ?? [])
@@ -331,24 +307,26 @@
     <div class="row grow">
       <button
         class="btn ghost icon"
-        title={t('common.backPage')}
+        title={shortcutTitle('back', t('common.backPage'))}
         disabled={!ui.canBack}
         onclick={() => ui.back()}><ArrowLeft size={16} /></button
       >
       <button
         class="btn ghost icon"
-        title={t('common.undo') + ' (Ctrl+Z)'}
+        title={shortcutTitle('undo', t('common.undo'))}
         disabled={!projectState.canUndo}
         onclick={() => projectState.undo()}><Undo2 size={16} /></button
       >
       <button
         class="btn ghost icon"
-        title={t('common.redo') + ' (Ctrl+Y)'}
+        title={shortcutTitle('redo', t('common.redo'))}
         disabled={!projectState.canRedo}
         onclick={() => projectState.redo()}><Redo2 size={16} /></button
       >
-      <button class="btn ghost icon" title={t('common.refreshPage')} onclick={refreshPage}
-        ><RotateCw size={16} /></button
+      <button
+        class="btn ghost icon"
+        title={shortcutTitle('refresh', t('common.refreshPage'))}
+        onclick={refreshPage}><RotateCw size={16} /></button
       >
       <strong class="pname">{projectState.project?.meta.name || t('app.untitled')}</strong>
       {#if projectState.readOnly}
@@ -401,7 +379,7 @@
       {:else if !projectState.readOnly}
         <button
           class="btn icon"
-          title={t('topbar.saveShortcut')}
+          title={shortcutTitle('save', t('topbar.saveShortcut'))}
           disabled={projectState.saving}
           onclick={() => projectState.save()}
         >
@@ -426,13 +404,16 @@
       >
         <BookOpenText size={16} />
       </button>
-      <button class="btn ghost icon" title={t('dialog.closeProject')} onclick={closeProject}
-        ><X size={16} /></button
+      <button
+        class="btn ghost icon"
+        data-close-project
+        title={shortcutTitle('closeProject', t('dialog.closeProject'))}
+        onclick={closeProject}><X size={16} /></button
       >
     </div>
   </header>
 
-  <main class="main" use:hwheel>
+  <main class="main">
     <svelte:boundary onerror={onPageError}>
       {#snippet failed(error, reset)}
         <div class="crash card">

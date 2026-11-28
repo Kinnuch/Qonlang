@@ -1,84 +1,122 @@
 <script lang="ts">
-  import type { Language, PitchAccent, Project } from '$lib/core/model'
-  import { pitchContour, pitchLayout } from '$lib/core/pitchAccent'
-  import HelpDot from './HelpDot.svelte'
+  import type { Language, Lexeme, PitchAccent, Project } from '$lib/core/model'
+  import {
+    resolveWordTone,
+    toneTier,
+    toneMarkedIPA,
+    type ToneRealization
+  } from '$lib/core/toneFlow'
+  import { pronText } from './labels'
+  import { toneGeometry } from './toneGeometry'
   import { t } from '$lib/i18n/index.svelte'
+  import HelpDot from './HelpDot.svelte'
   let {
     language,
     ipa,
     choice,
     project,
-    compact = false
+    lexeme,
+    compact = false,
+    realization
   }: {
     language: Language
     ipa: string
     choice?: PitchAccent | null
     project?: Project
+    lexeme?: Lexeme
     compact?: boolean
+    realization?: ToneRealization | null
   } = $props()
-  const contour = $derived(pitchContour(language, ipa, choice, project))
-  const layout = $derived(pitchLayout(contour?.units ?? [], t('pitchAccent.following'), compact))
-  const y = (level: 'H' | 'L'): number => (level === 'H' ? 24 : 46)
-  const path = $derived.by(() => {
-    if (!contour) return ''
-    const values = [...contour.levels, contour.after]
-    return values.map((v, i) => `${i ? 'L' : 'M'} ${layout.xs[i]} ${y(v)}`).join(' ')
-  })
+  const result = $derived(
+    realization === undefined
+      ? resolveWordTone(project, language, ipa, lexeme, choice ?? lexeme?.pitchAccent)
+      : realization
+  )
+  const geometry = $derived(result ? toneGeometry(result, compact) : null)
+  const marks = $derived(result ? toneMarkedIPA(ipa, result) : ipa)
 </script>
 
-{#if contour}<figure
+{#if result && geometry}<figure
     class="pitch"
     class:compact
     data-pitch-contour
-    data-pitch-pattern={contour.pattern.id}
-    data-pitch-levels={contour.levels.join('')}
-    data-pitch-after={contour.after}
-    aria-label={`${contour.pattern.name}: ${contour.levels.join(' ')} → ${contour.after}`}
+    data-tone-source={result.source}
+    data-pitch-pattern={choice?.patternId ??
+      lexeme?.pitchAccent?.patternId ??
+      language.prosody.defaultPitchPatternId ??
+      ''}
+    data-pitch-levels={toneTier(result.surface).replace(/ /g, '')}
+    data-pitch-after={toneTier(result.following ? [result.following] : [])}
+    aria-label={toneTier(result.surface)}
   >
-    <figcaption>
-      {contour.pattern.name} · {t(`pitchAccent.${contour.pattern.unit}`)}
-      <HelpDot tip={t('pitchAccent.followingHint')} />
-    </figcaption>
-    <div class="scroll">
-      <svg
-        viewBox={`0 0 ${layout.width} 84`}
-        width={layout.width}
-        height="84"
-        role="img"
-        aria-label={t('pitchAccent.contour')}
-      >
-        <path d={path} fill="none" stroke="currentColor" stroke-width="2" />
-        {#each contour.units as label, i (i)}<circle
-            cx={layout.xs[i]}
-            cy={y(contour.levels[i])}
-            r="3"
-            fill="currentColor"
-          /><text class="level" x={layout.xs[i]} y={y(contour.levels[i]) - 8} text-anchor="middle"
-            >{contour.levels[i]}</text
-          ><text data-pitch-unit x={layout.xs[i]} y="72" text-anchor="middle">{label}</text>{/each}
-        <circle
-          cx={layout.xs[contour.units.length]}
-          cy={y(contour.after)}
-          r="3"
-          fill="var(--bg-elev)"
-          stroke="currentColor"
-        /><text
-          class="level"
-          x={layout.xs[contour.units.length]}
-          y={y(contour.after) - 8}
-          text-anchor="middle">{contour.after}</text
-        ><text x={layout.xs[contour.units.length]} y="72" text-anchor="middle" class="following"
-          >{t('pitchAccent.following')}</text
-        >
-        {#each contour.falls as at (at)}<path
-            data-pitch-fall={at}
-            d={`M ${(layout.xs[at - 1] + layout.xs[at]) / 2} 28 v 15 m -3 -4 3 4 3 -4`}
-            stroke="var(--warn)"
-            fill="none"
-            stroke-width="1.5"
-          />{/each}
-      </svg>
+    {#if !compact}<figcaption>
+        {result.label || t('toneFlow.title')} · {t(`pitchAccent.${result.unit}`)}<HelpDot
+          tip={t('toneFlow.graphHint')}
+        />
+      </figcaption>{/if}
+    <div class="inline">
+      <div class="scroll grow">
+        {#if compact && (language.prosody.pitchDisplay ?? 'marks') === 'marks'}<span
+            class="data tone-marked"
+            data-tone-marked>{pronText(marks, language, project)}</span
+          >{:else}{#if compact}<span class="data tone-original" data-tone-original
+              >{pronText(ipa, language, project)}</span
+            >{/if}<svg
+            width={geometry.width}
+            height={geometry.height}
+            viewBox={`0 0 ${geometry.width} ${geometry.height}`}
+            role="img"
+            aria-label={t('pitchAccent.contour')}
+          >
+            <path
+              d={geometry.path}
+              fill="none"
+              stroke="currentColor"
+              stroke-width={compact ? 1.4 : 2}
+            />
+            {#each geometry.points as p, i (i)}{#if p.level !== null}<circle
+                  cx={p.x}
+                  cy={p.y}
+                  r={compact ? 1.5 : 2.6}
+                  fill={i === geometry.points.length - 1 && result.following
+                    ? 'var(--bg-elev)'
+                    : 'currentColor'}
+                  stroke="currentColor"
+                />{#if !compact}<text class="level" x={p.x} y={p.y - 5} text-anchor="middle"
+                    >{p.level === 5
+                      ? 'H'
+                      : p.level === 1
+                        ? 'L'
+                        : p.level === 3
+                          ? 'M'
+                          : p.level}</text
+                  >{/if}{/if}{/each}
+            {#if !compact}{#each geometry.labels as label, i (i)}<text
+                  data-pitch-unit={i < result.units.length ? i + 1 : undefined}
+                  x={label.x}
+                  y="80"
+                  text-anchor="middle"
+                  class:following={i === result.units.length}>{label.text}</text
+                >{/each}{/if}
+            {#each geometry.arrows as a, i (i)}<path
+                data-pitch-arrow={a.unit}
+                data-pitch-arrow-direction={a.up ? 'up' : 'down'}
+                d={a.up ? `M${a.x},${a.y + 9}v-8m-3,3l3,-3l3,3` : `M${a.x},${a.y}v8m-3,-3l3,3l3,-3`}
+                stroke="var(--warn)"
+                fill="none"
+                stroke-width="1.3"
+              />{/each}
+          </svg>{/if}
+      </div>
+      {#if compact}<code class="tier" data-tone-tier title={toneTier(result.surface)}
+          >{toneTier(result.surface).replace(/ /g, '')}</code
+        >{#if result.following}<span
+            class="following small"
+            data-tone-following
+            title={t('toneFlow.graphHint')}>({toneTier([result.following])})</span
+          >{/if}{/if}
     </div>
+    {#if !compact}<div class="small tier" data-tone-tier>{toneTier(result.surface)}</div>{/if}
   </figure>{/if}
 
 <style>
@@ -86,17 +124,42 @@
     margin: 4px 0;
     color: var(--accent);
     max-inline-size: 100%;
+    min-inline-size: 0;
+  }
+  .pitch.compact {
+    margin: 2px 0;
+  }
+  .inline {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-inline-size: 0;
   }
   .scroll {
     overflow-x: auto;
+    min-inline-size: 0;
+  }
+  .compact .scroll {
+    display: flex;
+    flex: 0 1 auto;
+    align-items: center;
+    gap: 6px;
+  }
+  .grow {
+    flex: 1;
   }
   figcaption {
     font-size: 11px;
     color: var(--text-3);
+    display: flex;
+    align-items: center;
+    gap: 5px;
   }
   svg {
     display: block;
     max-inline-size: none;
+    flex: none;
+    font-family: var(--font-data);
   }
   text {
     fill: var(--text);
@@ -106,8 +169,22 @@
   .level {
     fill: var(--text-3);
     font-size: 9px;
+    color: var(--text-3);
   }
-  .compact figcaption {
-    font-size: 10px;
+  .tier {
+    color: var(--text-2);
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  .compact .tier {
+    flex: none;
+    max-inline-size: 40%;
+    overflow-x: auto;
+  }
+  .tone-marked,
+  .tone-original {
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--text);
   }
 </style>

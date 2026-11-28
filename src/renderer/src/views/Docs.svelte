@@ -7,11 +7,13 @@
   import { projectState } from '$lib/state/project.svelte'
   import { ui, type Section } from '$lib/state/ui.svelte'
   import { platform } from '$lib/platform'
+  import { matchesShortcut } from '$lib/state/shortcuts.svelte'
   import { t } from '$lib/i18n/index.svelte'
   import { createDoc, now } from '$lib/core/factory'
   import type { MdLink } from '$lib/core/markdown'
   import {
     documentFormat,
+    escapeDocumentText,
     renderDocument,
     documentHtmlPage,
     documentMarkdown
@@ -324,11 +326,12 @@
     const a = (e.target as HTMLElement).closest('a[data-kind]') as HTMLElement | null
     if (!a) return
     e.preventDefault()
-    const kind = a.dataset.kind as DocLinkKind
-    const id = a.dataset.id!
+    followReference(a.dataset.kind as DocLinkKind, a.dataset.id!, a.dataset.sub)
+  }
+  function followReference(kind: DocLinkKind, id: Id, sub?: string): void {
     const to = DOC_LINK_TARGET[kind]
     if (!to) return
-    ui.jump(to.section as Section, to.pending, id, linkLanguage(kind, id), a.dataset.sub)
+    ui.jump(to.section as Section, to.pending, id, linkLanguage(kind, id), sub)
   }
   /** 目标在哪门语言：跳之前先切过去，「返回」才回得到原来那门 */
   function linkLanguage(kind: DocLinkKind, id: Id): Id | null | undefined {
@@ -342,7 +345,7 @@
   }
   /** 插入链接的选择器开着没有 */
   let pickerOpen = $state(false)
-  function insertAtCursor(text: string): void {
+  function insertAtCursor(text: string, selectStart = text.length, selectEnd = selectStart): void {
     if (projectState.readOnly) return
     const ta = document.getElementById('doc-md') as HTMLTextAreaElement | null
     if (!ta || !selected) return
@@ -352,8 +355,40 @@
     touch(selected)
     queueMicrotask(() => {
       ta.focus()
-      ta.selectionStart = ta.selectionEnd = s + text.length
+      ta.setSelectionRange(s + selectStart, s + selectEnd)
     })
+  }
+  function onSourceKey(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }): void {
+    if (!selected || event.defaultPrevented || event.isComposing || pickerOpen) return
+    const field = event.currentTarget
+    if (matchesShortcut('docOpenLink', event)) {
+      const links = /\[\[[^\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|<a\b[^>]*>[\s\S]*?<\/a>/gi
+      const hit = [...field.value.matchAll(links)].find(
+        (match) =>
+          match.index <= field.selectionStart && field.selectionEnd <= match.index + match[0].length
+      )
+      if (!hit) return
+      const rendered = renderDocument({ ...selected, markdown: hit[0] }, { resolve: resolveLink })
+      const anchor = new DOMParser().parseFromString(rendered, 'text/html').querySelector('a')
+      if (!anchor) return
+      if (anchor.dataset.kind && anchor.dataset.id)
+        followReference(anchor.dataset.kind as DocLinkKind, anchor.dataset.id, anchor.dataset.sub)
+      else if (/^https?:\/\//i.test(anchor.href)) void platform.openExternal(anchor.href)
+      else return
+    } else if (!projectState.readOnly && matchesShortcut('docInsertInternalLink', event)) {
+      pickerOpen = true
+    } else if (!projectState.readOnly && matchesShortcut('docInsertLink', event)) {
+      const label =
+        field.value.slice(field.selectionStart, field.selectionEnd) || t('docs.insertLink')
+      const html = documentFormat(selected) === 'html'
+      const link = html
+        ? '<a href="https://">' + escapeDocumentText(label) + '</a>'
+        : '[' + label + '](https://)'
+      const start = html ? '<a href="'.length : label.length + 3
+      insertAtCursor(link, start, start + 'https://'.length)
+    } else return
+    event.preventDefault()
+    event.stopPropagation()
   }
 </script>
 
@@ -509,6 +544,7 @@
               bind:value={d.markdown}
               readonly={projectState.readOnly}
               oninput={() => touch(d)}
+              onkeydown={onSourceKey}
               data-document-source={documentFormat(d)}
               placeholder={t(
                 documentFormat(d) === 'html' ? 'docs.htmlPlaceholder' : 'docs.placeholder'

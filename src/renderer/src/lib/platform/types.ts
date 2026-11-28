@@ -19,6 +19,7 @@ import type { GraphSettings } from '$lib/ui/graphSettings'
 import type { RecordViewMode, RecordViewPage } from '$lib/ui/recordViews'
 import type { ContextMenuRequest } from '../../../../shared/context-menu'
 import type { RecentProjectRequest, RecentProjectResult } from '../../../../shared/recent-projects'
+import type { ShortcutAction, ShortcutOverrides } from '../../../../shared/shortcuts'
 export type {
   RecentProjectInfo,
   RecentProjectRequest,
@@ -28,17 +29,7 @@ export type {
 } from '../../../../shared/recent-projects'
 export type { ContextMenuItem, ContextMenuRequest } from '../../../../shared/context-menu'
 
-export type MenuAction =
-  | 'save'
-  | 'saveAs'
-  | 'open'
-  | 'undo'
-  | 'redo'
-  | 'palette'
-  | 'chars'
-  | 'back'
-  | 'reportIssue'
-  | 'guide'
+export type MenuAction = ShortcutAction | 'reportIssue'
 /**
  * 平台适配层：渲染层只认这个接口，不直接碰 Node 或浏览器专有 API。
  * Electron 实现走 IPC；网页实现走 File System Access API + IndexedDB。
@@ -111,6 +102,8 @@ export interface Prefs {
   corpusTextScale: number
   /** 语料与短语分别记住本机浏览方式；旧配置沿用列表。 */
   recordViews?: Partial<Record<RecordViewPage, RecordViewMode>>
+  /** 本机应用快捷键；缺少动作沿用默认，空数组表示明确清除。 */
+  shortcuts?: ShortcutOverrides
   /** 各类可拖动面板的尺寸记忆：键 → 像素 */
   panelSizes: Record<string, number>
   /** 自动检查新版本（启动后一次，之后按 updateCheckMinutes 的间隔一直查，默认 20 分钟） */
@@ -338,6 +331,8 @@ export interface PlatformAPI {
   manageRecent(request: RecentProjectRequest): Promise<RecentProjectResult>
   /** 仅用于保护首页文件管理，不影响打开或编辑的权限。 */
   setActiveProject(target: SaveTarget | null): Promise<void>
+  setShortcutCapture(active: boolean): Promise<void>
+  viewZoom(action: import('../../../../shared/view-zoom').ZoomAction): Promise<void>
 
   getPrefs(): Promise<Prefs>
   setPrefs(p: Prefs): Promise<void>

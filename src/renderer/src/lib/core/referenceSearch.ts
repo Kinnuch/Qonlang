@@ -9,6 +9,7 @@ export interface ReferenceOption {
   languageId: Id
   note: string
   kind: string
+  morphemeType?: MorphemeType
   fields: string[]
 }
 interface SearchOptions {
@@ -48,6 +49,7 @@ export function referenceOptions(project: Project, opts: SearchOptions): Referen
         languageId: m.languageId,
         note: m.gloss || preferred(m.meaning),
         kind,
+        morphemeType: m.type,
         fields: [m.form, m.form2, m.gloss, kind, ...m.tags, ...Object.values(m.meaning)].filter(
           Boolean
         )

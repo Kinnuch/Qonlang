@@ -1,16 +1,18 @@
 import { runMenuAction } from '$lib/state/menuActions'
 import { t } from '$lib/i18n/index.svelte'
 import type { ContextMenuItem, MenuAction } from '$lib/platform'
+import { shortcutAccelerator } from '$lib/state/shortcuts.svelte'
+import { SHORTCUT_ACTIONS, type ShortcutAction } from '../../../../shared/shortcuts'
 export interface ContextAction extends ContextMenuItem {
   run?: () => unknown
   danger?: boolean
 }
 export function actionShortcut(label: string): string | undefined {
   return new Map([
-    [t('clipboard.copy'), 'CmdOrCtrl+C'],
-    [t('clipboard.cut'), 'CmdOrCtrl+X'],
-    [t('clipboard.paste'), 'CmdOrCtrl+V'],
-    [t('clipboard.confirmSelected'), 'CmdOrCtrl+Enter']
+    [t('clipboard.copy'), shortcutAccelerator('recordCopy')],
+    [t('clipboard.cut'), shortcutAccelerator('recordCut')],
+    [t('clipboard.paste'), shortcutAccelerator('recordPaste')],
+    [t('clipboard.confirmSelected'), shortcutAccelerator('recordConfirm')]
   ]).get(label)
 }
 export function standardContextActions(): ContextAction[] {
@@ -32,7 +34,9 @@ export function standardContextActions(): ContextAction[] {
     {
       id: 'command:' + c.action,
       label: t(`native.${c.label}`),
-      shortcut: c.shortcut,
+      shortcut: SHORTCUT_ACTIONS.some((action) => action.id === c.action)
+        ? shortcutAccelerator(c.action as ShortcutAction)
+        : c.shortcut,
       run: () => runMenuAction(c.action)
     }
   ])

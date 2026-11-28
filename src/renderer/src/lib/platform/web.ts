@@ -7,12 +7,14 @@ import type { OpenResult, PlatformAPI, Prefs, RecentEntry, SaveTarget } from './
 import { DEFAULT_PREFS } from './types'
 import { pickLocale } from '$lib/i18n/systemLocale'
 import { decodeTextFile } from '../../../../shared/text-file'
+import { nextZoomLevel } from '../../../../shared/view-zoom'
 
 const DB_NAME = 'qianyuji'
 const STORE = 'kv'
 const LS_PREFS = 'qianyuji.prefs'
 const LS_RECENT = 'qianyuji.recent'
 const SNAPSHOT_KEY = 'snapshot'
+let viewZoomLevel = 0
 
 declare global {
   interface Window {
@@ -432,6 +434,13 @@ export const webPlatform: PlatformAPI = {
     // 浏览器没有桌面文件管理操作，也无需登记跨进程的文件占用标记。
   },
 
+  async setShortcutCapture() {
+    // 网页没有需要在录键期间屏蔽的桌面菜单。
+  },
+  async viewZoom(action) {
+    viewZoomLevel = nextZoomLevel(viewZoomLevel, action)
+    document.documentElement.style.zoom = viewZoomLevel ? String(1.2 ** viewZoomLevel) : ''
+  },
   async getPrefs() {
     const saved = lsGet<Partial<Prefs>>(LS_PREFS, {})
     // 第一次打开跟着浏览器的语言走

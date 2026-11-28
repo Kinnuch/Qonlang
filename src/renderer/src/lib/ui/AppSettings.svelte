@@ -9,10 +9,12 @@
   import AccountPanel from '$lib/ui/AccountPanel.svelte'
   import { filterRows } from '$lib/ui/filterRows'
   import { cardBlockVisible, setCardBlockVisible } from '$lib/ui/cardBlocks'
+  import ShortcutSettings from './ShortcutSettings.svelte'
 </script>
 
 <div class="groups" data-tour="settings-app">
   <AccountPanel />
+  <ShortcutSettings />
   <section class="card group" use:filterRows={{ q: ui.search, sel: ':scope > .grid > *' }}>
     <h3><Palette size={15} />{t('settings.groups.ui')}</h3>
     <div class="grid">

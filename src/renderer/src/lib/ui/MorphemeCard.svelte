@@ -43,7 +43,12 @@
       {#if morpheme.type === 'circumfix' && morpheme.form2}
         <span class="form data">…{morpheme.form2}</span>
       {/if}
-      <span class="badge">{t(`morphemes.types.${morpheme.type}`)}</span>
+      <span
+        class="badge"
+        data-morpheme-type={morpheme.type}
+        style={badgeColorStyle(project.settings.morphemeTypeColors?.[morpheme.type])}
+        >{t(`morphemes.types.${morpheme.type}`)}</span
+      >
       {#if morpheme.gloss}<span class="badge mono">{morpheme.gloss}</span>{/if}
     </div>
     <p class="meaning">{pickText(morpheme.meaning, glossLangs) || '—'}</p>

@@ -1,5 +1,6 @@
 import type { DupPair } from '$lib/core/sentenceDedup'
 import { platform, DEFAULT_PREFS, type Prefs } from '$lib/platform'
+import { normalizeShortcuts } from '../../../../shared/shortcuts'
 import { i18n } from '$lib/i18n/index.svelte'
 import { applySkin } from '$lib/skin/apply'
 import { DEFAULT_SKIN, EMPTY_FONTS } from '$lib/skin/presets'
@@ -400,6 +401,10 @@ class UiState {
 
   async loadPrefs(): Promise<void> {
     this.prefs = await platform.getPrefs()
+    this.prefs.shortcuts = normalizeShortcuts(
+      this.prefs.shortcuts,
+      typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+    )
     if (!this.prefs.skin) this.prefs.skin = structuredClone(DEFAULT_SKIN)
     this.prefs.skin.fonts = { ...EMPTY_FONTS, ...(this.prefs.skin.fonts ?? {}) }
     this.prefs.skin.fontSizes = fontSizeMap(this.prefs.skin.fontSizes, true)

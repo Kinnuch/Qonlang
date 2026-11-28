@@ -6,6 +6,7 @@
   import { completeContextActions, actionShortcut, type ContextAction } from './contextActions'
   import { ui } from '$lib/state/ui.svelte'
   import { t } from '$lib/i18n/index.svelte'
+  import { matchesShortcut, shortcutAccelerator } from '$lib/state/shortcuts.svelte'
   import {
     deleteKeyAllowed,
     deleteTargetFor,
@@ -118,13 +119,17 @@
         project = menu?.project ?? owner,
         identity = menu ? menu.identity : activeIdentity
       if (
-        !deleteKeyAllowed(event, {
-          editable: editingDeleteTarget(event.target),
-          textSelection: textSelection(),
-          readOnly: projectState.readOnly,
-          modal: modal(),
-          selected: !busy && available(target, project, identity)
-        })
+        !deleteKeyAllowed(
+          event,
+          {
+            editable: editingDeleteTarget(event.target),
+            textSelection: textSelection(),
+            readOnly: projectState.readOnly,
+            modal: modal(),
+            selected: !busy && available(target, project, identity)
+          },
+          matchesShortcut('recordDelete', event)
+        )
       )
         return
       event.preventDefault()
@@ -160,7 +165,7 @@
     return completeContextActions(items, {
       id: 'delete',
       label: current.target.options.label || t('common.delete'),
-      shortcut: 'Delete',
+      shortcut: shortcutAccelerator('recordDelete'),
       enabled: available(current.target, current.project, current.identity),
       danger: true,
       run: () => {

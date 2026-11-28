@@ -23,6 +23,14 @@ import { atomicWrite, projectContentHash, writeProjectFile } from './project-fil
 import { SUPPORT_PAYMENT_MODE } from '../shared/support-mode'
 import { validContextMenu } from '../shared/context-menu'
 import { installMacZoomOut } from './mac-zoom'
+import { nextZoomLevel } from '../shared/view-zoom'
+import { installShortcutRouting } from './shortcut-routing'
+import {
+  nativeAccelerator,
+  normalizeShortcuts,
+  type ShortcutOverrides,
+  type ShortcutAction
+} from '../shared/shortcuts'
 import { decodeTextFile } from '../shared/text-file'
 import { pathToFileURL } from 'node:url'
 import {
@@ -45,7 +53,7 @@ import { createHash } from 'crypto'
 import { promisify } from 'util'
 import type { AppUpdater } from 'electron-updater'
 import { execFile, spawn } from 'child_process'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { electronApp, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import gilatodFont from '../../resources/fonts/Gilatod_unicode.otf?asset'
 import {
@@ -89,6 +97,7 @@ const rendererEntry = rendererEntryUrl(
 )
 
 interface Prefs {
+  shortcuts?: ShortcutOverrides
   locale: string
   theme: 'system' | 'light' | 'dark'
   autosaveSeconds: number
@@ -818,6 +827,8 @@ let uiLocale = 'zh'
 /** 界面按当前语言发来的原生文字（菜单、右键菜单、关窗对话框） */
 let nativeText: Record<string, string> = {}
 const N = (key: string): string => nativeLabel(nativeText, uiLocale, key)
+let shortcutSettings: ShortcutOverrides = {}
+let shortcutRecording = false
 
 /** 第一次启动（还没存过设置）时的界面语言：跟着系统语言走 */
 const firstRunLocale = (): string =>
@@ -827,6 +838,11 @@ async function getPrefs(): Promise<Prefs> {
   const saved = await readJson<Partial<Prefs>>(prefsFile(), {})
   const prefs = { ...DEFAULT_PREFS, locale: saved.locale ?? firstRunLocale(), ...saved }
   uiLocale = prefs.locale
+  const next = normalizeShortcuts(prefs.shortcuts, process.platform === 'darwin')
+  if (JSON.stringify(next) !== JSON.stringify(shortcutSettings)) {
+    shortcutSettings = next
+    if (app.isReady()) buildMenu()
+  }
   return prefs
 }
 
@@ -954,7 +970,18 @@ function createWindow(): void {
   mainWindow.on('move', rememberBounds)
   mainWindow.on('maximize', rememberBounds)
   mainWindow.on('unmaximize', rememberBounds)
-  if (process.platform === 'darwin') installMacZoomOut(mainWindow.webContents)
+  if (process.platform === 'darwin')
+    installMacZoomOut(
+      mainWindow.webContents,
+      () => !shortcutRecording,
+      () => shortcutSettings
+    )
+  installShortcutRouting(
+    mainWindow.webContents,
+    () => shortcutSettings,
+    () => shortcutRecording,
+    is.dev
+  )
   mainWindow.on('close', () => saveWindowState())
 
   mainWindow.on('close', (e) => {
@@ -1014,14 +1041,42 @@ function createWindow(): void {
           )
         }
         items.push(
-          { label: N('undoChange'), accelerator: 'CmdOrCtrl+Z', click: send('undo') },
-          { label: N('redo'), accelerator: 'CmdOrCtrl+Y', click: send('redo') },
-          { label: N('back'), accelerator: 'Alt+Left', click: send('back') },
+          {
+            label: N('undoChange'),
+            accelerator: nativeAccelerator('undo', shortcutSettings),
+            click: send('undo')
+          },
+          {
+            label: N('redo'),
+            accelerator: nativeAccelerator('redo', shortcutSettings),
+            click: send('redo')
+          },
+          {
+            label: N('back'),
+            accelerator: nativeAccelerator('back', shortcutSettings),
+            click: send('back')
+          },
           { type: 'separator' },
-          { label: N('palette'), accelerator: 'CmdOrCtrl+K', click: send('palette') },
-          { label: N('chars'), accelerator: 'CmdOrCtrl+I', click: send('chars') },
-          { label: N('save'), accelerator: 'CmdOrCtrl+S', click: send('save') },
-          { label: N('saveAs'), accelerator: 'CmdOrCtrl+Shift+S', click: send('saveAs') },
+          {
+            label: N('palette'),
+            accelerator: nativeAccelerator('palette', shortcutSettings),
+            click: send('palette')
+          },
+          {
+            label: N('chars'),
+            accelerator: nativeAccelerator('chars', shortcutSettings),
+            click: send('chars')
+          },
+          {
+            label: N('save'),
+            accelerator: nativeAccelerator('save', shortcutSettings),
+            click: send('save')
+          },
+          {
+            label: N('saveAs'),
+            accelerator: nativeAccelerator('saveAs', shortcutSettings),
+            click: send('saveAs')
+          },
           { type: 'separator' },
           { label: N('guide'), click: () => void shell.openExternal(guideUrlFor(prefs.locale)) }
         )
@@ -1132,6 +1187,13 @@ function registerIpc(): void {
   ipcMain.handle('app:setReadOnly', (_e, on: boolean) => {
     readOnlyOpen = on
     if (on && app.isPackaged) mainWindow?.webContents.closeDevTools()
+  })
+  ipcMain.handle('app:shortcutCapture', (_e, active: unknown) => {
+    shortcutRecording = active === true
+  })
+  ipcMain.handle('app:viewZoom', ({ sender }, action: unknown) => {
+    if (action === 'zoomIn' || action === 'zoomOut' || action === 'zoomReset')
+      sender.zoomLevel = nextZoomLevel(sender.zoomLevel, action)
   })
   ipcMain.handle('project:active', async (_e, path: unknown) => {
     if (path === null) {
@@ -1421,7 +1483,13 @@ function registerIpc(): void {
   ipcMain.handle('plugins:dir', () => pluginsDir())
 
   ipcMain.handle('prefs:get', () => getPrefs())
-  ipcMain.handle('prefs:set', (_e, p: Prefs) => writeJson(prefsFile(), p))
+  ipcMain.handle('prefs:set', async (_e, p: Prefs) => {
+    if (!p || typeof p !== 'object') throw new Error('INVALID_PREFERENCES')
+    const settings = normalizeShortcuts(p.shortcuts, process.platform === 'darwin')
+    await writeJson(prefsFile(), { ...p, shortcuts: settings })
+    shortcutSettings = settings
+    buildMenu()
+  })
 
   ipcMain.handle('snapshot:load', async () => {
     try {
@@ -1464,6 +1532,13 @@ function registerIpc(): void {
 function buildMenu(): void {
   const isMac = process.platform === 'darwin'
   const tpl: MenuItemConstructorOptions[] = []
+  const command = (id: ShortcutAction, fallback: string): MenuItemConstructorOptions => ({
+    id: 'shortcut:' + id,
+    label: nativeText['shortcut:' + id] ?? fallback,
+    accelerator: nativeAccelerator(id, shortcutSettings),
+    registerAccelerator: false,
+    click: () => mainWindow?.webContents.send('menu', id)
+  })
   if (isMac) {
     tpl.push({
       label: app.name,
@@ -1486,21 +1561,29 @@ function buildMenu(): void {
       submenu: [
         {
           label: N('save'),
-          accelerator: 'CmdOrCtrl+S',
+          accelerator: nativeAccelerator('save', shortcutSettings),
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'save')
         },
         {
           label: N('saveAs'),
-          accelerator: 'CmdOrCtrl+Shift+S',
+          accelerator: nativeAccelerator('saveAs', shortcutSettings),
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'saveAs')
         },
         {
           label: N('open'),
-          accelerator: 'CmdOrCtrl+O',
+          accelerator: nativeAccelerator('open', shortcutSettings),
+          registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'open')
         },
+        command('renameProject', 'Rename project'),
+        command('copyProjectPath', 'Copy project path'),
+        command('closeProject', 'Close project'),
         { type: 'separator' },
-        isMac ? { role: 'close', label: N('closeWindow') } : { role: 'quit', label: N('quit') }
+        isMac
+          ? { label: N('closeWindow'), click: () => mainWindow?.close() }
+          : { role: 'quit', label: N('quit') }
       ]
     },
     {
@@ -1513,19 +1596,32 @@ function buildMenu(): void {
         { role: 'copy', label: N('copy') },
         { role: 'paste', label: N('paste') },
         { role: 'delete', label: N('menuDelete') },
-        { role: 'selectAll', label: N('selectAll') }
+        { role: 'selectAll', label: N('selectAll') },
+        { type: 'separator' },
+        command('undo', N('undoChange')),
+        command('redo', N('redo'))
       ]
     },
     {
       label: N('menuView'),
       submenu: [
-        { role: 'resetZoom', label: N('resetZoom') },
-        { role: 'zoomIn', label: N('zoomIn') },
-        { role: 'zoomOut', label: N('zoomOut') },
+        command('zoomReset', N('resetZoom')),
+        command('zoomIn', N('zoomIn')),
+        command('zoomOut', N('zoomOut')),
         { type: 'separator' },
         { role: 'togglefullscreen', label: N('fullscreen') },
         { type: 'separator' },
-        { role: 'toggleDevTools', label: N('devTools') }
+        { role: 'toggleDevTools', label: N('devTools') },
+        { type: 'separator' },
+        command('settings', 'Settings'),
+        command('inspector', 'Inspector'),
+        command('refresh', 'Refresh page'),
+        command('focusSearch', 'Search'),
+        command('palette', N('palette')),
+        command('chars', N('chars')),
+        command('saveLayout', 'Save layout'),
+        command('graphLocal', 'Word relation graph'),
+        command('graphFull', 'Fullscreen relation graph')
       ]
     },
     {
@@ -1544,6 +1640,8 @@ function buildMenu(): void {
       submenu: [
         {
           label: N('guide'),
+          accelerator: nativeAccelerator('guide', shortcutSettings),
+          registerAccelerator: false,
           click: () => void getPrefs().then((p) => shell.openExternal(guideUrlFor(p.locale)))
         },
         // 交给界面去开：正文里带上诊断信息（跟设置「关于」里的按钮一样）
@@ -1593,7 +1691,6 @@ app.whenReady().then(() => {
     }
   })
   buildMenu()
-  app.on('browser-window-created', (_, window) => optimizer.watchWindowShortcuts(window))
   registerIpc()
   createWindow()
   app.on('activate', () => {

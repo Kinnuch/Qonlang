@@ -12,7 +12,7 @@
   import LexemeCard from './LexemeCard.svelte'
   import { etymologyText, morphemeLabel, sourceForm } from '$lib/core/etymology'
   import { posText, sensePos } from '$lib/core/pos'
-  import type { Id } from '$lib/core/model'
+  import type { Id, MorphemeType } from '$lib/core/model'
   import type { HoverChoice } from '$lib/state/wordHover.svelte'
   import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
   import { analyzeToken, glossIndexFor } from '$lib/engine/gloss'
@@ -88,6 +88,7 @@
     key: string
     label: string
     kind: string
+    morphemeType?: MorphemeType
     gloss: string
     choice: HoverChoice
     score: number
@@ -150,6 +151,7 @@
           key: `m${m.id}`,
           label: m.form,
           kind: t(`morphemes.types.${m.type}`),
+          morphemeType: m.type,
           gloss: [m.gloss, meaning].filter(Boolean).join(' '),
           choice: { morphemeId: m.id },
           score
@@ -353,7 +355,12 @@
               {#each assignHits as h (h.key)}
                 <button class="assign-item" onclick={() => wordHover.choose(h.choice)}>
                   <strong class="data">{h.label}</strong>
-                  {#if h.kind}<span class="badge">{h.kind}</span>{/if}
+                  {#if h.kind}<span
+                      class="badge"
+                      style={badgeColorStyle(
+                        h.morphemeType && project?.settings.morphemeTypeColors?.[h.morphemeType]
+                      )}>{h.kind}</span
+                    >{/if}
                   <span class="small muted ellipsis">{h.gloss}</span>
                 </button>
               {:else}
@@ -385,7 +392,12 @@
         <div class="mor">
           <div class="row">
             <strong class="data big">{morphemeLabel(morpheme)}</strong>
-            <span class="badge">{t(`morphemes.types.${morpheme.type}`)}</span>
+            <span
+              class="badge"
+              data-morpheme-type={morpheme.type}
+              style={badgeColorStyle(project?.settings.morphemeTypeColors?.[morpheme.type])}
+              >{t(`morphemes.types.${morpheme.type}`)}</span
+            >
             {#if morpheme.gloss}<span class="badge mono">{morpheme.gloss}</span>{/if}
           </div>
           <p>{pickText(morpheme.meaning, glossLangs)}</p>

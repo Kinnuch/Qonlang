@@ -4,6 +4,7 @@
   import { copyRecords, pasteRecords } from '$lib/state/recordClipboard.svelte'
   import { deletable } from '$lib/ui/deletable'
   import { navScroll } from '$lib/ui/navScroll'
+  import { shortcutAria } from '$lib/state/shortcuts.svelte'
   import { recordRowKeys } from '$lib/ui/recordRowKeys'
   import { lazy, lazyMore } from '$lib/ui/lazy.svelte'
   import { scrollToItem } from '$lib/ui/reveal'
@@ -26,8 +27,10 @@
   import Hint from '$lib/ui/Hint.svelte'
   import { makeCollator } from '$lib/core/collate'
   import TagInput from '$lib/ui/TagInput.svelte'
+  import BadgeColorPicker from '$lib/ui/BadgeColorPicker.svelte'
   import {
     badgeColorStyle,
+    setMorphemeTypeColor,
     lexiconTagColor,
     setLexiconTagColor,
     pruneLexiconTagColors
@@ -54,6 +57,7 @@
   import { morphemeStats } from '$lib/engine/stats'
   import { fiveRows } from '$lib/ui/fiveRows'
   import StressSettingsEditor from '$lib/ui/StressSettingsEditor.svelte'
+  import MorphemeToneEditor from '$lib/ui/MorphemeToneEditor.svelte'
 
   let { inspectorTitle = $bindable('') }: { inspectorTitle?: string } = $props()
 
@@ -655,7 +659,7 @@
       tabindex="0"
       role="region"
       aria-label={t('nav.morphemes')}
-      aria-keyshortcuts="ArrowUp ArrowDown"
+      aria-keyshortcuts={shortcutAria('recordPrev', 'recordNext')}
       use:recordRowKeys={{
         section: 'morphemes',
         items: list,
@@ -763,7 +767,14 @@
               <td class="data form"
                 >{m.form}{#if m.type === 'circumfix' && m.form2}…{m.form2}{/if}</td
               >
-              <td><span class="badge">{t(`morphemes.types.${m.type}`)}</span></td>
+              <td
+                ><span
+                  class="badge"
+                  data-morpheme-type={m.type}
+                  style={badgeColorStyle(project.settings.morphemeTypeColors?.[m.type])}
+                  >{t(`morphemes.types.${m.type}`)}</span
+                ></td
+              >
               <td class="mono">{m.gloss}</td>
               <td class="meaning">{pickText(m.meaning, glossLangs)}</td>
               {#if !langId}<td class="small muted">{langName(m.languageId)}</td>{/if}
@@ -817,15 +828,31 @@
     <div class="row two">
       <div class="field grow">
         <label for="m-type">{t('morphemes.type')}</label>
-        <select
-          id="m-type"
-          class="select"
-          bind:value={m.type}
-          onchange={() => projectState.touch()}
-        >
-          {#each MORPHEME_TYPES as mt (mt)}<option value={mt}>{t(`morphemes.types.${mt}`)}</option
-            >{/each}
-        </select>
+        <div class="row type-color">
+          <select
+            id="m-type"
+            class="select"
+            bind:value={m.type}
+            onchange={() => projectState.touch()}
+          >
+            {#each MORPHEME_TYPES as mt (mt)}<option value={mt}>{t(`morphemes.types.${mt}`)}</option
+              >{/each}
+          </select>
+          <BadgeColorPicker
+            value={project.settings.morphemeTypeColors?.[m.type]}
+            label={t('badgeColors.morphemeType', { name: t(`morphemes.types.${m.type}`) })}
+            dataKey={'morpheme-type-' + m.type}
+            readOnly={projectState.readOnly}
+            onchange={(color) => {
+              if (
+                projectState.project === project &&
+                !projectState.readOnly &&
+                setMorphemeTypeColor(project, m.type, color)
+              )
+                projectState.touch()
+            }}
+          />
+        </div>
       </div>
       <div class="field grow">
         <label for="m-lang">{t('nav.languages')}</label>
@@ -1001,6 +1028,15 @@
         projectState.touch()
       }}
     />
+    {#if project.languages.find((l) => l.id === m.languageId)}<MorphemeToneEditor
+        language={project.languages.find((l) => l.id === m.languageId)!}
+        value={m.tone}
+        disabled={projectState.readOnly}
+        onchange={(value) => {
+          m.tone = value
+          projectState.touch()
+        }}
+      />{/if}
     <div class="field">
       <div class="row">
         <span class="small muted">{t('lexicon.etymology')}</span><HelpDot key="etymology" />
@@ -1041,6 +1077,10 @@
 {/if}
 
 <style>
+  .type-color .select {
+    flex: 1;
+    min-width: 0;
+  }
   .bulk-tag-editor {
     inline-size: min(360px, 80vw);
     padding: 8px;

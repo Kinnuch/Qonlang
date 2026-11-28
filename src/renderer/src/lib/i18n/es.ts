@@ -1,5 +1,164 @@
 export default {
+  generationFold: {
+    hint: 'El modo ortográfico aplica las declaraciones multigráficas de la ortografía principal a la palabra completa. La vista, la copia y la adición al léxico usan el mismo resultado. Las entradas existentes se comprueban sin reescribir su grafía.'
+  },
+  derivedCache: {
+    hint: 'Al regenerar solo se eliminan las formas automáticas demostrablemente obsoletas, conservando las manuales, las sobrescrituras y otros paradigmas válidos. Los generadores parciales antiguos siguen disponibles para herencia; se conservan las casillas bloqueadas o mantenidas en modo complejo.'
+  },
   compoundForms: { from: 'Forma flexionada guardada de {lemma}' },
+  toneFlow: {
+    title: 'Reglas de tono',
+    enabled: 'Activar el sistema de tonos',
+    hint: 'Elige sílabas o moras. Cada unidad puede llevar varios niveles. H = 5, M = 3, L = 1 y ∅ indica ausencia explícita de tono. Al desactivar el sistema se usan los patrones de acento anteriores.',
+    orderHint:
+      'Se aplican, por orden, la melodía léxica, los tonos escritos opcionales, los morfemas, los ajustes por unidad, el relleno y la primera variante que coincida. Después se aplican las reglas de sandhi y las restricciones. Las últimas tienen prioridad y se indican los conflictos.',
+    graphHint:
+      'El contorno conserva las etiquetas IPA largas. El punto hueco representa la continuación tras la palabra. En el léxico se puede mostrar una línea o letras tonales junto a la secuencia de niveles.',
+    arrows: 'Flechas',
+    arrowPositions: 'Posiciones de las flechas',
+    arrowHint:
+      'Deja el campo vacío para marcar los descensos. Para fijar otras posiciones, numera las unidades desde 1. Ocultar o invertir las flechas solo cambia la notación.',
+    arrowModes: {
+      auto: 'Automático',
+      none: 'Sin flechas',
+      up: 'Hacia arriba',
+      down: 'Hacia abajo'
+    },
+    auto: 'Automático',
+    phonemes: 'Tonemas',
+    addPhoneme: 'Añadir tonema',
+    contour: 'Contorno tonal',
+    contourHint:
+      'Escribe H, M, L o valores del 1 al 5, por ejemplo HL, 53 o L. ∅ indica ausencia de tono. Una sílaba o mora puede tener varios niveles.',
+    variants: 'Variantes condicionadas de este tono',
+    addVariant: 'Añadir variante',
+    patterns: 'Patrones tonales de palabra',
+    wordPattern: 'Patrón tonal de palabra',
+    addPattern: 'Añadir melodía',
+    defaultPattern: 'Melodía predeterminada',
+    noPattern: 'Sin melodía',
+    defaultFill: 'Valor de las unidades sin asignar',
+    noTone: 'Dejar sin tono',
+    repeat: 'Si la melodía es más corta',
+    repeats: {
+      none: 'Aplicar el valor predeterminado al resto',
+      last: 'Extender el último tono',
+      cycle: 'Repetir la secuencia'
+    },
+    rules: 'Reglas de sandhi y contexto',
+    addRule: 'Añadir regla de sandhi',
+    target: 'Tono objetivo',
+    output: 'Tono resultante',
+    levels: 'Especificar los niveles directamente',
+    simultaneous: 'Evaluar esta regla en todas las posiciones a la vez',
+    active: 'Activa',
+    position: 'Posición de la unidad',
+    positions: {
+      any: 'Cualquiera',
+      initial: 'Inicial',
+      medial: 'Interior',
+      final: 'Final'
+    },
+    at: 'Unidad concreta',
+    atHint:
+      'Las posiciones positivas empiezan en 1 y las negativas cuentan desde el final. Vacío permite cualquier posición.',
+    minUnits: 'Mínimo de unidades',
+    maxUnits: 'Máximo de unidades',
+    before: 'Tono anterior',
+    after: 'Tono siguiente',
+    any: 'Cualquiera',
+    matches: {
+      boundary: 'Límite de palabra',
+      none: 'Sin tono',
+      toned: 'Con tono',
+      H: 'Contiene H',
+      L: 'Contiene L'
+    },
+    morphemeTone: 'Definir tonos para este morfema',
+    morphemeHint:
+      'La entrada puede asignar la secuencia tonal del morfema a un intervalo explícito de unidades. La grafía se conserva.',
+    wordTone: 'Asignación tonal de esta palabra',
+    wordHint:
+      'La melodía de la lengua se ajusta primero por morfema y luego por unidad. Una unidad marcada sin tono conserva ese valor. Al desactivar la palabra se guardan sus asignaciones.',
+    wordEnabled: 'Aplicar las reglas tonales a esta palabra',
+    nucleus: 'Núcleo acentual explícito',
+    autoNucleus: 'Heredar la melodía o usar la primera H',
+    noNucleus: 'Sin núcleo',
+    unitAssignments: 'Ajustes por unidad',
+    keepAssignment: 'Heredar los pasos anteriores',
+    untoned: 'Sin tono explícitamente ∅',
+    missing: 'Referencia no disponible',
+    morphemeAssignments: 'Intervalos por morfema',
+    start: 'Primera unidad',
+    count: 'Número de unidades',
+    trace: 'Vista previa y derivación',
+    underlying: 'Nivel subyacente',
+    surface: 'Nivel superficial',
+    phases: {
+      pattern: 'Melodía de palabra',
+      written: 'Tonos escritos',
+      morpheme: 'Asignación de morfema',
+      unit: 'Ajustes por unidad',
+      default: 'Relleno predeterminado',
+      variant: 'Variante condicionada',
+      sandhi: 'Regla de sandhi',
+      constraint: 'Restricción de superficie'
+    },
+    diagnostics: {
+      'pattern-missing': 'Melodía no disponible',
+      'tone-missing': 'Tonema no disponible',
+      'morpheme-missing': 'El morfema falta o pertenece a otra lengua',
+      range: 'La asignación excede la palabra',
+      'constraint-unsatisfied': 'Restricción final incumplida tras aplicar las reglas posteriores',
+      limit: 'Límite de la vista previa alcanzado (512 unidades y 128 reglas de cada clase).'
+    },
+    preview: 'Vista previa tonal',
+    previewIpa: 'Ejemplo en IPA',
+    previewWord: 'Usar una entrada de ejemplo',
+    chooseWord: 'Buscar una entrada',
+    contextBefore: 'Tono antes de la palabra',
+    contextAfter: 'Tono después de la palabra',
+    showFinal: 'Resultado final',
+    stage: 'Paso',
+    display: 'Notación compacta del léxico',
+    displayModes: {
+      line: 'Contorno en línea',
+      marks: 'Letras tonales junto al IPA'
+    },
+    legacy: 'Patrones de acento anteriores (inactivos al activar este sistema)'
+  },
+  shortcutStatus: {
+    all: 'Todos',
+    assigned: 'Asignados',
+    custom: 'Asignados por mí',
+    unassigned: 'Sin asignar'
+  },
+  toneConstraints: {
+    readWritten: 'Leer las marcas o los números tonales de las entradas',
+    title: 'Restricciones de superficie',
+    add: 'Añadir restricción',
+    enabled: 'Activar esta restricción',
+    rule: 'Regla de superficie',
+    trigger: 'Se aplica cuando',
+    min: 'Mínimo de unidades portadoras de tono',
+    max: 'Máximo de unidades portadoras de tono',
+    limit: 'Máximo de unidades con H',
+    run: 'Unidades consecutivas solo con H',
+    side: 'Extremo preferido',
+    first: 'Inicio de palabra',
+    last: 'Final de palabra',
+    'initial-low': 'Bajar la primera unidad',
+    'max-high': 'Limitar las unidades con H',
+    'require-high': 'Exigir al menos una H',
+    'join-highs': 'Mantener H continua entre tonos altos',
+    'high-run': 'Exigir una serie de unidades solo con H',
+    always: 'Todas las palabras',
+    'nucleus-initial': 'Núcleo en la primera unidad',
+    'nucleus-noninitial': 'Núcleo después de la primera unidad',
+    'has-nucleus': 'Con núcleo',
+    'no-nucleus': 'Sin núcleo',
+    help: 'La unidad es la sílaba o la mora según el idioma. Deja los límites de longitud vacíos para admitir cualquier longitud. Las restricciones se aplican de arriba abajo después del sandhi. Prevalecen las últimas y la vista previa indica cuáles siguen sin cumplirse.'
+  },
   recentProjects: {
     actions: 'Gestionar «{name}»',
     rename: 'Cambiar nombre del proyecto',
@@ -47,6 +206,49 @@ export default {
   changelogPreview: {
     hidden: 'No se muestran aquí {n} versiones anteriores.',
     full: 'Ver todo el historial de cambios'
+  },
+  shortcuts: {
+    title: 'Atajos de teclado',
+    hint: 'Los atajos se guardan en este dispositivo y se aplican en el ámbito indicado. Los campos conservan la edición nativa; algunas combinaciones del sistema o navegador pueden estar reservadas. Pulse una tecla para cambiarla o + para añadir otra.',
+    search: 'Buscar acciones, ámbitos o teclas',
+    scope: 'Ámbito',
+    allScopes: 'Todos los ámbitos',
+    restoreAll: 'Restaurar todos',
+    restoreBody:
+      '¿Restaurar todos los atajos de la aplicación en este dispositivo? El contenido del proyecto no cambiará.',
+    invalid: 'Pulse una tecla o combinación reconocida.',
+    reserved: 'Esta combinación está reservada para una salida del sistema.',
+    conflict: 'Conflicto en el mismo ámbito con: {actions}',
+    duplicate: 'Esta acción ya utiliza esa combinación.',
+    saveFailed: 'No se guardaron los atajos. Se restauraron las asignaciones anteriores.',
+    change: 'Cambiar asignación',
+    remove: 'Quitar tecla',
+    unbound: 'Sin asignar',
+    add: 'Añadir atajo',
+    clear: 'Borrar',
+    restore: 'Restaurar',
+    press: 'Pulse una combinación; Esc cancela',
+    empty: 'No hay acciones coincidentes.',
+    desktopOnly: 'Solo escritorio',
+    copyPath: 'Copiar ruta del proyecto',
+    refresh: 'Actualizar página actual',
+    inspector: 'Mostrar／ocultar inspector',
+    focusSearch: 'Enfocar búsqueda',
+    saveLayout: 'Guardar preferencias de distribución',
+    internalLink: 'Insertar enlace interno',
+    openLink: 'Abrir enlace en el cursor',
+    pathCopied: 'Ruta del proyecto copiada.',
+    clipboardFailed: 'No se puede acceder al portapapeles.',
+    layoutSaved: 'Distribución y preferencias guardadas en este dispositivo.',
+    scopes: {
+      global: 'Global',
+      project: 'Proyecto',
+      records: 'Registros y carpetas',
+      list: 'Léxico／morfemas',
+      gallery: 'Galería de una tarjeta',
+      glyph: 'Editor de glifos',
+      docs: 'Editor de documentos'
+    }
   },
   corpusTextImport: {
     open: 'Importar líneas',
@@ -149,6 +351,7 @@ export default {
       'Solo se muestran algunas combinaciones. Elige las fuentes manualmente si falta la tuya.'
   },
   badgeColors: {
+    morphemeType: 'Color del tipo de morfema «{name}»',
     newTag: 'Color de la etiqueta nueva (compartido por nombre)',
     tag: 'Color de «{name}» (compartido por nombre)',
     pos: 'Color de la insignia de clase de palabra',
@@ -549,7 +752,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto.'
     },
@@ -2759,7 +2962,7 @@ export default {
     deriveOne: 'Derivar esta palabra y guardarla',
     deriveAll: 'Derivar todo ({n} entradas)',
     derivedCount:
-      'Se han guardado {n} formas derivadas ({words} entradas; las ranuras sobrescritas no se tocan)',
+      'Actualizados {n} elementos de forma ({words} entradas; incluye limpieza de formas automáticas obsoletas; se conservan las manuales y sobrescrituras)',
     deriveProgress: 'Derivando…',
     reportProgress: 'Comprobando la coherencia…',
     report: 'Comprobación de coherencia',
@@ -3281,6 +3484,8 @@ export default {
     importBad: 'Esto no es un archivo de traducción de la interfaz',
     untitled: 'Traducción sin título',
     groups: {
+      generationFold: 'Conversión de multígrafos',
+      derivedCache: 'Limpieza de formas derivadas',
       recentProjects: 'Archivos de proyecto',
       compoundForms: 'Fuentes flexionadas de compuestos',
       recordOrder: 'Orden de fuentes y sentidos',

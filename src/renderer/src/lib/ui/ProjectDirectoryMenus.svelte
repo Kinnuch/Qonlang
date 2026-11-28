@@ -4,6 +4,7 @@
   import { projectState } from '$lib/state/project.svelte'
   import { copyProjectRecords } from '$lib/state/recordClipboard.svelte'
   import { t } from '$lib/i18n/index.svelte'
+  import { shortcutAccelerator } from '$lib/state/shortcuts.svelte'
   import ContextMenu from './ContextMenu.svelte'
   import { completeContextActions, type ContextAction } from './contextActions'
   let {
@@ -106,14 +107,14 @@
         {
           id: 'copy',
           label: t('clipboard.copy'),
-          shortcut: 'CmdOrCtrl+C',
+          shortcut: shortcutAccelerator('recordCopy'),
           enabled: !projectState.readOnly,
           run: run(() => clipboard(target, 'copy'), true)
         },
         {
           id: 'cut',
           label: t('clipboard.cut'),
-          shortcut: 'CmdOrCtrl+X',
+          shortcut: shortcutAccelerator('recordCut'),
           enabled: !projectState.readOnly,
           run: run(() => clipboard(target, 'cut'), true)
         }
@@ -121,7 +122,7 @@
     items.push({
       id: 'paste',
       label: t('clipboard.paste'),
-      shortcut: 'CmdOrCtrl+V',
+      shortcut: shortcutAccelerator('recordPaste'),
       enabled: !projectState.readOnly,
       run: run(() => paste(target, root), true)
     })
@@ -167,7 +168,7 @@
         ? {
             id: 'delete',
             label: t('sharedFolders.remove'),
-            shortcut: 'Delete',
+            shortcut: shortcutAccelerator('recordDelete'),
             enabled: !projectState.readOnly,
             danger: true,
             run: run(() => remove(target), true)
@@ -198,14 +199,14 @@
         {
           id: 'copy',
           label: t('clipboard.copy'),
-          shortcut: 'CmdOrCtrl+C',
+          shortcut: shortcutAccelerator('recordCopy'),
           enabled: !projectState.readOnly,
           run: run(() => copyProjectRecords(owner, [ref], 'copy'), true)
         },
         {
           id: 'cut',
           label: t('clipboard.cut'),
-          shortcut: 'CmdOrCtrl+X',
+          shortcut: shortcutAccelerator('recordCut'),
           enabled: !projectState.readOnly,
           run: run(() => copyProjectRecords(owner, [ref], 'cut'), true)
         },
@@ -218,7 +219,7 @@
         {
           id: 'paste',
           label: t('clipboard.paste'),
-          shortcut: 'CmdOrCtrl+V',
+          shortcut: shortcutAccelerator('recordPaste'),
           enabled: !projectState.readOnly,
           run: run(() => paste(at), true)
         }
@@ -226,7 +227,7 @@
       {
         id: 'delete',
         label: t('common.delete'),
-        shortcut: 'Delete',
+        shortcut: shortcutAccelerator('recordDelete'),
         enabled: !projectState.readOnly,
         danger: true,
         run: run(() => removeFile(ref), true)

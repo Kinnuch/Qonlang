@@ -6,6 +6,7 @@
    * 调用方给了 testParse 就在下面出一块测试台：自己敲一段输入，按同一套设置当场解析，结果用样例这一套显示。
    */
   import { onMount } from 'svelte'
+  import { badgeColorStyle } from '$lib/core/lexemeColors'
   import { ChevronDown, ChevronRight } from '@lucide/svelte'
   import {
     ETYMOLOGY_TYPES,
@@ -324,8 +325,10 @@
       <article class="ip-item">
         <div class="ip-row">
           <span class="ip-main data" use:flashChange={fx(m.form, armed)}>{m.form || '—'}</span>
-          <span class="ip-pos" use:flashChange={fx(m.type, armed)}
-            >{t(`morphemes.types.${m.type}`)}</span
+          <span
+            class="ip-pos"
+            style={badgeColorStyle(pj.settings.morphemeTypeColors?.[m.type])}
+            use:flashChange={fx(m.type, armed)}>{t(`morphemes.types.${m.type}`)}</span
           >
           {#if m.gloss}<span class="ip-gloss" use:flashChange={fx(m.gloss, armed)}>{m.gloss}</span
             >{/if}

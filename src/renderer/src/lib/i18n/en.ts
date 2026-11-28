@@ -3,7 +3,167 @@ import type zh from './zh'
 type Dict = typeof zh
 
 const en: Dict = {
+  generationFold: {
+    hint: 'Spelling mode folds the complete word using the current primary orthography’s multigraph declarations. Display, copy and adding to the lexicon use the same result. Existing entries are checked as folded units without rewriting their spelling.'
+  },
+  derivedCache: {
+    hint: 'Rederiving removes only provably obsolete automatic forms and keeps manual forms, overrides and other valid paradigms. Old subset generators remain available to complete slots; locked slots and slots explicitly retained in complex mode are kept.'
+  },
   compoundForms: { from: 'Stored inflection of {lemma}' },
+  toneFlow: {
+    title: 'Tone workflow',
+    enabled: 'Enable configurable tone workflow',
+    hint: 'Choose syllables or moras as tone-bearing units. Each unit may carry several tonal points. H=5, M=3, L=1; ∅ is explicitly toneless. Existing pitch patterns apply while this workflow is disabled.',
+    orderHint:
+      'Order: word melody → optional written-tone mapping → morpheme assignment → unit overrides → default filling → first matching conditioned variant → ordered sandhi rules → ordered surface constraints. Later operations take priority; unmet constraints are reported.',
+    graphHint:
+      'Tonal points are separate from IPA units; long labels are preserved. A hollow following point is display context and is not inserted into the entry. Compact display offers a line or appended tone letters plus the pure tonal tier.',
+    arrows: 'Arrows',
+    arrowPositions: 'Arrow unit positions',
+    arrowHint:
+      'Leave blank to follow actual falls. Enter unit numbers starting at 1 for explicit positions. Hide arrows or choose up/down; notation does not alter the tonal tier.',
+    arrowModes: {
+      auto: 'Automatic',
+      none: 'No arrows',
+      up: 'Up',
+      down: 'Down'
+    },
+    auto: 'Automatic',
+    phonemes: 'Tone phonemes',
+    addPhoneme: 'Add tone phoneme',
+    contour: 'Tonal contour',
+    contourHint:
+      'Enter H, M, L or 1–5, for example HL, 53 or L. ∅ is toneless. One tone phoneme may form a contour on one syllable or mora.',
+    variants: 'Conditioned variants of this tone',
+    addVariant: 'Add variant',
+    patterns: 'Word-tone patterns',
+    wordPattern: 'Word-tone pattern',
+    addPattern: 'Add word melody',
+    defaultPattern: 'Default word melody',
+    noPattern: 'No word melody',
+    defaultFill: 'Default for unassigned units',
+    noTone: 'Leave toneless',
+    repeat: 'When the melody is shorter',
+    repeats: {
+      none: 'Leave the rest for default filling',
+      last: 'Spread the final tone',
+      cycle: 'Repeat the sequence'
+    },
+    rules: 'Sandhi and context rules',
+    addRule: 'Add sandhi rule',
+    target: 'Target tone',
+    output: 'Output tone',
+    levels: 'Specify tonal points directly',
+    simultaneous: 'Match all positions simultaneously for this rule',
+    active: 'Enabled',
+    position: 'Unit position',
+    positions: {
+      any: 'Any',
+      initial: 'Initial unit',
+      medial: 'Medial unit',
+      final: 'Final unit'
+    },
+    at: 'Specific unit',
+    atHint:
+      'Positive positions start at 1; negative positions count from the end. Leave blank for any.',
+    minUnits: 'Minimum units',
+    maxUnits: 'Maximum units',
+    before: 'Preceding tone',
+    after: 'Following tone',
+    any: 'Any',
+    matches: {
+      boundary: 'Word boundary',
+      none: 'Toneless',
+      toned: 'Toned',
+      H: 'Contains H',
+      L: 'Contains L'
+    },
+    morphemeTone: 'Define tones for this morpheme',
+    morphemeHint:
+      "An entry may reference this morpheme's tone sequence over an explicit unit range. Boundaries are not guessed and spelling is not rewritten.",
+    wordTone: 'Tone assignment for this word',
+    wordHint:
+      'The language melody is followed by morpheme ranges and unit overrides. Explicit tonelessness is not replaced by default filling. Disabling this word preserves its assignments.',
+    wordEnabled: 'Run tone workflow for this word',
+    nucleus: 'Explicit accent nucleus',
+    autoNucleus: 'Inherit melody or use the first H',
+    noNucleus: 'Explicitly unaccented',
+    unitAssignments: 'Unit overrides',
+    keepAssignment: 'Inherit preceding stages',
+    untoned: 'Explicitly toneless ∅',
+    missing: 'Reference is unavailable',
+    morphemeAssignments: 'Morpheme unit ranges',
+    start: 'Starting unit',
+    count: 'Unit count',
+    trace: 'Preview and trace',
+    underlying: 'Underlying tier',
+    surface: 'Surface tier',
+    phases: {
+      pattern: 'Word melody',
+      written: 'Written-tone mapping',
+      morpheme: 'Morpheme assignment',
+      unit: 'Unit overrides',
+      default: 'Default filling',
+      variant: 'Conditioned variant',
+      sandhi: 'Sandhi rule',
+      constraint: 'Surface constraint'
+    },
+    diagnostics: {
+      'pattern-missing': 'Word melody is unavailable:',
+      'tone-missing': 'Tone phoneme is unavailable:',
+      'morpheme-missing': 'Morpheme is unavailable or belongs to another language:',
+      range: 'Assignment exceeds the current units:',
+      'constraint-unsatisfied':
+        'Final surface does not satisfy this constraint (later operations take priority):',
+      limit: 'Preview limit reached: 512 units and 128 rules of each kind.'
+    },
+    preview: 'Tone preview',
+    previewIpa: 'Example IPA word',
+    previewWord: 'Use an entry as the example',
+    chooseWord: 'Search example entry',
+    contextBefore: 'Context tone before the word',
+    contextAfter: 'Context tone after the word',
+    showFinal: 'Final result',
+    stage: 'Stage',
+    display: 'Compact lexicon notation',
+    displayModes: {
+      line: 'Inline contour',
+      marks: 'Appended IPA tone letters'
+    },
+    legacy: 'Existing pitch patterns (inactive while tone workflow is enabled)'
+  },
+  shortcutStatus: {
+    all: 'All',
+    assigned: 'Assigned',
+    custom: 'Assigned by me',
+    unassigned: 'Unassigned'
+  },
+  toneConstraints: {
+    readWritten: 'Read existing tone marks or tone numbers from entries',
+    title: 'Surface constraints',
+    add: 'Add constraint',
+    enabled: 'Enable this constraint',
+    rule: 'Surface rule',
+    trigger: 'Applies when',
+    min: 'Minimum tone-bearing units',
+    max: 'Maximum tone-bearing units',
+    limit: 'Maximum units containing H',
+    run: 'Consecutive all-H units',
+    side: 'Preferred end',
+    first: 'Word start',
+    last: 'Word end',
+    'initial-low': 'Lower the first unit',
+    'max-high': 'Limit units containing H',
+    'require-high': 'Require at least one H',
+    'join-highs': 'Keep H continuous between highs',
+    'high-run': 'Require a run of all-H units',
+    always: 'All words',
+    'nucleus-initial': 'Nucleus on the first unit',
+    'nucleus-noninitial': 'Nucleus after the first unit',
+    'has-nucleus': 'Nucleus present',
+    'no-nucleus': 'No nucleus',
+    help: 'The unit is a syllable or mora, as set for the language. Leave length limits blank for any word length. Constraints apply from top to bottom after sandhi. Later constraints take precedence. The preview lists any that remain unsatisfied.'
+  },
   recentProjects: {
     actions: 'Manage {name}',
     rename: 'Rename project',
@@ -52,6 +212,49 @@ const en: Dict = {
   changelogPreview: {
     hidden: '{n} earlier versions are not shown here.',
     full: 'View the full changelog'
+  },
+  shortcuts: {
+    title: 'Keyboard shortcuts',
+    hint: 'Bindings are local to this device and apply in the listed scope. Text fields keep native editing; some system or browser combinations may be reserved. Click a key to change it, or + to add another.',
+    search: 'Search actions, scopes or keys',
+    scope: 'Scope',
+    allScopes: 'All scopes',
+    restoreAll: 'Restore all defaults',
+    restoreBody:
+      'Restore all application shortcuts on this device? Project content stays unchanged.',
+    invalid: 'Press a recognised key or key combination.',
+    reserved: 'This combination is reserved for a system exit command.',
+    conflict: 'Conflicts in the same scope with: {actions}',
+    duplicate: 'This action already uses that combination.',
+    saveFailed: 'Could not save shortcuts. The previous bindings were restored.',
+    change: 'Change binding',
+    remove: 'Remove key',
+    unbound: 'Unassigned',
+    add: 'Add shortcut',
+    clear: 'Clear',
+    restore: 'Restore default',
+    press: 'Press a new combination; Esc cancels',
+    empty: 'No matching actions.',
+    desktopOnly: 'Desktop only',
+    copyPath: 'Copy project file path',
+    refresh: 'Refresh current page',
+    inspector: 'Toggle inspector',
+    focusSearch: 'Focus search',
+    saveLayout: 'Save interface layout preferences',
+    internalLink: 'Insert internal link',
+    openLink: 'Open link at cursor',
+    pathCopied: 'Project file path copied.',
+    clipboardFailed: 'Clipboard access failed.',
+    layoutSaved: 'Current interface layout and preferences saved on this device.',
+    scopes: {
+      global: 'Global',
+      project: 'Project',
+      records: 'Records and folders',
+      list: 'Lexicon／morpheme list',
+      gallery: 'Single-card gallery',
+      glyph: 'Glyph editor',
+      docs: 'Document editor'
+    }
   },
   corpusTextImport: {
     open: 'Import lines',
@@ -153,6 +356,7 @@ const en: Dict = {
     limited: 'Only some combinations are shown. Choose sources manually below if yours is missing.'
   },
   badgeColors: {
+    morphemeType: 'Color for morpheme type “{name}”',
     newTag: 'New tag color (shared by this tag name)',
     tag: 'Color for “{name}” (shared by this tag name)',
     pos: 'Part-of-speech badge color',
@@ -545,7 +749,7 @@ const en: Dict = {
     galleryNext: 'Next',
     exampleDesc: {
       aelith:
-        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring a morpheme tag, dragging senses and pairing sentences with translations by line.',
+        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line.',
       tsahun:
         'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Temporary classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root.'
     },
@@ -2730,7 +2934,8 @@ const en: Dict = {
     stored: 'Stored',
     deriveOne: 'Derive this word and store',
     deriveAll: 'Derive all ({n} entries)',
-    derivedCount: 'Stored {n} derived forms ({words} entries; overridden slots untouched)',
+    derivedCount:
+      'Updated {n} form items ({words} entries; includes obsolete automatic-form cleanup; manual forms and overrides kept)',
     deriveProgress: 'Deriving…',
     reportProgress: 'Checking consistency…',
     report: 'Reconciliation report',
@@ -3243,6 +3448,8 @@ const en: Dict = {
     importBad: 'Not an interface translation file',
     untitled: 'Untitled translation',
     groups: {
+      generationFold: 'Multigraph folding',
+      derivedCache: 'Derived-form cleanup',
       recentProjects: 'Project files',
       compoundForms: 'Inflected compound sources',
       recordOrder: 'Source and sense order',

@@ -169,6 +169,12 @@ export const electronPlatform: PlatformAPI = {
   async setActiveProject(target) {
     await bridge().invoke('project:active', target?.path ?? null)
   },
+  async setShortcutCapture(active) {
+    await bridge().invoke('app:shortcutCapture', active)
+  },
+  async viewZoom(action) {
+    await bridge().invoke('app:viewZoom', action)
+  },
 
   async getPrefs() {
     const p = (await bridge().invoke('prefs:get')) as Partial<Prefs> | null

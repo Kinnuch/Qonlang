@@ -85,7 +85,10 @@ export function pitchContour(
   const fall = Math.max(1, Math.min(n, Math.trunc(choice?.fallAt ?? pattern.fallAt ?? 2)))
   let levels: ('H' | 'L')[], after: 'H' | 'L'
   if (pattern.kind === 'custom') {
-    const raw = pattern.levels?.filter((v) => v === 'H' || v === 'L') ?? []
+    const raw =
+      pattern.contours === undefined
+        ? (pattern.levels?.filter((v) => v === 'H' || v === 'L') ?? [])
+        : pattern.contours.map((row) => (row[0] === 5 ? ('H' as const) : ('L' as const)))
     if (!raw.length) return null
     levels = units.map((_, i) => raw[Math.min(i, raw.length - 1)])
     after = pattern.after ?? levels[n - 1]

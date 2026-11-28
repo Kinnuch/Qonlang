@@ -238,6 +238,7 @@
         onpointerup={endPan}
         onpointercancel={endPan}
         onwheel={onWheel}
+        data-wheel-zoom
       >
         <g transform={`translate(${view.x} ${view.y}) scale(${view.k})`}>
           {#each layout.edges as e (e.key)}

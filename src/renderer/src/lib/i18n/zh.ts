@@ -1,5 +1,157 @@
 export default {
+  generationFold: {
+    hint: '拼写模式会在完整词上按当前主正字法的多合声明折合写法；显示、复制和加入词库使用同一结果。检查已有词时只按折合后的单位核对，不改写原词。'
+  },
+  derivedCache: {
+    hint: '重推导会清理可确认已废弃的自动形式，并保留手填、覆盖和其它有效构形。旧的子维度生成器仍可供完整槽位继承；锁定槽和复杂模式明确保留的槽不受影响。'
+  },
   compoundForms: { from: '已存屈折形，词条：{lemma}' },
+  toneFlow: {
+    title: '声调流程',
+    enabled: '启用可配置声调流程',
+    hint: '承调单位可选音节或拍，每单位可有多个声层点。H=5、M=3、L=1，∅明确无调。新流程未启用时保留原音高模式。',
+    orderHint:
+      '执行顺序：词调 → 词形调号（可选）→ 语素 → 逐单位覆盖 → 默认补调 → 同调条件变体 → 连读规则 → 表层限制。变体首个命中有效，规则与限制按列表顺序；后执行项优先，未满足的限制会列出。',
+    graphHint:
+      '声层点与 IPA 单位分开，长单位不截断。空心点为词后延续，不写入词条。紧凑显示可切折线或附符，并显示纯声层。',
+    arrows: '箭头',
+    arrowPositions: '箭头单位位置',
+    arrowHint:
+      '留空随实际下降；填写从1起的单位编号可指定位置。可关闭或固定向上、向下；只改变标记，不改变声层。',
+    arrowModes: {
+      auto: '自动',
+      none: '无箭头',
+      up: '向上',
+      down: '向下'
+    },
+    auto: '自动',
+    phonemes: '声调素',
+    addPhoneme: '新增声调素',
+    contour: '声层轮廓',
+    contourHint:
+      '请输入 H、M、L 或1—5；例如 HL、53、L。∅为无调。一个声调素可在一个音节或拍上形成多级轮廓。',
+    variants: '同调的条件变体',
+    addVariant: '新增变体',
+    patterns: '词调模式',
+    wordPattern: '词调模式',
+    addPattern: '新增词调',
+    defaultPattern: '默认词调',
+    noPattern: '不使用词调模式',
+    defaultFill: '未指派单位的默认补调',
+    noTone: '保持无调',
+    repeat: '模式较短时',
+    repeats: {
+      none: '其余留给默认补调',
+      last: '延续最后一调',
+      cycle: '循环序列'
+    },
+    rules: '连读与前后文规则',
+    addRule: '新增连读规则',
+    target: '目标声调',
+    output: '输出声调',
+    levels: '直接指定声层',
+    simultaneous: '本条规则对所有位置同时匹配',
+    active: '启用',
+    position: '单位位置',
+    positions: {
+      any: '不限',
+      initial: '首单位',
+      medial: '中间单位',
+      final: '末单位'
+    },
+    at: '指定第几个单位',
+    atHint: '正数从1开始，负数从末尾数；留空不限定。',
+    minUnits: '最少单位数',
+    maxUnits: '最多单位数',
+    before: '前方声调',
+    after: '后方声调',
+    any: '不限',
+    matches: {
+      boundary: '词边界',
+      none: '无调',
+      toned: '有调',
+      H: '含 H',
+      L: '含 L'
+    },
+    morphemeTone: '给此语素定义声调',
+    morphemeHint: '语素的声调序列可由词条在指定承调单位范围中引用。不猜测语素边界，不改写原词形。',
+    wordTone: '此词的声调指派',
+    wordHint:
+      '先继承语言词调，再叠加语素范围与逐单位覆盖。明确无调不会被默认补调改写。停用只隐藏本词流程，不删除指派。',
+    wordEnabled: '对此词执行声调流程',
+    nucleus: '显式调核',
+    autoNucleus: '继承词调或按首 H',
+    noNucleus: '明确无核',
+    unitAssignments: '逐单位覆盖',
+    keepAssignment: '继承前面步骤',
+    untoned: '明确无调 ∅',
+    missing: '引用已失效',
+    morphemeAssignments: '语素的单位范围',
+    start: '起始单位',
+    count: '单位数量',
+    trace: '预览与回溯',
+    underlying: '底层声层',
+    surface: '表层声层',
+    phases: {
+      pattern: '词调映射',
+      written: '词形调号',
+      morpheme: '语素指派',
+      unit: '逐单位覆盖',
+      default: '默认补调',
+      variant: '条件变体',
+      sandhi: '连读规则',
+      constraint: '表层限制'
+    },
+    diagnostics: {
+      'pattern-missing': '词调模式已失效：',
+      'tone-missing': '声调素已失效：',
+      'morpheme-missing': '语素不存在或不属此语言：',
+      range: '指派范围超出当前单位：',
+      'constraint-unsatisfied': '最终表层未满足此限制（后执行项优先）：',
+      limit: '预览达到上限：最多512单位、每类128规则。'
+    },
+    preview: '声调预览',
+    previewIpa: '示例 IPA 单词',
+    previewWord: '引用词条作为示例',
+    chooseWord: '搜索示例词条',
+    contextBefore: '词前上下文声调',
+    contextAfter: '词后上下文声调',
+    showFinal: '最终结果',
+    stage: '步骤',
+    display: '词库的紧凑标记',
+    displayModes: {
+      line: '行内折线',
+      marks: 'IPA 后附调符'
+    },
+    legacy: '原有音高模式（声调流程启用时不执行）'
+  },
+  shortcutStatus: { all: '全部', assigned: '已分配', custom: '由我分配', unassigned: '未分配' },
+  toneConstraints: {
+    readWritten: '从词条已有的调号或调值数字读取声调',
+    title: '表层限制',
+    add: '添加限制',
+    enabled: '启用此限制',
+    rule: '表层规则',
+    trigger: '适用条件',
+    min: '最少承调单位',
+    max: '最多承调单位',
+    limit: '含 H 的单位上限',
+    run: '连续全 H 的单位数',
+    side: '优先位置',
+    first: '词首一侧',
+    last: '词末一侧',
+    'initial-low': '首单位低调',
+    'max-high': '限制含 H 的单位数',
+    'require-high': '至少一个 H',
+    'join-highs': 'H 之间保持连续高调',
+    'high-run': '连续全 H 的单位',
+    always: '所有词',
+    'nucleus-initial': '调核在首单位',
+    'nucleus-noninitial': '调核在非首单位',
+    'has-nucleus': '有调核',
+    'no-nucleus': '无调核',
+    help: '承调单位由语言设为音节或拍。留空表示词长不限。限制在变调之后从上往下执行，靠后的限制优先。互相冲突时，预览会列出仍未满足的限制。'
+  },
   recentProjects: {
     actions: '管理「{name}」',
     rename: '重命名项目',
@@ -40,6 +192,48 @@ export default {
     rowTranslation: '第 {n} 行译文'
   },
   changelogPreview: { hidden: '另有 {n} 个较早版本未在此显示。', full: '查看完整更新日志' },
+  shortcuts: {
+    title: '快捷键',
+    hint: '快捷键只保存在本机，按标注范围生效。输入框保留原生文本编辑；部分系统或浏览器组合可能被保留。点击现有按键可更改，点击“+”可增加组合。',
+    search: '搜索动作、范围或按键',
+    scope: '适用范围',
+    allScopes: '全部范围',
+    restoreAll: '恢复全部默认',
+    restoreBody: '恢复本机所有应用快捷键？项目内容不会改变。',
+    invalid: '请按可识别的按键或组合键。',
+    reserved: '此组合由系统退出操作保留。',
+    conflict: '与以下动作在相同范围冲突：{actions}',
+    duplicate: '此动作已分配相同的组合。',
+    saveFailed: '快捷键未能保存，已恢复原有绑定。',
+    change: '更改绑定',
+    remove: '移除此键',
+    unbound: '未分配',
+    add: '添加快捷键',
+    clear: '清除',
+    restore: '恢复默认',
+    press: '请按新组合；Esc取消',
+    empty: '没有匹配的动作。',
+    desktopOnly: '仅桌面版',
+    copyPath: '复制项目文件路径',
+    refresh: '刷新当前页',
+    inspector: '显示／隐藏检视器',
+    focusSearch: '聚焦搜索框',
+    saveLayout: '保存界面布局偏好',
+    internalLink: '插入内部链接',
+    openLink: '打开光标处链接',
+    pathCopied: '已复制项目文件路径。',
+    clipboardFailed: '无法访问剪贴板。',
+    layoutSaved: '当前界面布局与偏好已保存到本机。',
+    scopes: {
+      global: '全局',
+      project: '工程',
+      records: '记录与目录',
+      list: '词库／语素列表',
+      gallery: '单卡画廊',
+      glyph: '手写板',
+      docs: '文档编辑器'
+    }
+  },
   corpusTextImport: {
     open: '按行导入',
     lines: '每行一条例句',
@@ -135,6 +329,7 @@ export default {
     limited: '仅显示部分组合；如未列出所需来源，请在下方手动选择。'
   },
   badgeColors: {
+    morphemeType: '语素类型「{name}」的颜色',
     newTag: '新标签颜色（同名标签共用）',
     tag: '标签「{name}」的颜色（同名标签共用）',
     pos: '词类徽章颜色',
@@ -509,7 +704,7 @@ export default {
     galleryNext: '下一张',
     exampleDesc: {
       aelith:
-        '黏着先验语：语系节点与分组统计、语言内部的历时阶段与词条的历史形式链、祖语→现代语的语系与姊妹语（关系图里对比同源词的音变与意思）、满足 / 不满足环境两路的音变规则、特征与重音规则、音节边界 σ、自定义重音、元音和谐、流水线构形的九种步骤（含构形套构形）、变体与继承、槽位继承与影响发音的槽位、按维度取值挑异体形、一个词类几个构形、一个词条几个构形、按阴阳换字母、连读浊化反推、连写复合词自动切分、复合词类、检视器模块、词源链、从构形生成的词条、已 gloss 的语料、卢恩刻文与手写字形、收藏与记号、「微调」里现写的音类、两个音并成一个的音变、带标点的例句。临时音类按位置对应，并从词库寻找实际变化的规则示例。可以直接在规则之间添加说明。 例句可以跳回引用它的 HTML 文档。文字页可打开附标与 RIME 迁移入门。工作台能同时找出「在…里」与中间的词。关系图可沿公开数据查看四层网络，拖动固定节点，并分别调整力度和颜色组。 可练习字母跳转与词尾排序。 工作台可收纳同一译文位置的备选，并拖回重新选择。 可试用手绘部件、网格预设和语料、短语与文档的共享文件夹。 可试用标签和词类配色，并在工程根目录查看包含子目录的数量。可以在复合词的连接处试用自定义微调，也可以在语料卡上选择「编辑」打开行间注释。新增示例可练习语素标签配色、拖动义项以及原文和译文逐行配对。',
+        '黏着先验语：语系节点与分组统计、语言内部的历时阶段与词条的历史形式链、祖语→现代语的语系与姊妹语（关系图里对比同源词的音变与意思）、满足 / 不满足环境两路的音变规则、特征与重音规则、音节边界 σ、自定义重音、元音和谐、流水线构形的九种步骤（含构形套构形）、变体与继承、槽位继承与影响发音的槽位、按维度取值挑异体形、一个词类几个构形、一个词条几个构形、按阴阳换字母、连读浊化反推、连写复合词自动切分、复合词类、检视器模块、词源链、从构形生成的词条、已 gloss 的语料、卢恩刻文与手写字形、收藏与记号、「微调」里现写的音类、两个音并成一个的音变、带标点的例句。临时音类按位置对应，并从词库寻找实际变化的规则示例。可以直接在规则之间添加说明。 例句可以跳回引用它的 HTML 文档。文字页可打开附标与 RIME 迁移入门。工作台能同时找出「在…里」与中间的词。关系图可沿公开数据查看四层网络，拖动固定节点，并分别调整力度和颜色组。 可练习字母跳转与词尾排序。 工作台可收纳同一译文位置的备选，并拖回重新选择。 可试用手绘部件、网格预设和语料、短语与文档的共享文件夹。 可试用标签和词类配色，并在工程根目录查看包含子目录的数量。可以在复合词的连接处试用自定义微调，也可以在语料卡上选择「编辑」打开行间注释。新增示例可练习语素类型与标签配色、拖动义项以及原文和译文逐行配对。',
       tsahun:
         '孤立声调语：五个声调与连读变调、罗马化与西里尔双正字法（按写法切音节、数音，可逐条调整音位对应）、音节文字的拼合与竖排、按字号逐词写的意音文字、重叠构形、带空格的屈折形、同形词候选、用文字字体显示的异体字模块。临时音类把多字符数字调对应到完整调符串。可选构形按词条语素槽重现语料中的小品词组合。 可试用标签和词类配色，并在工程根目录查看包含子目录的数量。'
     },
@@ -2595,7 +2790,7 @@ export default {
     stored: '录入值',
     deriveOne: '推导该词并写入',
     deriveAll: '推导全部（{n} 个词条）',
-    derivedCount: '已写入 {n} 个推导形式（{words} 个词条；已覆盖的槽位保持不变）',
+    derivedCount: '已更新 {n} 项词形（{words} 个词条；含过时自动形式清理，手填与覆盖保持不变）',
     deriveProgress: '正在推导…',
     reportProgress: '正在进行一致性检查…',
     report: '一致性检查',
@@ -3088,6 +3283,8 @@ export default {
     importBad: '该文件不是界面翻译文件',
     untitled: '未命名翻译',
     groups: {
+      generationFold: '多合字母折合',
+      derivedCache: '自动形式清理',
       recentProjects: '项目文件',
       compoundForms: '屈折形复合来源',
       recordOrder: '来源与义项排序',

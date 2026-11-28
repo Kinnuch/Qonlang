@@ -7,13 +7,21 @@
   let {
     value,
     onchange,
-    disabled = false
-  }: { value: StressSymbols; onchange: (v: StressSymbols) => void; disabled?: boolean } = $props()
+    disabled = false,
+    showTitle = true
+  }: {
+    value: StressSymbols
+    onchange: (v: StressSymbols) => void
+    disabled?: boolean
+    showTitle?: boolean
+  } = $props()
   let symbol = $state(''),
     name = $state('')
   const catalog = $derived([
     ...new Map(
       [
+        { symbol: value.primary, name: value.primary },
+        { symbol: value.secondary, name: value.secondary },
         { symbol: 'ˈ', name: t('prosodyNotation.standardPrimary') },
         { symbol: 'ˌ', name: t('prosodyNotation.standardSecondary') },
         ...SPACING_STRESS_PRESETS.map((s) => ({
@@ -44,9 +52,9 @@
 </script>
 
 <div class="notation" data-stress-symbols>
-  <div class="row">
-    <strong>{t('prosodyNotation.title')}</strong><HelpDot tip={t('prosodyNotation.hint')} />
-  </div>
+  {#if showTitle}<div class="row">
+      <strong>{t('prosodyNotation.title')}</strong><HelpDot tip={t('prosodyNotation.hint')} />
+    </div>{/if}
   <div class="grid2">
     {#each ['primary', 'secondary'] as key (key)}<label class="field"
         ><span>{t(`prosodyNotation.${key}`)}</span><select

@@ -7,7 +7,7 @@
  * - 先按学到的频率撒一大把候选，按分数排好，再挑出彼此不太像、也不跟已有词只差一个音的一批。
  * 词库里这门语言的词少于 MIN_LEXICON 个时，只按配列设置和权重造，另外避开生硬的重复和太长的辅音丛。
  */
-import type { Language } from '$lib/core/model'
+import type { Language, PhonotacticLists } from '$lib/core/model'
 import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
 import {
   SUPRASEGMENTAL_IGNORE,
@@ -37,6 +37,11 @@ export interface WordGenOptions {
   /** 不要造出来的（已有词的写法、读音） */
   exclude?: ReadonlySet<string>
   seed?: number
+  /** 拼完整词后再分析；正写模式用当前多合字母表，跨成分的单位也要在此重新识别。 */
+  analyze?: (word: string) => { segments: string[]; syllables: Syllable[] }
+  validationPhonotactics?: PhonotacticLists
+  componentKey?: (text: string) => string
+  restoreComponent?: (text: string) => string
 }
 
 export interface GeneratedWord {
@@ -105,13 +110,17 @@ function priorOf(items: string[], weights: Record<string, number>, empty: number
 }
 
 /** 词库里数出来的次数和先验混在一起（先验占 alpha 个词的分量）；配列不允许的成分不要 */
-function blend(counts: Map<string, number>, prior: Probs, alpha: number): Probs {
+function blend(
+  counts: Map<string, number>,
+  prior: Probs,
+  alpha: number,
+  key: (text: string) => string = canonicalG
+): Probs {
   let total = 0
-  const allowed = new Set([...prior.keys()].map(canonicalG))
+  const allowed = new Set([...prior.keys()].map(key))
   for (const [k, c] of counts) if (allowed.has(k)) total += c
   const out: Probs = new Map()
-  for (const [k, p] of prior)
-    out.set(k, ((counts.get(canonicalG(k)) ?? 0) + alpha * p) / (total + alpha))
+  for (const [k, p] of prior) out.set(k, ((counts.get(key(k)) ?? 0) + alpha * p) / (total + alpha))
   return out
 }
 
@@ -221,15 +230,26 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const max = Math.max(min, Math.floor(opts.maxSyllables) || min)
   const want = Math.max(1, Math.floor(opts.count) || 1)
   const split = (x: string): string[] => (x ? segment(x, inventory) : [])
+  const keyOf = opts.componentKey ?? canonicalG
+  const parse = (text: string): Parsed => {
+    if (opts.analyze) {
+      const result = opts.analyze(text)
+      return { segs: result.segments, sylls: result.syllables }
+    }
+    const segs = segment(text.normalize('NFC'), inventory).filter(
+      (s) => !SUPRASEGMENTAL_IGNORE.has(s)
+    )
+    return {
+      segs,
+      sylls: syllabify(segs, { nuclei, onsets: onsetSet, ignore: SUPRASEGMENTAL_IGNORE })
+    }
+  }
 
   // ── 词库：切音段、划音节 ──
   const parsed: { label: string; p: Parsed }[] = []
   for (const w of opts.lexicon) {
-    const segs = segment(w.ipa.normalize('NFC'), inventory).filter(
-      (s) => !SUPRASEGMENTAL_IGNORE.has(s) && /[\p{L}\p{M}]/u.test(s)
-    )
+    const { segs, sylls } = parse(w.ipa)
     if (!segs.length) continue
-    const sylls = syllabify(segs, { nuclei, onsets: onsetSet, ignore: SUPRASEGMENTAL_IGNORE })
     if (sylls.length && sylls[0].nucleus.length) parsed.push({ label: w.label, p: { segs, sylls } })
   }
   const learn = parsed.length >= MIN_LEXICON
@@ -264,8 +284,14 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const items = (list: string[], learned: Set<string>): string[] => {
     const own = list.filter(Boolean)
     const seen = new Set<string>()
-    return (own.length ? own : learn ? [...learned] : []).filter((value) => {
-      const key = canonicalG(value)
+    return (
+      own.length
+        ? own
+        : learn
+          ? [...learned].map((value) => opts.restoreComponent?.(value) ?? value)
+          : []
+    ).filter((value) => {
+      const key = keyOf(value)
       if (seen.has(key)) return false
       seen.add(key)
       return true
@@ -282,7 +308,7 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const codaPrior = priorOf(codaItems, weights, 0.65)
   const ALPHA = 4
   const dist = (c: Map<string, number>, prior: Probs): Probs =>
-    learn ? blend(c, prior, ALPHA) : prior
+    learn ? blend(c, prior, ALPHA, keyOf) : prior
   const onsetFirst = dist(counts.first, onsetPrior)
   const onsetRest = dist(counts.rest, onsetPrior)
   const nucleusD = dist(counts.nucleus, nucleusPrior)
@@ -307,9 +333,24 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   }
   const redupRate = parsed.length ? redup / parsed.length : 0
 
-  const taken = new Set<string>([...(opts.exclude ?? [])].map(canonicalG))
-  for (const w of opts.lexicon) taken.add(canonicalG(w.ipa))
+  const taken = new Set<string>([...(opts.exclude ?? [])].map(keyOf))
+  for (const w of opts.lexicon) taken.add(keyOf(w.ipa))
   for (const { p } of parsed) taken.add(canonicalG(p.segs.join('')))
+
+  const probabilityCache = new Map<Probs, Map<string, number>>()
+  const probability = (probs: Probs, text: string): number => {
+    const key = canonicalG(text)
+    let normalized = probabilityCache.get(probs)
+    if (!normalized) {
+      normalized = new Map()
+      for (const [item, p] of probs) {
+        const k = keyOf(item)
+        normalized.set(k, (normalized.get(k) ?? 0) + p)
+      }
+      probabilityCache.set(probs, normalized)
+    }
+    return normalized.get(key) || 1e-6
+  }
 
   const scoreOf = (segs: string[], sylls: Syllable[]): number => {
     const lenP = Math.log2(lenD.get(String(sylls.length)) ?? 1e-6)
@@ -319,10 +360,10 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
       // 没有词库可学：按成分的概率打分，再嫌弃长辅音丛
       let lp = lenP
       sylls.forEach((sy, i) => {
-        lp += Math.log2((i === 0 ? onsetFirst : onsetRest).get(sy.onset.join('')) ?? 1e-6)
-        lp += Math.log2(nucleusD.get(sy.nucleus.join('')) ?? 1e-6)
+        lp += Math.log2(probability(i === 0 ? onsetFirst : onsetRest, sy.onset.join('')))
+        lp += Math.log2(probability(nucleusD, sy.nucleus.join('')))
         lp += Math.log2(
-          (i === sylls.length - 1 ? codaLast : codaInner).get(sy.coda.join('')) ?? 1e-6
+          probability(i === sylls.length - 1 ? codaLast : codaInner, sy.coda.join(''))
         )
       })
       s = lp / (segs.length + 1)
@@ -343,25 +384,24 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const tries = Math.min(8000, want * 40)
   for (let t = 0; t < tries; t++) {
     const n = Number(draw(lenD, rand))
-    const sylls: Syllable[] = []
+    const pieces: Syllable[] = []
     for (let i = 0; i < n; i++)
-      sylls.push({
+      pieces.push({
         onset: split(draw(i === 0 ? onsetFirst : onsetRest, rand)),
         nucleus: split(draw(nucleusD, rand)),
         coda: split(draw(i === n - 1 ? codaLast : codaInner, rand))
       })
-    const segs = sylls.flatMap((s) => [...s.onset, ...s.nucleus, ...s.coda])
-    const ipa = segs.join('')
-    const key = canonicalG(ipa)
+    const ipa = pieces.flatMap((s) => [...s.onset, ...s.nucleus, ...s.coda]).join('')
+    const { segs, sylls } = parse(ipa)
+    const key = keyOf(ipa)
     if (!ipa || taken.has(key) || cands.has(key)) continue
     if (!sylls.every((s) => s.nucleus.length)) continue
-    if (pt.illegal.some((ill) => ill && key.includes(canonicalG(ill)))) continue
+    if (sylls.length < min || sylls.length > max) continue
     // 同一个音段连着三次
     if (segs.some((s, i) => i >= 2 && gEquivalent(s, segs[i - 1]) && gEquivalent(s, segs[i - 2])))
       continue
     // 拼起来重新划音节再查配列；只有明确声明的复合核合并，采用与「配列检查」相同的标准。
-    const again = syllabify(segs, { nuclei, onsets: onsetSet, ignore: SUPRASEGMENTAL_IGNORE })
-    if (checkWord(segs, again, pt).length) continue
+    if (checkWord(segs, sylls, opts.validationPhonotactics ?? pt).length) continue
     const score = scoreOf(segs, sylls)
     // 一点点随机：每次点「造词」不至于总是同一批
     cands.set(key, {

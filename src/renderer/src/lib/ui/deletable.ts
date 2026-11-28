@@ -66,16 +66,18 @@ export function deleteKeyAllowed(
     readOnly: boolean
     modal: boolean
     selected: boolean
-  }
+  },
+  matched?: boolean
 ): boolean {
   return (
-    event.key === 'Delete' &&
+    (matched ??
+      (event.key === 'Delete' &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        !event.shiftKey)) &&
     !event.defaultPrevented &&
     !event.repeat &&
-    !event.ctrlKey &&
-    !event.metaKey &&
-    !event.altKey &&
-    !event.shiftKey &&
     !state.editable &&
     !state.textSelection &&
     !state.readOnly &&

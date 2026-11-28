@@ -99,7 +99,7 @@ export function orthographyRunner(
   const runOptions = {
     ...(direction === 'toIpa'
       ? {
-          keepUnits: ipaUnits(lang),
+          keepUnits: ipaUnits(lang, advanced?.replacements),
           caseInsensitive: orthographyIgnoresCase(ortho),
           recognizeStressSymbols: false
         }
@@ -130,16 +130,19 @@ export function runOrthographyOnText(
  * 多合字母里本来就是音标的内部符号（θ、ð、ŋ，或者音位表里有的）：转成音标时留着，不换回 th 这类写法；
  * 只是占位用的（ʦ 这类表里没有、IPA 表也不认的）照旧换回去。
  */
-export function ipaUnits(lang: Language): string[] {
+export function ipaUnits(
+  lang: Language,
+  replacements?: readonly (readonly [string, string])[]
+): string[] {
   const inventory = new Set(lang.phonemes.map((p) => canonicalG(p.symbol)))
-  return lang.digraphs
-    .map((d) => d.to)
-    .filter((to) => {
+  return (replacements ? replacements.map(([, to]) => to) : lang.digraphs.map((d) => d.to)).filter(
+    (to) => {
       if (!to) return false
       if (inventory.has(canonicalG(to))) return true
       const f = inferFeatures(to)
       return f.type === 'vowel' || f.type === 'consonant'
-    })
+    }
+  )
 }
 
 /** 按空白分词逐个转写：`A B` 里 A 的末尾同样算词尾（`_#` 的规则对每个词都生效） */

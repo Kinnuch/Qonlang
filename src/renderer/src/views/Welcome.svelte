@@ -134,6 +134,13 @@
     | 'settings'
     | null
   >('changelog')
+  onMount(() => {
+    const settings = (): void => {
+      footerPanel = 'settings'
+    }
+    window.addEventListener('qonlang:settings', settings)
+    return () => window.removeEventListener('qonlang:settings', settings)
+  })
   /**
    * 开始页的字标按界面语言挑：简体、繁体、俄文、阿拉伯文各有一版（设计稿给的），其余用 Qonlang。
    * kind 决定高度（见 .wm-*）：各版字的大小看着要一样，带下伸的那几版整体高一些

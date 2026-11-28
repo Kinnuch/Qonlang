@@ -9,6 +9,7 @@
   import MorphemeBindingsEditor from '$lib/ui/MorphemeBindingsEditor.svelte'
   import { traceLine } from '$lib/ui/engineText'
   import { navScroll } from '$lib/ui/navScroll'
+  import { shortcutAria } from '$lib/state/shortcuts.svelte'
   import { recordRowKeys } from '$lib/ui/recordRowKeys'
   import { anchoredFloating } from '$lib/ui/anchoredFloating'
   import {
@@ -43,6 +44,7 @@
   import LexemePitchEditor from '$lib/ui/LexemePitchEditor.svelte'
   import PitchContour from '$lib/ui/PitchContour.svelte'
   import { lexemePitchIpa } from '$lib/core/pitchAccent'
+  import WordToneEditor from '$lib/ui/WordToneEditor.svelte'
   import { etymologyOrigin } from '$lib/core/etymology'
   import {
     customFieldScript,
@@ -962,7 +964,15 @@
           ? pronunciationValues(l)
           : Object.values(l.pronunciations).map((p) => p.ipa)
       )
-        .map((ipa) => pronText(ipa))
+        .map((ipa) =>
+          currentPronunciation
+            ? pronText(
+                ipa,
+                project.languages.find((x) => x.id === l.languageId),
+                project
+              )
+            : pronText(ipa)
+        )
         .filter(Boolean)
         .join(' / ')
     if (key.startsWith('feat:')) {
@@ -2005,7 +2015,7 @@
       tabindex="0"
       role="region"
       aria-label={t('lexicon.entries')}
-      aria-keyshortcuts="ArrowUp ArrowDown"
+      aria-keyshortcuts={shortcutAria('recordPrev', 'recordNext')}
       use:recordRowKeys={{
         section: 'lexicon',
         items: list,
@@ -2485,15 +2495,7 @@
 
     <div class="field">
       <div class="row">
-        <span class="small muted">{t('lexicon.senses')}</span><HelpDot key="senses" /><span
-          class="grow"
-        ></span><button
-          class="btn ghost sm"
-          onclick={() => {
-            l.senses.push(createSense())
-            touch(l)
-          }}><Plus size={14} />{t('lexicon.addSense')}</button
-        >
+        <span class="small muted">{t('lexicon.senses')}</span><HelpDot key="senses" />
       </div>
       {#each l.senses as s, i (s.id)}
         {@const ownParts = posParts(project, l.posId)}
@@ -2584,6 +2586,25 @@
           />
         </div>
       {/each}
+      <div class="row">
+        <button
+          class="btn ghost sm"
+          data-add-sense
+          disabled={projectState.readOnly}
+          onclick={async () => {
+            if (projectState.readOnly || project !== projectState.project) return
+            const sense = createSense()
+            l.senses.push(sense)
+            touch(l)
+            await tick()
+            document
+              .querySelector<HTMLTextAreaElement>(
+                `[data-sense-id="${CSS.escape(sense.id)}"] textarea`
+              )
+              ?.focus()
+          }}><Plus size={14} />{t('lexicon.addSense')}</button
+        >
+      </div>
     </div>
 
     {@render customEditors(l, 'afterSenses')}
@@ -2780,20 +2801,30 @@
             >
           </div>
         {/each}
-        <LexemePitchEditor
+        {#if !selLang.prosody.toneSystem?.enabled}<LexemePitchEditor
+            language={selLang}
+            value={l.pitchAccent}
+            disabled={projectState.readOnly}
+            onchange={(v) => {
+              l.pitchAccent = v
+              touch(l)
+            }}
+          />{/if}
+        <WordToneEditor
+          {project}
           language={selLang}
-          value={l.pitchAccent}
+          word={l}
+          ipa={lexemePitchIpa(selLang, l, project)}
           disabled={projectState.readOnly}
-          onchange={(v) => {
-            l.pitchAccent = v
-            touch(l)
-          }}
+          onchange={() => touch(l)}
         />
         <PitchContour
           language={selLang}
           ipa={lexemePitchIpa(selLang, l, project)}
           choice={l.pitchAccent}
+          lexeme={l}
           {project}
+          compact
         />
       </div>
       <StressSettingsEditor

@@ -15,6 +15,12 @@ export function addSharedWorkspaceExample(p: Project): void {
   const morphemeTag = p.morphemes.find((m) => m.languageId === lang.id && m.tags.length)?.tags[0]
   if (morphemeTag)
     p.settings.lexiconTagColors = { [morphemeTag]: '#c9d9ba', ...p.settings.lexiconTagColors }
+  const coloredMorpheme = p.morphemes.find((m) => m.languageId === lang.id && m.tags.length)
+  if (coloredMorpheme)
+    p.settings.morphemeTypeColors = {
+      ...p.settings.morphemeTypeColors,
+      [coloredMorpheme.type]: '#bed2e3'
+    }
   ensureProjectFolders(p)
   delete p.corpusFolders
   delete p.docFolders
@@ -82,5 +88,5 @@ export function addSharedWorkspaceExample(p: Project): void {
   }
   if (about)
     about.markdown +=
-      '\n\n在词条检视器中，可用拖柄调整义项和词源成分的顺序。在「语素」页找到带色的标签，点击调色图标即可改色。要一次导入原文和译文，打开语料的「按行导入」，分别粘贴两列文字，先检查行号配对，再确认。'
+      '\n\n在词条检视器中，可用拖柄调整义项和词源成分的顺序。在「语素」页找到带色的标签，点击调色图标即可改色。要一次导入原文和译文，打开语料的「按行导入」，分别粘贴两列文字，先检查行号配对，再确认。在语素检视器中，可为同一类型的语素统一配色。试着在词条最后一个义项下添加新义项，再到设置里为常用操作指定快捷键。'
 }

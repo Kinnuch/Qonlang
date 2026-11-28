@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte'
   import { deletable } from '$lib/ui/deletable'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
+  import { shortcutLabel } from '$lib/state/shortcuts.svelte'
   import { copyProjectRecords, pasteProjectRecords } from '$lib/state/recordClipboard.svelte'
   import { navScroll } from '$lib/ui/navScroll'
   import { morphJoiner } from '$lib/engine/gloss'
@@ -1343,7 +1344,7 @@
           <button
             class="btn ghost sm"
             data-corpus-confirm-selected
-            title="Ctrl/⌘+Enter"
+            title={shortcutLabel('recordConfirm')}
             disabled={projectState.readOnly}
             onclick={() => confirmBatch(selectedVisibleIds)}
             >{t('clipboard.confirmSelected')}</button

@@ -94,6 +94,8 @@ export interface ProjectSettings {
   stressSymbols?: StressSymbols
   /** 同名词库标签共用徽章色；未设置时跟随当前主题。 */
   lexiconTagColors?: Record<string, string>
+  /** 按语素类型的稳定键保存工程配色，不依赖界面语言。 */
+  morphemeTypeColors?: Partial<Record<MorphemeType, string>>
   folderView?: 'icons' | 'details'
   folderMetadata?: ('tags' | 'createdAt' | 'size' | 'type')[]
   /** 主界面默认显示的语言 */
@@ -378,6 +380,8 @@ export type StressPosition =
   'initial' | 'second' | 'final' | 'penult' | 'antepenult' | 'weight' | 'manual' | 'custom'
 
 export interface ProsodySettings {
+  toneSystem?: import('./toneModel').ToneSystem
+  pitchDisplay?: 'line' | 'marks'
   stressSymbols?: StressSymbols
   pitchPatterns?: PitchPattern[]
   defaultPitchPatternId?: Id | null
@@ -401,6 +405,9 @@ export interface StressSymbols {
 }
 
 export interface PitchPattern {
+  /** 自定义时每个单位可有多个声层点；旧 levels 继续可读。 */
+  contours?: import('./toneModel').ToneContour[]
+  arrow?: import('./toneModel').ToneArrow
   id: Id
   name: string
   kind: 'flat' | 'head' | 'medial' | 'final' | 'custom'
@@ -552,6 +559,7 @@ export interface StressSettings {
 }
 
 export interface Morpheme {
+  tone?: import('./toneModel').MorphemeToneAssignment
   id: Id
   languageId: Id
   /** 属于这门语言的哪个历时阶段；没有就是最新的阶段 */
@@ -594,6 +602,7 @@ export interface MorphemeSlot {
 // ───────────────────────── 词位 ─────────────────────────
 
 export interface Lexeme {
+  wordTone?: import('./toneModel').WordToneAssignment
   pitchAccent?: PitchAccent
   id: Id
   languageId: Id
@@ -740,6 +749,8 @@ export type EtymologySource =
 
 export interface InflectedForm {
   surface: string
+  /** 自动推导的稳定来源；旧工程无此字段时只清理可由现有槽位证明过时的缓存。 */
+  generatedBy?: { paradigmId: Id; slotKey: string; variantId?: Id | null }
   /** 构形里勾了「影响发音」的槽位推出来的发音（基于正字法的 IPA 再经那一格的发音流水线） */
   ipa?: string
   /** 是否由范式推导；false 表示手填 */

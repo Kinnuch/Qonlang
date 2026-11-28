@@ -17,6 +17,7 @@
   import { ui } from '$lib/state/ui.svelte'
   import ProjectDirectoryMenus from './ProjectDirectoryMenus.svelte'
   import { t } from '$lib/i18n/index.svelte'
+  import { matchesShortcut, defaultShortcut, shortcutCapture } from '$lib/state/shortcuts.svelte'
   import { newId } from '$lib/core/factory'
   import {
     projectFolders,
@@ -588,6 +589,34 @@
   }}
 />
 <svelte:document
+  onkeydowncapture={(event) => {
+    if (
+      compact ||
+      navigationOnly ||
+      shortcutCapture.active ||
+      !clipboardRecordEventAllowed(event) ||
+      projectState.readOnly
+    )
+      return
+    const copyKey = matchesShortcut('recordCopy', event),
+      cutKey = matchesShortcut('recordCut', event),
+      pasteKey = matchesShortcut('recordPaste', event)
+    if (!copyKey && !cutKey && !pasteKey) {
+      if (
+        defaultShortcut('recordCopy', event) ||
+        defaultShortcut('recordCut', event) ||
+        defaultShortcut('recordPaste', event)
+      )
+        event.preventDefault()
+      return
+    }
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.repeat) return
+    if (pasteKey) void paste(currentId, rootView)
+    else if (clipboardRef)
+      void copyProjectRecords(project, [clipboardRef], copyKey ? 'copy' : 'cut')
+  }}
   oncopy={(event) => clipboardEvent(event, 'copy')}
   oncut={(event) => clipboardEvent(event, 'cut')}
   onpaste={(event) => clipboardEvent(event, 'paste')}
