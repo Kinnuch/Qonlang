@@ -3,6 +3,7 @@ import { promises as fs, unlinkSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { projectRealPath } from './project-files'
 
 export const projectIdentity = (path: string): string =>
   process.platform === 'win32' ? path.toLowerCase() : path
@@ -33,7 +34,7 @@ export class ProjectActivity {
     if (!path) return
     let file: string | null = null
     try {
-      const real = await fs.realpath(path),
+      const real = await projectRealPath(path),
         directory = join(this.root, projectLockKey(real))
       if (generation !== this.generation) return
       this.activeReal = projectIdentity(real)

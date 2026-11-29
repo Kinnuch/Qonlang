@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import lockfile from 'proper-lockfile'
-import { atomicWrite } from './project-files'
+import { atomicWrite, projectRealPath } from './project-files'
 import { ProjectActivity, projectIdentity, projectLockKey } from './project-activity'
 import type {
   ManagedRecentEntry,
@@ -67,7 +67,7 @@ const safeName = (name: unknown): name is string =>
 async function snapshot(path: string, fallbackName: string): Promise<Snapshot> {
   const before = await fs.lstat(path)
   if (before.isSymbolicLink()) throw new Rejected('unsupported')
-  const real = await fs.realpath(path)
+  const real = await projectRealPath(path)
   if (!before.isFile())
     return {
       path,
@@ -238,7 +238,9 @@ export class RecentProjectManager {
       await this.assertCurrent(current)
       const lockDirectory = this.deps.lockDirectory ?? join(tmpdir(), 'qonlang-project-locks-v1')
       await fs.mkdir(lockDirectory, { recursive: true, mode: 0o700 })
-      const targetReal = target ? join(await fs.realpath(dirname(target)), basename(target)) : null
+      const targetReal = target
+        ? join(await projectRealPath(dirname(target)), basename(target))
+        : null
       const identities = [
         ...new Set([current.real, ...(targetReal ? [targetReal] : [])].map(projectIdentity))
       ].sort()
@@ -355,7 +357,7 @@ export class RecentProjectManager {
           } else if (created && canClean && createdIdentity?.mtime !== undefined) {
             // 半写失败只清理本次wx创建、仍是同一inode且内容仍是本次写入前缀的文件。
             const saved = await fs.lstat(target).catch(() => null),
-              real = await fs.realpath(target).catch(() => null)
+              real = await projectRealPath(target).catch(() => null)
             if (
               saved?.isFile() &&
               !saved.isSymbolicLink() &&

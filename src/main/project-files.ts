@@ -1,8 +1,9 @@
 /** 工程保存与备份：同一真实路径跨窗口串行，备份按路径分组。 */
-import { promises as fs } from 'node:fs'
+import { promises as fs, realpath } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
+import { promisify } from 'node:util'
 import lockfile from 'proper-lockfile'
 
 export const projectContentHash = (content: string | Buffer): string =>
@@ -11,11 +12,24 @@ export const projectContentHash = (content: string | Buffer): string =>
 const identityOf = (path: string): string =>
   process.platform === 'win32' ? path.toLowerCase() : path
 
+const resolvePathComponents = promisify(realpath)
+
+export async function projectRealPath(path: string): Promise<string> {
+  try {
+    return await fs.realpath(path)
+  } catch (error) {
+    // Windows VirtIO-FS 可能无法从句柄取最终路径；逐级解析仍能识别链接与缺失文件。
+    if (process.platform !== 'win32' || (error as NodeJS.ErrnoException).code !== 'UNKNOWN')
+      throw error
+    return resolvePathComponents(path)
+  }
+}
+
 /** 已有符号链接沿用目标文件；损坏的链接不当成新文件覆盖。 */
 async function projectPath(file: string): Promise<{ target: string; identity: string }> {
   let target: string
   try {
-    target = await fs.realpath(file)
+    target = await projectRealPath(file)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
     const entry = await fs.lstat(file).catch((cause: NodeJS.ErrnoException) => {
@@ -24,7 +38,7 @@ async function projectPath(file: string): Promise<{ target: string; identity: st
     })
     if (entry?.isSymbolicLink()) throw error
     const absolute = resolve(file)
-    target = join(await fs.realpath(dirname(absolute)), basename(absolute))
+    target = join(await projectRealPath(dirname(absolute)), basename(absolute))
   }
   return { target, identity: identityOf(target) }
 }

@@ -42,6 +42,33 @@ async function backups(root: string): Promise<string[]> {
 }
 
 describe('project files across instances', () => {
+  it.runIf(process.platform === 'win32')(
+    'saves a new project and subsequent edits when native realpath returns UNKNOWN',
+    async () => {
+      const f = await fixture()
+      const file = join(f.root, '新工程.laim.json')
+      const alias = join(f.root, 'alias')
+      await fs.symlink(f.root, alias, 'junction')
+      const options = { ...f, backupCount: 2 }
+      vi.spyOn(fs, 'realpath').mockRejectedValue(
+        Object.assign(Error('realpath'), { code: 'UNKNOWN' })
+      )
+
+      expect(await writeProjectFile(file, 'first', options)).toEqual({ ok: true })
+      const edit = { ...options, expectedHash: projectContentHash('first') }
+      expect(await writeProjectFile(join(alias, '新工程.laim.json'), 'second', edit)).toEqual({
+        ok: true
+      })
+      expect(await writeProjectFile(file, 'stale', edit)).toEqual({ conflict: true })
+      expect(await fs.readFile(file, 'utf8')).toBe('second')
+      const saved = await backups(f.backupDirectory)
+      expect(saved).toHaveLength(1)
+      expect(await fs.readFile(saved[0], 'utf8')).toBe('first')
+      expect(await writeProjectFile(file, 'third', options)).toEqual({ ok: true })
+      expect(await fs.readdir(f.backupDirectory)).toHaveLength(1)
+    }
+  )
+
   it('two independent processes with the same starting content cannot silently overwrite each other', async () => {
     const f = await fixture()
     const worker = join(f.root, 'writer.mjs')
