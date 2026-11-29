@@ -1,12 +1,14 @@
 # Changelog
 
-## 1.1.3 · unreleased
+## 1.1.3 · 2026-11-29
+
+- Template syllabification now divides two intervocalic consonants between the two syllables when both margins permit it. With separate `e` and `o` nuclei, the template `(C)(C)V(C)(C)` gives `qe.os.tist`. For longer consonant clusters, choose a boundary for each sequence.
+- Lexicon display now includes Japanese dictionary-style pitch notation. A bar spans the high-pitched units and a short vertical stroke marks the drop on the pronunciation itself.
 
 - Apply orthographic multigraphs after joining a generated word. With `eo → ê`, `qeostist` appears and saves as `qêstist`, and phonotactic checks use the folded units. Deriving a changed paradigm clears obsolete generated forms belonging to it.
 - Add a sense below the last one and start typing immediately. Set morpheme type colors independently. Project card menus can export folders, full CSV files, view-only copies and study packs.
 - Customize keyboard shortcuts in Settings. Hold Ctrl while scrolling to browse ordinary lists horizontally. Project stress symbols now have a section between word splitting and paradigms.
 - See pitch marks on the IPA with the tone sequence beside it. Long syllables support multiple levels and arrows are configurable. Define word melodies, tone inventories, contextual variants, sandhi and surface constraints, and assign underlying tones to words and morphemes.
-
 - Corpus hover cards prioritize spelling with its diacritics. Line import can pair original sentences with a translation in the chosen language and preview the result by row.
 - Stabilized scrolling in the lexicon and reset the list for a new search. Flashcards show the complete definition even with commas inside parentheses. On macOS, Command with the minus or keypad subtract key zooms out.
 - Customize stress marks, define pitch accent patterns and assign them to entries. Add special sounds from vacant consonant chart cells, including lateral affricates. Existing character panel sections now include more phonetic superscripts, subscripts and superscript small capitals.

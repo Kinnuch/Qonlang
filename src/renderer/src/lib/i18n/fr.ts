@@ -1,4 +1,19 @@
 export default {
+  syllableClusters: {
+    title: 'Groupes consonantiques intervocaliques',
+    hint: 'Stratégie par gabarit uniquement. Comptez les phonèmes et multigraphes puis cliquez sur un point pour placer la frontière. Dans s.tr, s est la coda précédente et tr l’attaque suivante. La première règle légale d’un groupe identique est utilisée.',
+    default:
+      'Par défaut, deux consonnes se partagent une de chaque côté. Les groupes plus longs sont répartis au plus près de la moitié, avec l’unité supplémentaire à droite.',
+    sequence: 'Groupe entier (API ou unités multigraphes déclarées)',
+    after: 'Séparer après l’unité {n}',
+    sides: 'Avant le point : coda précédente. Après : attaque suivante.',
+    consonantsOnly: 'Entrez le groupe consonantique complet sans voyelle ni frontière de mot.',
+    illegal:
+      'Cette frontière ne respecte pas le gabarit ou les listes activées. Une répartition légale par défaut est utilisée ; sinon les limites d’attaque priment et tous les segments sont conservés pour vérification.',
+    observed: 'Groupes dans les mots de test :',
+    codas: 'Restreindre aussi les codas à la liste phonotactique API',
+    longCluster: 'Ce groupe compte {n} unités. Choisissez combien vont à la coda précédente.'
+  },
   generationFold: {
     hint: 'Le mode orthographique applique les déclarations multigraphes de l’orthographe principale au mot entier. L’affichage, la copie et l’ajout au lexique utilisent le même résultat. Les entrées existantes sont vérifiées sans réécrire leur graphie.'
   },
@@ -120,8 +135,9 @@ export default {
     contextAfter: 'Ton après le mot',
     showFinal: 'Résultat final',
     stage: 'Étape',
-    display: 'Notation compacte du lexique',
+    display: 'Affichage du lexique',
     displayModes: {
+      bars: 'Barres de hauteur',
       line: 'Contour en ligne',
       marks: 'Lettres tonales à côté de l’API'
     },
@@ -757,9 +773,9 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes.',
       tsahun:
-        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet.'
+        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants.'
     },
     coffee: 'Offrez-moi un café',
     changelog: 'Journal des modifications',
@@ -2613,7 +2629,7 @@ export default {
       'Les voyelles adjacentes indépendantes ont des noyaux distincts : aa → a.a. Déclarez les diphtongues ou voyelles longues multilettres comme phonèmes, membres de V ou noyaux phonotactiques. Le gabarit limite les attaques et codas sans fusionner les voyelles.',
     templateOnsets: 'Limiter aussi aux attaques autorisées de la phonotactique API',
     templateOnsetsHint:
-      'Par défaut, le modèle ne limite que les longueurs des attaques et des codas. Cochez pour utiliser aussi les attaques autorisées dans Phonotactique et génération → API. Une liste vide n’ajoute aucune limite ; la liste en graphie est distincte. Si les contraintes sont incompatibles, tous les segments sont conservés avec la plus longue attaque autorisée, et la coda peut dépasser sa limite.',
+      'Stratégie par gabarit uniquement. Comptez les phonèmes et multigraphes puis cliquez sur un point pour placer la frontière. Dans s.tr, s est la coda précédente et tr l’attaque suivante. La première règle légale d’un groupe identique est utilisée. Cette frontière ne respecte pas le gabarit ou les listes activées. Une répartition légale par défaut est utilisée ; sinon les limites d’attaque priment et tous les segments sont conservés pour vérification.',
     caseInsensitive: 'Même prononciation pour les majuscules et minuscules',
     caseInsensitiveHint:
       'Applique la même transcription aux majuscules et minuscules. Désactivez pour les distinguer. Seule la conversion graphie→API de cette orthographe change ; les entrées, règles et sorties API sont conservées.',
@@ -3494,6 +3510,7 @@ export default {
     importBad: 'Ce n’est pas un fichier de traduction de l’interface',
     untitled: 'Traduction sans titre',
     groups: {
+      syllableClusters: 'Groupes consonantiques intervocaliques',
       generationFold: 'Conversion des multigraphes',
       derivedCache: 'Nettoyage des formes dérivées',
       recentProjects: 'Fichiers de projet',

@@ -191,6 +191,8 @@ export interface SyllableScheme {
   consonants: string[]
   /** 允许的起首；空表示不限 */
   onsets: string[]
+  codas?: string[]
+  clusterSplits?: import('$lib/core/model').SyllableClusterSplit[]
   maxOnset: number | null
   maxCoda: number | null
   respectOnsetLimits?: boolean
@@ -1406,7 +1408,16 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     units: [...units],
     nuclei: [...nuclei],
     consonants: [...consonants].filter((c) => !nuclei.has(c)),
-    onsets: base?.onsets ?? [],
+    onsets: (base?.onsets ?? []).map((onset) =>
+      applyReplacements(onset, replacements, true, false, options.caseInsensitive)
+    ),
+    codas: (base?.codas ?? []).map((coda) =>
+      applyReplacements(coda, replacements, true, false, options.caseInsensitive)
+    ),
+    clusterSplits: base?.clusterSplits?.map((rule) => ({
+      ...rule,
+      cluster: applyReplacements(rule.cluster, replacements, true, false, options.caseInsensitive)
+    })),
     maxOnset: base?.maxOnset ?? null,
     maxCoda: base?.maxCoda ?? null,
     ...(base?.respectOnsetLimits ? { respectOnsetLimits: true } : {})

@@ -83,6 +83,7 @@
   import StressRuleEditor from '$lib/ui/StressRuleEditor.svelte'
   import StressText from '$lib/ui/StressText.svelte'
   import StressSymbolsEditor from '$lib/ui/StressSymbolsEditor.svelte'
+  import SyllableClustersEditor from '$lib/ui/SyllableClustersEditor.svelte'
   import PitchPatternsEditor from '$lib/ui/PitchPatternsEditor.svelte'
   import ToneFlowEditor from '$lib/ui/ToneFlowEditor.svelte'
   import PitchContour from '$lib/ui/PitchContour.svelte'
@@ -744,7 +745,7 @@
             : l.lemma
           : ipaOf(l, primary)
       const a = prepared.analyze(ipa)
-      const v = checkWord(a.segments, a.syllables, prepared.phonotactics)
+      const v = checkWord(a.segments, a.syllables, prepared.phonotactics, prepared.limits)
       if (v.length) out.push({ lemma: l.lemma, ipa: prepared.display(ipa), v })
     }
     violations = out
@@ -1421,7 +1422,12 @@
         <div class="grid2">
           <label class="field"
             ><span>{t('phonology.strategy')}</span>
-            <select class="select" bind:value={lang.syllable.strategy} onchange={touch}>
+            <select
+              class="select"
+              data-syllable-strategy
+              bind:value={lang.syllable.strategy}
+              onchange={touch}
+            >
               <option value="maximal-onset">{t('phonology.strategyMax')}</option>
               <option value="template">{t('phonology.strategyTemplate')}</option>
             </select></label
@@ -1430,6 +1436,7 @@
             ><span>{t('phonology.template')}</span><input
               class="input mono"
               placeholder="(C)(C)V(C)"
+              data-syllable-template
               bind:value={lang.syllable.template}
               oninput={touch}
             /></label
@@ -1448,6 +1455,24 @@
             />
             {t('phonology.templateOnsets')}<HelpDot tip={t('phonology.templateOnsetsHint')} />
           </label>
+          <label class="row check small"
+            ><input
+              type="checkbox"
+              data-syllable-coda-whitelist
+              checked={lang.syllable.useCodaWhitelist === true}
+              disabled={projectState.readOnly}
+              onchange={(event) => {
+                lang!.syllable.useCodaWhitelist = event.currentTarget.checked
+                touch()
+              }}
+            />{t('syllableClusters.codas')}</label
+          >
+          <SyllableClustersEditor
+            language={lang}
+            samples={syllResults.map((row) => row.ipa)}
+            disabled={projectState.readOnly}
+            onchange={touch}
+          />
         {/if}
       </section>
       <section class="block">
@@ -1502,12 +1527,12 @@
               value={lang.prosody.pitchDisplay ?? 'marks'}
               disabled={projectState.readOnly}
               onchange={(e) => {
-                lang!.prosody.pitchDisplay = e.currentTarget.value as 'line' | 'marks'
+                lang!.prosody.pitchDisplay = e.currentTarget.value as 'line' | 'marks' | 'bars'
                 touch()
               }}
               ><option value="line">{t('toneFlow.displayModes.line')}</option><option value="marks"
                 >{t('toneFlow.displayModes.marks')}</option
-              ></select
+              ><option value="bars">{t('toneFlow.displayModes.bars')}</option></select
             ></label
           >
           <ToneFlowEditor
@@ -1613,6 +1638,7 @@
           class="input data"
           placeholder={t('phonology.testPlaceholder')}
           bind:value={syllTest}
+          data-syllable-test
         />
         {#if syllResults.length}
           <table class="res">

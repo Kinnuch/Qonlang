@@ -10,6 +10,7 @@
   import { toneGeometry } from './toneGeometry'
   import { t } from '$lib/i18n/index.svelte'
   import HelpDot from './HelpDot.svelte'
+  import ToneBars from './ToneBars.svelte'
   let {
     language,
     ipa,
@@ -39,6 +40,7 @@
 {#if result && geometry}<figure
     class="pitch"
     class:compact
+    class:bars={compact && language.prosody.pitchDisplay === 'bars'}
     data-pitch-contour
     data-tone-source={result.source}
     data-pitch-pattern={choice?.patternId ??
@@ -56,7 +58,12 @@
       </figcaption>{/if}
     <div class="inline">
       <div class="scroll grow">
-        {#if compact && (language.prosody.pitchDisplay ?? 'marks') === 'marks'}<span
+        {#if compact && language.prosody.pitchDisplay === 'bars'}<ToneBars
+            {ipa}
+            {result}
+            {language}
+            {project}
+          />{:else if compact && (language.prosody.pitchDisplay ?? 'marks') === 'marks'}<span
             class="data tone-marked"
             data-tone-marked>{pronText(marks, language, project)}</span
           >{:else}{#if compact}<span class="data tone-original" data-tone-original
@@ -144,6 +151,13 @@
     flex: 0 1 auto;
     align-items: center;
     gap: 6px;
+  }
+  .bars .inline,
+  .bars .scroll {
+    align-items: baseline;
+  }
+  .bars .scroll {
+    overflow-y: hidden;
   }
   .grow {
     flex: 1;

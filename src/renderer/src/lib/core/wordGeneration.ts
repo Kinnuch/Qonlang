@@ -10,8 +10,10 @@ import {
   syllabify,
   SUPRASEGMENTAL_IGNORE,
   checkWord,
+  parseTemplate,
   type Violation,
-  type Syllable
+  type Syllable,
+  type SyllableOptions
 } from '$lib/engine/phon'
 import {
   hasPhonemeRules,
@@ -29,6 +31,7 @@ import {
 import { stripStress, parseRuleText, applyReplacements, revertReplacements } from '$lib/engine/sca'
 import { lexemeStress } from './stressInfo'
 import { canonicalG } from '$lib/ipa/equivalence'
+import { prepareClusterSplitIndex } from '$lib/engine/phon/clusterSplit'
 
 export type GenerationNotation = 'spelling' | 'ipa'
 export const generationNotation = (lang: Language): GenerationNotation =>
@@ -104,6 +107,7 @@ export function prepareGenerationAnalysis(lang: Language): {
   restore: (text: string) => string
   analyze: (text: string) => GenerationAnalysis
   phonotactics: PhonotacticLists
+  limits: { maxOnset?: number; maxCoda?: number }
 } {
   const work = generationLanguage(lang),
     spelling = generationNotation(lang) === 'spelling',
@@ -139,13 +143,36 @@ export function prepareGenerationAnalysis(lang: Language): {
   ].filter(Boolean)
   const nuclei = new Set([...nucleusSet(work)].map(normalize))
   const onsets = phonotactics.onsets.length ? new Set(phonotactics.onsets) : undefined
+  const limits =
+    lang.syllable.strategy === 'template' && lang.syllable.template
+      ? parseTemplate(lang.syllable.template)
+      : {}
+  const boundary: Partial<SyllableOptions> =
+    lang.syllable.strategy === 'template'
+      ? {
+          ...limits,
+          respectOnsetLimits: true,
+          clusterSplits: lang.syllable.clusterSplits?.map((rule) => ({
+            ...rule,
+            cluster: normalize(rule.cluster)
+          }))
+        }
+      : {}
+  const clusterSplitIndex = prepareClusterSplitIndex(boundary.clusterSplits)
   const analyze = (text: string): GenerationAnalysis => {
     const segments = segment(normalize(text), inventory).filter(
       (unit) => !SUPRASEGMENTAL_IGNORE.has(unit)
     )
     return {
       segments,
-      syllables: syllabify(segments, { nuclei, onsets, ignore: SUPRASEGMENTAL_IGNORE })
+      syllables: syllabify(segments, {
+        nuclei,
+        onsets,
+        codas: phonotactics.codas.length ? new Set(phonotactics.codas) : undefined,
+        ...boundary,
+        clusterSplitIndex,
+        ignore: SUPRASEGMENTAL_IGNORE
+      })
     }
   }
   return {
@@ -153,7 +180,8 @@ export function prepareGenerationAnalysis(lang: Language): {
     display,
     restore: (text) => revertReplacements(text, replacements),
     analyze,
-    phonotactics
+    phonotactics,
+    limits
   }
 }
 
@@ -166,7 +194,12 @@ export function checkGenerationWord(
     analyzed = prepared.analyze(text)
   return {
     text: prepared.display(text),
-    violations: checkWord(analyzed.segments, analyzed.syllables, prepared.phonotactics)
+    violations: checkWord(
+      analyzed.segments,
+      analyzed.syllables,
+      prepared.phonotactics,
+      prepared.limits
+    )
   }
 }
 
@@ -243,7 +276,6 @@ export function generateCandidates(
   const used = new Set<string>(
     [...existing].flatMap((text) => [canonicalG(text), canonicalG(prepared.normalize(text))])
   )
-  const forward = primary ? orthoProgram(lang, primary, 'toIpa') : null
   return generateNaturalWords(generationLanguage(lang), {
     ...options,
     lexicon,
@@ -251,15 +283,16 @@ export function generateCandidates(
     analyze: prepared.analyze,
     componentKey: (text) => canonicalG(prepared.normalize(text)),
     restoreComponent: prepared.restore,
-    validationPhonotactics: prepared.phonotactics
+    validationPhonotactics: prepared.phonotactics,
+    validationLimits: prepared.limits
   })
     .map((word) => {
       if (spelling) {
         const ipa = spellToIpa(lang, primary, word.ipa)
-        // 有高级程序时它已处理多合声明；旧的默认写法回退不处理声明，在此只补这一次。
+        // 拼写入口已统一处理高级/语言多合声明；不能对转换结果重复折合。
         return {
           spelt: prepared.display(word.ipa),
-          ipa: forward ? ipa : prepared.display(ipa),
+          ipa,
           like: word.like
         }
       }

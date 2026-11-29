@@ -372,6 +372,16 @@ export interface SyllableSettings {
   strategy: 'template' | 'maximal-onset'
   /** 模板默认只限制长度；明确开启后叠加IPA配列起首表。缺省不改写旧工程。 */
   useOnsetWhitelist?: boolean
+  /** 模板法按需叠加IPA合法尾音表，旧工程缺省保持不限。 */
+  useCodaWhitelist?: boolean
+  /** 元音间的完整辅音串；after按音位单位计留给前一音节的尾音个数。 */
+  clusterSplits?: SyllableClusterSplit[]
+}
+
+export interface SyllableClusterSplit {
+  id: Id
+  cluster: string
+  after: number
 }
 
 export type ProsodyType = 'none' | 'stress' | 'pitch' | 'tone'
@@ -381,7 +391,7 @@ export type StressPosition =
 
 export interface ProsodySettings {
   toneSystem?: import('./toneModel').ToneSystem
-  pitchDisplay?: 'line' | 'marks'
+  pitchDisplay?: 'line' | 'marks' | 'bars'
   stressSymbols?: StressSymbols
   pitchPatterns?: PitchPattern[]
   defaultPitchPatternId?: Id | null

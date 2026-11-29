@@ -152,7 +152,10 @@ export function transcribe(
   text: string,
   word?: WordStress
 ): string | null {
-  if (!hasOrthographyRules(ortho)) return null
+  if (!hasOrthographyRules(ortho))
+    return lang.digraphs.some((rule) => rule.from && rule.to)
+      ? fallbackSpellingToIpa(lang, ortho, text)
+      : null
   return runOrthographyOnText(lang, ortho, 'toIpa', text, { word })
 }
 
@@ -168,12 +171,29 @@ export function spellToIpa(
   if (!ortho) return text
   const byRules = transcribe(lang, ortho, text)
   if (byRules !== null) return byRules
+  return fallbackSpellingToIpa(lang, ortho, text)
+}
+
+/** 未写高级规则时也识别语言的多合声明；输入仍是拼写，只折合这一遍。 */
+function fallbackSpellingToIpa(lang: Language, ortho: Orthography, text: string): string {
   const rows: { from: string; to: string }[] = []
   for (const p of lang.phonemes)
     for (const g of (p.graphemes[ortho.id] ?? '').split(/[\s,，、/]+/).filter(Boolean))
       rows.push({ from: g, to: p.symbol })
-  if (!rows.length) return orthographyInput(ortho, text)
-  return prepareLiteralMapping(rows, orthographyIgnoresCase(ortho))(orthographyInput(ortho, text))
+  const written = orthographyInput(ortho, text)
+  const aliases = lang.digraphs
+    .filter((rule) => rule.from && rule.to)
+    .map((rule) => [rule.from, rule.to] as [string, string])
+    .sort((a, b) => b[0].length - a[0].length)
+  const kept = new Set(ipaUnits(lang))
+  // 多合在原拼写上先认，不能先把e/o单独转成ɛ/ɔ；也不能让x→e、y→o的输出再误触发eo。
+  const combined = [
+    ...aliases.map(([from, to]) => ({ from, to: kept.has(to) ? to : from })),
+    ...rows
+  ]
+  return combined.length
+    ? prepareLiteralMapping(combined, orthographyIgnoresCase(ortho))(written)
+    : written
 }
 
 const stressCache = new Map<string, { key: string; program: RuleProgram }>()

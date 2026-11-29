@@ -6,6 +6,7 @@
 import { canonicalG } from '$lib/ipa/equivalence'
 import { syllableSpans, tokenizeWord } from '../phon'
 import { createNucleusMatcher, inferredNucleus, prepareUnitMatcher } from '../phon/nuclei'
+import { prepareClusterSplitIndex } from '../phon/clusterSplit'
 import {
   BOUNDARY,
   matchingRegex,
@@ -25,6 +26,10 @@ interface Syllabifier {
   matchesOnset: (s: string) => boolean
   isNucleus: (s: string) => boolean
   onsets: Set<string> | undefined
+  codas?: Set<string>
+  matchesCoda?: (text: string) => boolean
+  clusterSplits?: import('$lib/core/model').SyllableClusterSplit[]
+  clusterSplitIndex?: ReadonlyMap<string, readonly number[]>
   maxOnset: number
   maxCoda: number
   respectOnsetLimits?: boolean
@@ -59,6 +64,10 @@ function syllabifierOf(program: RuleProgram, caseInsensitive = false): Syllabifi
     matchesOnset: prepareUnitMatcher(sc.onsets, equivalent).has,
     isNucleus,
     onsets: sc.onsets.length ? new Set(sc.onsets) : undefined,
+    codas: sc.codas?.length ? new Set(sc.codas) : undefined,
+    matchesCoda: prepareUnitMatcher(sc.codas ?? [], equivalent).has,
+    clusterSplits: sc.clusterSplits,
+    clusterSplitIndex: prepareClusterSplitIndex(sc.clusterSplits),
     maxOnset: sc.maxOnset ?? Infinity,
     maxCoda: sc.maxCoda ?? Infinity,
     ...(sc.respectOnsetLimits ? { respectOnsetLimits: true } : {})

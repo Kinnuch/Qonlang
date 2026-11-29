@@ -2,8 +2,16 @@
  * 音系引擎：音段切分、音节划分、重音、配列检查、随机造词。
  * 全部由语言自己的数据驱动（音位表、音类、模板、配列表），不预设任何语言。
  */
-import type { Language, Phoneme, Phonotactics, Project, StressPosition } from '$lib/core/model'
-import type { ParseOptions, SyllableScheme } from '../sca/parse'
+import type {
+  Language,
+  Phoneme,
+  Phonotactics,
+  Project,
+  StressPosition,
+  SyllableClusterSplit
+} from '$lib/core/model'
+import { applyReplacements, type ParseOptions, type SyllableScheme } from '../sca/parse'
+import { templateClusterOnset, prepareClusterSplitIndex } from './clusterSplit'
 import { inferFeatures } from '$lib/ipa/features'
 import { canonicalG, gEquivalent, hasEquivalentG } from '$lib/ipa/equivalence'
 import { recognizeStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
@@ -126,6 +134,7 @@ export interface SyllableOptions {
   /** 仅供已准备好索引的调用方，保持原成员用于长度上界。 */
   matchesNucleus?: (s: string) => boolean
   matchesOnset?: (s: string) => boolean
+  matchesCoda?: (s: string) => boolean
   /** 明确声明的非核单位优先，不把其附标变体擅自折回另一个元音。 */
   consonants?: ReadonlySet<string>
   /** 允许的起首 / 尾音（空集合表示不限制） */
@@ -136,6 +145,8 @@ export interface SyllableOptions {
   maxCoda?: number
   /** 模板的起首限制优先：无可行切分时不为尾音上限强造非法起首。 */
   respectOnsetLimits?: boolean
+  clusterSplits?: readonly SyllableClusterSplit[]
+  clusterSplitIndex?: ReadonlyMap<string, readonly number[]>
   /** 忽略的音段（如重音、长音、声调符号），保留在前一音段后 */
   ignore?: Set<string>
 }
@@ -173,7 +184,16 @@ export function syllableSpans(
   isNucleus: (s: string) => boolean,
   opts: Pick<
     SyllableOptions,
-    'onsets' | 'maxOnset' | 'maxCoda' | 'respectOnsetLimits' | 'matchesNucleus' | 'matchesOnset'
+    | 'onsets'
+    | 'codas'
+    | 'maxOnset'
+    | 'maxCoda'
+    | 'respectOnsetLimits'
+    | 'matchesNucleus'
+    | 'matchesOnset'
+    | 'matchesCoda'
+    | 'clusterSplits'
+    | 'clusterSplitIndex'
   > & {
     nuclei?: ReadonlySet<string>
   } = {}
@@ -203,27 +223,37 @@ export function syllableSpans(
     at = end + 1
   }
   const spans: SyllableSpan[] = []
+  const splitOptions = opts.respectOnsetLimits
+    ? {
+        ...opts,
+        clusterSplitIndex: opts.clusterSplitIndex ?? prepareClusterSplitIndex(opts.clusterSplits)
+      }
+    : opts
   let prevEnd = -1
   groups.forEach(([start, end], gi) => {
     const clusterLen = start - prevEnd - 1
     let onsetLen = clusterLen
     if (gi > 0) {
-      onsetLen = Math.min(clusterLen, opts.maxOnset ?? Infinity)
-      // 受允许起首表限制：从最长往下找一个合法的
-      if (opts.onsets && opts.onsets.size) {
-        while (
-          onsetLen > 0 &&
-          !(
-            opts.matchesOnset?.(segs.slice(start - onsetLen, start).join('')) ??
-            hasEquivalentG(opts.onsets, segs.slice(start - onsetLen, start).join(''))
+      if (opts.respectOnsetLimits)
+        onsetLen = templateClusterOnset(segs.slice(prevEnd + 1, start), splitOptions)
+      else {
+        onsetLen = Math.min(clusterLen, opts.maxOnset ?? Infinity)
+        // 受允许起首表限制：从最长往下找一个合法的
+        if (opts.onsets && opts.onsets.size) {
+          while (
+            onsetLen > 0 &&
+            !(
+              opts.matchesOnset?.(segs.slice(start - onsetLen, start).join('')) ??
+              hasEquivalentG(opts.onsets, segs.slice(start - onsetLen, start).join(''))
+            )
           )
-        )
-          onsetLen--
+            onsetLen--
+        }
+        // 尾音上限
+        const maxCoda = opts.maxCoda ?? Infinity
+        if (clusterLen - onsetLen > maxCoda && !opts.respectOnsetLimits)
+          onsetLen = Math.max(0, clusterLen - maxCoda)
       }
-      // 尾音上限
-      const maxCoda = opts.maxCoda ?? Infinity
-      if (clusterLen - onsetLen > maxCoda && !opts.respectOnsetLimits)
-        onsetLen = Math.max(0, clusterLen - maxCoda)
     }
     const onsetStart = start - onsetLen
     if (spans.length) spans[spans.length - 1].end = onsetStart
@@ -308,7 +338,12 @@ export interface Violation {
   detail: string
 }
 
-export function checkWord(segments: string[], sylls: Syllable[], pt: Phonotactics): Violation[] {
+export function checkWord(
+  segments: string[],
+  sylls: Syllable[],
+  pt: Phonotactics,
+  limits: { maxOnset?: number; maxCoda?: number } = {}
+): Violation[] {
   const out: Violation[] = []
   const joined = segments.join('')
   for (const ill of pt.illegal)
@@ -327,6 +362,18 @@ export function checkWord(segments: string[], sylls: Syllable[], pt: Phonotactic
     for (const s of sylls)
       if (s.nucleus.length && !legalNucleus(s.nucleus.join('')))
         out.push({ kind: 'nucleus', detail: s.nucleus.join('') })
+  }
+  for (const syllable of sylls) {
+    if (
+      syllable.onset.length > (limits.maxOnset ?? Infinity) &&
+      !out.some((v) => v.kind === 'onset' && v.detail === syllable.onset.join(''))
+    )
+      out.push({ kind: 'onset', detail: syllable.onset.join('') })
+    if (
+      syllable.coda.length > (limits.maxCoda ?? Infinity) &&
+      !out.some((v) => v.kind === 'coda' && v.detail === syllable.coda.join(''))
+    )
+      out.push({ kind: 'coda', detail: syllable.coda.join('') })
   }
   if (sylls.length && sylls[0].nucleus.length === 0) out.push({ kind: 'nucleus', detail: '∅' })
   if (pt.minSyllables && sylls.length < pt.minSyllables)
@@ -473,6 +520,11 @@ function syllableScheme(lang: Language, replacements: [string, string][]): Sylla
     nuclei: [...nuclei],
     consonants: [...consonants].filter((c) => !hasEquivalentG(nuclei, c)),
     onsets: [...syllableOnsets(lang)],
+    codas:
+      lang.syllable.strategy === 'template' && lang.syllable.useCodaWhitelist
+        ? [...lang.phonotactics.codas]
+        : [],
+    clusterSplits: lang.syllable.strategy === 'template' ? lang.syllable.clusterSplits : undefined,
     maxOnset: tpl ? tpl.maxOnset : null,
     maxCoda: tpl ? tpl.maxCoda : null,
     ...(lang.syllable.strategy === 'template' ? { respectOnsetLimits: true } : {})
@@ -618,10 +670,30 @@ export function analyzeWord(
     lang.syllable.strategy === 'template' && lang.syllable.template
       ? parseTemplate(lang.syllable.template)
       : { maxOnset: Infinity, maxCoda: Infinity }
+  const aliases = lang.digraphs
+    .filter((rule) => rule.from && rule.to)
+    .map((rule) => [rule.from, rule.to] as [string, string])
+    .sort((a, b) => b[0].length - a[0].length)
+  const normalizeCluster = (text: string): string => applyReplacements(text, aliases, true)
   const opts = {
     nuclei,
     matchesNucleus: prepareUnitMatcher(nuclei).has,
-    onsets: syllableOnsets(lang).length ? new Set(syllableOnsets(lang)) : undefined,
+    onsets: syllableOnsets(lang).length
+      ? new Set(syllableOnsets(lang).map(normalizeCluster))
+      : undefined,
+    codas:
+      lang.syllable.strategy === 'template' &&
+      lang.syllable.useCodaWhitelist &&
+      lang.phonotactics.codas.length
+        ? new Set(lang.phonotactics.codas.map(normalizeCluster))
+        : undefined,
+    clusterSplits:
+      lang.syllable.strategy === 'template'
+        ? lang.syllable.clusterSplits?.map((rule) => ({
+            ...rule,
+            cluster: normalizeCluster(rule.cluster)
+          }))
+        : undefined,
     maxOnset: tpl.maxOnset,
     maxCoda: tpl.maxCoda,
     ...(lang.syllable.strategy === 'template' ? { respectOnsetLimits: true } : {})

@@ -105,7 +105,7 @@ describe('相邻独立元音与明确复合音节核', () => {
     lang.syllable.template = 'CVC'
     expect(analyzeWord(lang, 'katra').text).toBe('kat.ra')
     lang.syllable.template = 'CCVC'
-    expect(analyzeWord(lang, 'katra').text).toBe('ka.tra')
+    expect(analyzeWord(lang, 'katra').text).toBe('kat.ra')
     lang.syllable.useOnsetWhitelist = true
     lang.phonotactics.onsets = ['k']
     expect(analyzeWord(lang, 'katra').text).toBe('katr.a')

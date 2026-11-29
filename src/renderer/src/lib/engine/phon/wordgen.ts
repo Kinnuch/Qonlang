@@ -9,13 +9,16 @@
  */
 import type { Language, PhonotacticLists } from '$lib/core/model'
 import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
+import { prepareClusterSplitIndex } from './clusterSplit'
 import {
   SUPRASEGMENTAL_IGNORE,
   checkWord,
   nucleusSet,
   segment,
   syllabify,
-  type Syllable
+  type Syllable,
+  type SyllableOptions,
+  parseTemplate
 } from './index'
 
 /** 词库里至少有这么多词才照着学 */
@@ -40,6 +43,7 @@ export interface WordGenOptions {
   /** 拼完整词后再分析；正写模式用当前多合字母表，跨成分的单位也要在此重新识别。 */
   analyze?: (word: string) => { segments: string[]; syllables: Syllable[] }
   validationPhonotactics?: PhonotacticLists
+  validationLimits?: { maxOnset?: number; maxCoda?: number }
   componentKey?: (text: string) => string
   restoreComponent?: (text: string) => string
 }
@@ -231,6 +235,15 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const want = Math.max(1, Math.floor(opts.count) || 1)
   const split = (x: string): string[] => (x ? segment(x, inventory) : [])
   const keyOf = opts.componentKey ?? canonicalG
+  const limits =
+    lang.syllable.strategy === 'template' && lang.syllable.template
+      ? parseTemplate(lang.syllable.template)
+      : undefined
+  const boundary: Partial<SyllableOptions> =
+    lang.syllable.strategy === 'template'
+      ? { ...limits, respectOnsetLimits: true, clusterSplits: lang.syllable.clusterSplits }
+      : {}
+  const clusterSplitIndex = prepareClusterSplitIndex(boundary.clusterSplits)
   const parse = (text: string): Parsed => {
     if (opts.analyze) {
       const result = opts.analyze(text)
@@ -241,7 +254,14 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
     )
     return {
       segs,
-      sylls: syllabify(segs, { nuclei, onsets: onsetSet, ignore: SUPRASEGMENTAL_IGNORE })
+      sylls: syllabify(segs, {
+        nuclei,
+        onsets: onsetSet,
+        codas: pt.codas.length ? new Set(pt.codas) : undefined,
+        ...boundary,
+        clusterSplitIndex,
+        ignore: SUPRASEGMENTAL_IGNORE
+      })
     }
   }
 
@@ -401,7 +421,11 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
     if (segs.some((s, i) => i >= 2 && gEquivalent(s, segs[i - 1]) && gEquivalent(s, segs[i - 2])))
       continue
     // 拼起来重新划音节再查配列；只有明确声明的复合核合并，采用与「配列检查」相同的标准。
-    if (checkWord(segs, sylls, opts.validationPhonotactics ?? pt).length) continue
+    if (
+      checkWord(segs, sylls, opts.validationPhonotactics ?? pt, opts.validationLimits ?? limits)
+        .length
+    )
+      continue
     const score = scoreOf(segs, sylls)
     // 一点点随机：每次点「造词」不至于总是同一批
     cands.set(key, {

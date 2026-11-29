@@ -1,4 +1,19 @@
 export default {
+  syllableClusters: {
+    title: 'Grupos consonánticos intervocálicos',
+    hint: 'Solo para la estrategia por plantilla. Cuente fonemas y multígrafos y pulse un punto para fijar el límite. En s.tr, s es la coda anterior y tr el ataque siguiente. Se usa la primera regla válida del mismo grupo.',
+    default:
+      'Por defecto, dos consonantes se reparten una a cada lado. Los grupos largos se dividen lo más uniformemente posible, con la unidad sobrante en la sílaba siguiente.',
+    sequence: 'Grupo completo (AFI o unidades multigráficas declaradas)',
+    after: 'Separar después de la unidad {n}',
+    sides: 'Antes del punto: coda anterior. Después: ataque siguiente.',
+    consonantsOnly: 'Introduzca todo el grupo consonántico, sin vocales ni límites de palabra.',
+    illegal:
+      'El límite infringe la plantilla o las listas activadas. Se usa una división válida por defecto; si no existe, prima el ataque y se conservan todos los segmentos para la comprobación.',
+    observed: 'Grupos en las palabras de prueba:',
+    codas: 'Restringir también las codas a la lista fonotáctica AFI',
+    longCluster: 'El grupo tiene {n} unidades. Fije cuántas van a la coda anterior.'
+  },
   generationFold: {
     hint: 'El modo ortográfico aplica las declaraciones multigráficas de la ortografía principal a la palabra completa. La vista, la copia y la adición al léxico usan el mismo resultado. Las entradas existentes se comprueban sin reescribir su grafía.'
   },
@@ -120,8 +135,9 @@ export default {
     contextAfter: 'Tono después de la palabra',
     showFinal: 'Resultado final',
     stage: 'Paso',
-    display: 'Notación compacta del léxico',
+    display: 'Estilo del léxico',
     displayModes: {
+      bars: 'Barras de altura',
       line: 'Contorno en línea',
       marks: 'Letras tonales junto al IPA'
     },
@@ -752,9 +768,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto.'
+        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -2608,7 +2624,7 @@ export default {
       'Las vocales adyacentes independientes tienen núcleos distintos: aa → a.a. Declare los diptongos o vocales largas multiletra como fonemas, miembros de V o núcleos fonotácticos. La plantilla limita ataques y codas sin fusionar vocales.',
     templateOnsets: 'Limitar también a los inicios permitidos de la fonotáctica AFI',
     templateOnsetsHint:
-      'Por defecto, la plantilla solo limita las longitudes del inicio y la coda. Marque para usar también los inicios permitidos en Fonotáctica y generación → AFI. Una lista vacía no añade límites; la lista de grafías es independiente. Si las restricciones son incompatibles, se conservan todos los segmentos con el inicio permitido más largo, por lo que la coda puede superar su límite.',
+      'Solo para la estrategia por plantilla. Cuente fonemas y multígrafos y pulse un punto para fijar el límite. En s.tr, s es la coda anterior y tr el ataque siguiente. Se usa la primera regla válida del mismo grupo. El límite infringe la plantilla o las listas activadas. Se usa una división válida por defecto; si no existe, prima el ataque y se conservan todos los segmentos para la comprobación.',
     caseInsensitive: 'Misma pronunciación para mayúsculas y minúsculas',
     caseInsensitiveHint:
       'Aplica la misma transcripción a mayúsculas y minúsculas. Desactívelo para distinguirlas. Solo afecta a la conversión grafía→AFI de esta ortografía; conserva los lemas, las reglas y la salida AFI.',
@@ -3484,6 +3500,7 @@ export default {
     importBad: 'Esto no es un archivo de traducción de la interfaz',
     untitled: 'Traducción sin título',
     groups: {
+      syllableClusters: 'Grupos consonánticos intervocálicos',
       generationFold: 'Conversión de multígrafos',
       derivedCache: 'Limpieza de formas derivadas',
       recentProjects: 'Archivos de proyecto',
