@@ -82,6 +82,7 @@ async function runDesktop() {
   let win
   let loaded = false
   let popup = null
+  let nativeContext = null
   let phase = 'launch'
   const errors = []
   const timer = setTimeout(() => {
@@ -105,6 +106,14 @@ async function runDesktop() {
   }
   app.on('browser-window-created', (_event, window) => {
     win = window
+    win.webContents.on('context-menu', (_e, p) => {
+      nativeContext = {
+        x: p.x,
+        y: p.y,
+        editable: p.isEditable,
+        selected: p.selectionText?.slice(0, 40)
+      }
+    })
     win.webContents.once('did-finish-load', () => {
       loaded = true
     })
@@ -167,13 +176,22 @@ async function runDesktop() {
     }
     const rightMenu = async (selector) => {
       popup = null
+      nativeContext = null
+      await evaluate(`window.__testPointer=null;document.addEventListener('contextmenu',event=>{
+        const describe=el=>el?.tagName+'.'+el?.className;
+        window.__testPointer={hit:describe(event.target),selection:window.getSelection()?.toString().slice(0,40),x:event.clientX,y:event.clientY};
+        queueMicrotask(()=>{window.__testPointer.prevented=event.defaultPrevented})
+      },{capture:true,once:true})`)
       await click(selector, 'right')
       await wait(() => popup, 'native context menu')
       const current = popup
-      assert.ok(
-        current.menu.getMenuItemById('delete')?.enabled,
-        'No enabled record Delete in ' + phase
-      )
+      if (!current.menu.getMenuItemById('delete')?.enabled) {
+        const pointer = await evaluate('window.__testPointer')
+        const items = current.menu.items
+          .filter((i) => i.type !== 'separator')
+          .map((i) => [i.id || i.role || i.label, i.enabled])
+        throw Error('Missing record Delete. ' + JSON.stringify({ pointer, nativeContext, items }))
+      }
       return current
     }
     const nav = (name) => click('.nav-btn[title="' + name + '"]')
