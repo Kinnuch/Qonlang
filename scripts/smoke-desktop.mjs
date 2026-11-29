@@ -215,6 +215,23 @@ async function runDesktop() {
     const lexMenu = await rightMenu(row(ids[1]) + ' td.lemma')
     await until('!!document.querySelector(' + JSON.stringify(row(ids[1]) + '.sel') + ')')
     lexMenu.menu.closePopup(win)
+    phase = 'remove a chosen sense, remove the last sense, and add another'
+    await click('[data-add-entry]')
+    await until('document.querySelectorAll("[data-sense-id]").length === 1')
+    const senses = () =>
+      evaluate('[...document.querySelectorAll("[data-sense-id]")].map(e=>e.dataset.senseId)')
+    const [firstSense] = await senses()
+    await click('[data-add-sense]')
+    await until('document.querySelectorAll("[data-sense-id]").length === 2')
+    const secondSense = (await senses())[1]
+    const removeSense = (id) => click('[data-sense-id="' + id + '"] [data-sense-remove]')
+    await removeSense(firstSense)
+    await until('document.querySelectorAll("[data-sense-id]").length === 1')
+    assert.deepEqual(await senses(), [secondSense])
+    await removeSense(secondSense)
+    await until('document.querySelectorAll("[data-sense-id]").length === 0')
+    await click('[data-add-sense]')
+    await until('document.querySelectorAll("[data-sense-id]").length === 1')
     phase = 'right click and delete a newly created script'
     await nav('Script')
     await until('!!document.querySelector("[data-tour=script-add]")')
@@ -256,7 +273,7 @@ async function runDesktop() {
     )
     assert.deepEqual(errors, [])
     console.log(
-      'Passed: corpus punctuation and save, left/right entry selection, native record menus, script deletion and subsequent navigation.'
+      'Passed: corpus punctuation and save, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
     )
     app.exit(0)
   } catch (error) {

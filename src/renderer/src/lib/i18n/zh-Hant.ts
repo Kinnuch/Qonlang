@@ -1735,6 +1735,8 @@ export default {
     noPos: '（無詞類）',
     senses: '義項',
     addSense: '新增義項',
+    removeSense: '刪除義項 {n}',
+    senseDeleted: '已刪除義項 {n}',
     definition: '釋義',
     register: '語域',
     senseTags: '義項標籤',

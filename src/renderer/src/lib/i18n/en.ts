@@ -1824,6 +1824,8 @@ const en: Dict = {
     noPos: '(none)',
     senses: 'Senses',
     addSense: 'Add sense',
+    removeSense: 'Delete sense {n}',
+    senseDeleted: 'Deleted sense {n}',
     definition: 'Definition',
     register: 'Register',
     senseTags: 'Sense tags',

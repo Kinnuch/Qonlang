@@ -1785,6 +1785,8 @@ export default {
     noPos: '(بلا قسم كلام)',
     senses: 'المعاني',
     addSense: 'إضافة معنى',
+    removeSense: 'حذف المعنى {n}',
+    senseDeleted: 'تم حذف المعنى {n}',
     definition: 'التعريف',
     register: 'السجل اللغوي',
     senseTags: 'وسوم المعنى',

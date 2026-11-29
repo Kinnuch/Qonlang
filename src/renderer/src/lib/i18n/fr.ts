@@ -1847,6 +1847,8 @@ export default {
     noPos: '(aucune)',
     senses: 'Sens',
     addSense: 'Ajouter un sens',
+    removeSense: 'Supprimer le sens {n}',
+    senseDeleted: 'Sens {n} supprimé',
     definition: 'Définition',
     register: 'Registre',
     senseTags: 'Étiquettes du sens',

@@ -1837,6 +1837,8 @@ export default {
     noPos: '(sin clase de palabra)',
     senses: 'Acepciones',
     addSense: 'Añadir acepción',
+    removeSense: 'Eliminar acepción {n}',
+    senseDeleted: 'Acepción {n} eliminada',
     definition: 'Definición',
     register: 'Registro',
     senseTags: 'Etiquetas de la acepción',

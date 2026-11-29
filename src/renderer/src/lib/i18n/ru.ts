@@ -1816,6 +1816,8 @@ export default {
     noPos: '(без части речи)',
     senses: 'Значения',
     addSense: 'Добавить значение',
+    removeSense: 'Удалить значение {n}',
+    senseDeleted: 'Значение {n} удалено',
     definition: 'Толкование',
     register: 'Регистр',
     senseTags: 'Теги значения',

@@ -1791,6 +1791,8 @@ export default {
     noPos: '(품사 없음)',
     senses: '의항',
     addSense: '의항 추가',
+    removeSense: '의항 {n} 삭제',
+    senseDeleted: '의항 {n}을 삭제했습니다',
     definition: '뜻풀이',
     register: '사용역',
     senseTags: '의항 태그',

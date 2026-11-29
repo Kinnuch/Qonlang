@@ -1791,6 +1791,8 @@ export default {
     noPos: '（品詞なし）',
     senses: '義項',
     addSense: '義項を追加',
+    removeSense: '義項 {n} を削除',
+    senseDeleted: '義項 {n} を削除しました',
     definition: '語義',
     register: 'レジスター',
     senseTags: '義項タグ',

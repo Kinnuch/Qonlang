@@ -2,7 +2,7 @@
   import { onDestroy, tick } from 'svelte'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
   import { sortable } from '$lib/ui/sortable.svelte'
-  import { reorderLexemeSenses } from '$lib/core/recordOrder'
+  import { removeLexemeSense, reorderLexemeSenses, restoreLexemeSense } from '$lib/core/recordOrder'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import { copyRecords, pasteRecords } from '$lib/state/recordClipboard.svelte'
   import { deletable } from '$lib/ui/deletable'
@@ -1098,6 +1098,21 @@
 
   function relLabel(kind: string): string {
     return relationLabel(kind)
+  }
+
+  function removeSense(owner: Lexeme, senseId: Id): void {
+    if (projectState.readOnly || projectState.project !== project) return
+    const removed = removeLexemeSense(project, owner, senseId)
+    if (!removed) return
+    touch(owner)
+    ui.toast(t('lexicon.senseDeleted', { n: removed.index + 1 }), {
+      action: {
+        label: t('common.undo'),
+        run: () => {
+          if (projectState.project === project && restoreLexemeSense(project, removed)) touch(owner)
+        }
+      }
+    })
   }
 
   const paradigmOf = (l: Lexeme): Paradigm | null => paradigmFor(project, l)
@@ -2564,13 +2579,15 @@
                 if (reorderLexemeSenses(project, l.id, i, i + 1)) touch(l)
               }}><ChevronDown size={13} /></button
             >
-            {#if l.senses.length > 1}<button
-                class="btn ghost icon sm"
-                onclick={() => {
-                  l.senses.splice(i, 1)
-                  touch(l)
-                }}><X size={14} /></button
-              >{/if}
+            <button
+              type="button"
+              class="btn icon sm sense-remove"
+              data-sense-remove
+              aria-label={t('lexicon.removeSense', { n: i + 1 })}
+              title={t('lexicon.removeSense', { n: i + 1 })}
+              disabled={projectState.readOnly}
+              onclick={() => removeSense(l, s.id)}><X size={14} /></button
+            >
           </div>
           <LocalizedInput
             bind:value={s.definition}
@@ -3601,6 +3618,14 @@
     background-position: right 7px center;
     font-size: 12px;
     color: var(--text-2);
+    min-width: 0;
+  }
+  .sense-remove {
+    flex: 0 0 auto;
+    margin-inline-start: 2px;
+    color: var(--text-2);
+    background: var(--bg);
+    border-color: var(--border);
   }
   .lexc-panel {
     display: flex;

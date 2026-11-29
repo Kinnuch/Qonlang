@@ -1731,6 +1731,8 @@ export default {
     noPos: '（无词类）',
     senses: '义项',
     addSense: '添加义项',
+    removeSense: '删除义项 {n}',
+    senseDeleted: '已删除义项 {n}',
     definition: '释义',
     register: '语域',
     senseTags: '义项标签',

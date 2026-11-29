@@ -4,8 +4,9 @@
 
 - Relation graphs and etymology comparisons distinguish homographs by source language. If `an` comes from French `en`, a local `en` meaning “ear” is a separate entry. External sources without a unique match retain their original attribution.
 - Fixed desktop context menus for lexicon entries and new script tabs. Right-click the intended entry or tab to use its actions, including Delete.
+- Restored the × button at the top right of each sense in the lexicon editor. Remove a specific sense there and use Add sense to continue editing.
 - Fixed an unresponsive corpus editor when a new sentence starts with an ASCII parenthesis or contains only punctuation. The original text is preserved and words can still be analyzed as editing continues.
-- Before publishing, the desktop build now checks left-click selection, right-click targeting and deletion, sentence creation, parenthesis input, saving and continued editing.
+- Before publishing, the desktop build now checks left-click selection, right-click targeting and deletion, removing and adding senses, sentence creation, parenthesis input, saving and continued editing.
 
 ## 1.1.3 · 2026-11-29
 
