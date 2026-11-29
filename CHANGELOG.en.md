@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.4 · 2026-11-29
+
+- Relation graphs and etymology comparisons distinguish homographs by source language. If `an` comes from French `en`, a local `en` meaning “ear” is a separate entry. External sources without a unique match retain their original attribution.
+- Fixed desktop context menus for lexicon entries and new script tabs. Right-click the intended entry or tab to use its actions, including Delete.
+- Fixed an unresponsive corpus editor when a new sentence starts with an ASCII parenthesis or contains only punctuation. The original text is preserved and words can still be analyzed as editing continues.
+- Before publishing, the desktop build now checks left-click selection, right-click targeting and deletion, sentence creation, parenthesis input, saving and continued editing.
+
 ## 1.1.3 · 2026-11-29
 
 - Template syllabification now divides two intervocalic consonants between the two syllables when both margins permit it. With separate `e` and `o` nuclei, the template `(C)(C)V(C)(C)` gives `qe.os.tist`. For longer consonant clusters, choose a boundary for each sequence.

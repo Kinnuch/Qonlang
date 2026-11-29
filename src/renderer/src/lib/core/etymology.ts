@@ -2,8 +2,8 @@
  * 词源链的纯函数：编辑器、词条卡片、图谱、导出共用。
  * 链条读作「来源 > 中间态… > 词条本身」。
  */
-import type { Etymology, EtymologySource, Morpheme, Project } from './model'
-import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
+import type { Etymology, EtymologySource, Language, Morpheme, Project } from './model'
+import { canonicalG } from '$lib/ipa/equivalence'
 
 /** 语素的显示形式：环缀写成「前半…后半」，别的就是形式本身 */
 export function morphemeLabel(m: Morpheme | undefined | null): string {
@@ -41,9 +41,20 @@ export function sourceForm(project: Project, s: EtymologySource): string {
 }
 
 /** 每一步一组形式；第一步是来源（复合词有多个），最后一步是词条本身 */
-export function etymologyChain(project: Project, ety: Etymology, ownerForm: string): string[][] {
+export function etymologyChain(
+  project: Project,
+  ety: Etymology,
+  ownerForm: string,
+  showExternalLanguage = false
+): string[][] {
   const star = etymologyStar(ety)
-  const origin = ety.sources.map((s) => sourceForm(project, s)).filter(Boolean)
+  const origin = ety.sources
+    .map((s) =>
+      showExternalLanguage && s.kind === 'external' && s.language.trim()
+        ? `${s.language.trim()} ${s.form}`
+        : sourceForm(project, s)
+    )
+    .filter(Boolean)
   return [
     origin.map((f) => star + f),
     ...ety.stages.map((s) => (s.form ? [s.form] : [])),
@@ -52,8 +63,13 @@ export function etymologyChain(project: Project, ety: Etymology, ownerForm: stri
 }
 
 /** 「*kal + *tar > kaltar > kaldar」；空步骤省略 */
-export function etymologyText(project: Project, ety: Etymology, ownerForm = ''): string {
-  return etymologyChain(project, ety, ownerForm)
+export function etymologyText(
+  project: Project,
+  ety: Etymology,
+  ownerForm = '',
+  showExternalLanguage = false
+): string {
+  return etymologyChain(project, ety, ownerForm, showExternalLanguage)
     .filter((step) => step.length)
     .map((step) => step.join(' + '))
     .join(' > ')
@@ -122,68 +138,111 @@ function fold(s: string): string {
   return canonicalG(s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim())
 }
 
-/** 按语言名或缩写找项目里的语言；找不到返回 null */
+const languageKey = (name: string): string => name.normalize('NFC').trim().toLowerCase()
+
+/** 只有语言名/缩写惟一对应一个语言时才解析；歧义不能按项目顺序擅选。 */
 export function findLanguageByName(
   project: Project,
   name: string
 ): Project['languages'][number] | null {
-  const q = name.trim().toLowerCase()
+  const q = languageKey(name)
   if (!q) return null
-  return (
-    project.languages.find((l) => l.name.trim().toLowerCase() === q) ??
-    project.languages.find((l) => l.abbr.trim().toLowerCase() === q) ??
-    null
+  const matches = project.languages.filter(
+    (lang) => languageKey(lang.name) === q || languageKey(lang.abbr) === q
   )
+  return matches.length === 1 ? matches[0] : null
 }
 
 export type ResolvedForm = { kind: 'lexeme'; id: string } | { kind: 'morpheme'; id: string } | null
 
-/**
- * 在某门语言里找这个形式对应的词条或语素（先精确，再忽略大小写，再忽略变音符）。
- * languageName 为空或不在项目里时，在所有语言里找。
- */
+type FormRef = NonNullable<ResolvedForm>
+export interface ExternalFormResolver {
+  language: (name: string) => Language | null
+  resolve: (language: string, form: string, excludeId?: string) => ResolvedForm
+}
+
+/** 一次构建供图谱/比较/批量导入复用。显式陌生外语绝不回退全库；空语言旧记录仅接受惟一对象。 */
+export function createExternalFormResolver(project: Project): ExternalFormResolver {
+  const names = new Map<string, Language | null>(),
+    languages = new Map(project.languages.map((lang) => [lang.id, lang]))
+  for (const lang of project.languages)
+    for (const name of [lang.name, lang.abbr]) {
+      const key = languageKey(name)
+      if (!key) continue
+      if (!names.has(key)) names.set(key, lang)
+      else if (names.get(key)?.id !== lang.id) names.set(key, null)
+    }
+  const language = (name: string): Language | null => names.get(languageKey(name)) ?? null
+  const tiers = Array.from({ length: 5 }, () => new Map<string, FormRef[]>())
+  const globalLoose = new Map<string, Map<string, FormRef[]>>()
+  const tuple = (scope: string, value: string): string => JSON.stringify([scope, value])
+  const strip = (value: string): string => value.trim().replace(/^[-=*·]+|[-=*·]+$/gu, '')
+  const keys = (value: string): string[] => [
+    canonicalG(value),
+    canonicalG(value.normalize('NFC')),
+    canonicalG(value.normalize('NFC').toLowerCase()),
+    fold(value)
+  ]
+  const add = (map: Map<string, FormRef[]>, key: string, ref: FormRef): void => {
+    const bucket = map.get(key)
+    if (bucket) bucket.push(ref)
+    else map.set(key, [ref])
+  }
+  const remember = (scope: string, raw: string, ref: FormRef): void => {
+    const lang = languages.get(scope),
+      clean = strip(raw)
+    if (!lang || !clean) return
+    keys(clean).forEach((key, i) => {
+      add(tiers[i], tuple(scope, key), ref)
+      add(tiers[i], tuple('*', key), ref)
+    })
+    const ignore = lang.matchIgnore ?? '',
+      loose = looseKey(clean, ignore)
+    if (!loose) return
+    add(tiers[4], tuple(scope, loose), ref)
+    let index = globalLoose.get(ignore)
+    if (!index) globalLoose.set(ignore, (index = new Map()))
+    add(index, loose, ref)
+  }
+  for (const word of project.lexemes)
+    remember(word.languageId, word.lemma, { kind: 'lexeme', id: word.id })
+  for (const morpheme of project.morphemes)
+    remember(morpheme.languageId, morpheme.form, { kind: 'morpheme', id: morpheme.id })
+  const unique = (bucket: readonly FormRef[] | undefined, excludeId?: string): FormRef[] => [
+    ...new Map(
+      (bucket ?? [])
+        .filter((ref) => ref.id !== excludeId)
+        .map((ref) => [ref.kind + ':' + ref.id, ref])
+    ).values()
+  ]
+  return {
+    language,
+    resolve: (name, raw, excludeId) => {
+      const clean = strip(raw)
+      if (!clean) return null
+      const lang = language(name)
+      if (name.trim() && !lang) return null
+      const scope = lang?.id ?? '*'
+      for (const [i, key] of keys(clean).entries()) {
+        const found = unique(tiers[i].get(tuple(scope, key)), excludeId)
+        if (found.length) return found.length === 1 ? { ...found[0] } : null
+      }
+      const found = lang
+        ? unique(tiers[4].get(tuple(scope, looseKey(clean, lang.matchIgnore ?? ''))), excludeId)
+        : unique(
+            [...globalLoose].flatMap(([ignore, index]) => index.get(looseKey(clean, ignore)) ?? []),
+            excludeId
+          )
+      return found.length === 1 ? { ...found[0] } : null
+    }
+  }
+}
+
+/** 单次入口沿同一严格语言/惟一对象政策；批量调用应复用createExternalFormResolver。 */
 export function resolveFormInLanguage(
   project: Project,
   languageName: string,
   form: string
 ): ResolvedForm {
-  const lang = findLanguageByName(project, languageName)
-  const inLang = <T extends { languageId: string }>(xs: T[]): T[] =>
-    lang ? xs.filter((x) => x.languageId === lang.id) : xs
-  const clean = form.replace(/^\*+/, '').trim()
-  if (!clean) return null
-  const strip = (s: string): string => s.replace(/^[-=*·]+|[-=·]+$/g, '')
-  const lexemes = inLang(project.lexemes)
-  const morphemes = inLang(project.morphemes)
-  const tryMatch = (eq: (a: string, b: string, languageId: string) => boolean): ResolvedForm => {
-    const l = lexemes.find((x) => eq(strip(x.lemma), clean, x.languageId))
-    if (l) return { kind: 'lexeme', id: l.id }
-    const m = morphemes.find((x) => eq(strip(x.form), clean, x.languageId))
-    if (m) return { kind: 'morpheme', id: m.id }
-    return null
-  }
-  // 最宽松的一档按候选自己那门语言的忽略字符比（没指定语言时各算各的）；查询这边的键按语言缓存
-  const ignoreOf = new Map(project.languages.map((l) => [l.id, l.matchIgnore ?? '']))
-  const queryKeys = new Map<string, string>()
-  const queryKey = (languageId: string): string => {
-    let k = queryKeys.get(languageId)
-    if (k === undefined) {
-      k = looseKey(clean, ignoreOf.get(languageId) ?? '')
-      queryKeys.set(languageId, k)
-    }
-    return k
-  }
-  return (
-    tryMatch(gEquivalent) ??
-    tryMatch((a, b) => gEquivalent(a.normalize('NFC'), b.normalize('NFC'))) ??
-    tryMatch((a, b) =>
-      gEquivalent(a.normalize('NFC').toLowerCase(), b.normalize('NFC').toLowerCase())
-    ) ??
-    tryMatch((a, b) => fold(a) === fold(b)) ??
-    // 最宽松：按语言设置去掉 H1 / H2 的数字、词根里的点这类符号再比
-    tryMatch((a, _b, languageId) => {
-      const kb = queryKey(languageId)
-      return kb.length > 0 && looseKey(a, ignoreOf.get(languageId) ?? '') === kb
-    })
-  )
+  return createExternalFormResolver(project).resolve(languageName, form)
 }

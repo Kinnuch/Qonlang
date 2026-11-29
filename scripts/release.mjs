@@ -15,6 +15,9 @@ if (sh('git status --porcelain')) {
   console.error('工作区有未提交的改动，先提交再发布。')
   process.exit(1)
 }
+// 本地打标签前在正式渲染构建上验收；手工推标签时发布工作流也会独立检查。
+run('npx --no-install electron-vite build')
+run('npm run test:desktop')
 if (wanted && wanted !== pkg.version) {
   pkg.version = wanted
   writeFileSync(pkgPath, JSON.stringify(pkg, null, 2) + '\n')

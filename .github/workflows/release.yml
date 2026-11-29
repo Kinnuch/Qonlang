@@ -57,6 +57,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run ${{ matrix.script }}
+      - name: Check desktop interactions before uploading installers
+        if: runner.os != 'Linux'
+        run: npm run test:desktop
+      - name: Check desktop interactions on a virtual display
+        if: runner.os == 'Linux'
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          xvfb-run -a npm run test:desktop
       - name: List outputs
         shell: bash
         run: ls -la dist | grep -v '^d'

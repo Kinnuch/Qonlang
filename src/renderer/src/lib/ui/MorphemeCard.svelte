@@ -90,7 +90,7 @@
       <h4>{t('lexicon.etymology')}</h4>
       <p class="ety data">
         <span class="muted">{etymologyTypeLabel(morpheme.etymology.type)}</span>
-        {etymologyText(project, morpheme.etymology, morpheme.form)}
+        {etymologyText(project, morpheme.etymology, morpheme.form, true)}
       </p>
       {#if morpheme.etymology.notes}<p class="small muted">{morpheme.etymology.notes}</p>{/if}
     </section>

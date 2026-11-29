@@ -59,6 +59,7 @@
   } from '$lib/engine/gloss'
   import { rewriteWordInText, tokenizeOptionsFor, writeChoice } from '$lib/engine/gloss/assign'
   import { spanTokens, tokensMatchText } from '$lib/engine/gloss/tokens'
+  import { needsInitialAnalysis } from '$lib/engine/gloss/autoAnalyze'
   import Portal from '$lib/ui/Portal.svelte'
   import TagInput from '$lib/ui/TagInput.svelte'
   import LocalizedInput from '$lib/ui/LocalizedInput.svelte'
@@ -479,14 +480,13 @@
   }
   // 选中尚未分析的句子时自动分析
   $effect(() => {
-    if (
-      !projectState.readOnly &&
-      selected &&
-      selected.tokens.length === 0 &&
-      selected.text.trim()
-    ) {
-      analyzeSentence(project, selected)
-      projectState.touch()
+    const sentence = selected
+    if (!projectState.readOnly && sentence && needsInitialAnalysis(project, sentence)) {
+      // 分析和touch都会读写项目状态；它们不是此effect的触发条件。
+      untrack(() => {
+        analyzeSentence(project, sentence)
+        projectState.touch()
+      })
     }
   })
 

@@ -380,6 +380,7 @@
         <button
           class="btn icon"
           title={shortcutTitle('save', t('topbar.saveShortcut'))}
+          data-save-project
           disabled={projectState.saving}
           onclick={() => projectState.save()}
         >

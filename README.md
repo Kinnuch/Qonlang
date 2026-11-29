@@ -24,6 +24,7 @@ npm install
 npm run dev        # Electron 桌面版（热更新）
 npm run dev:web    # 纯网页版
 npm test           # 引擎层单元测试
+npm run build && npm run test:desktop  # 用临时示例检查鼠标、菜单、输入和保存
 npm run build:win  # Windows 安装包（另有 build:mac / build:linux）
 npm run build:web  # 网页版静态文件 → dist/web
 ```
@@ -31,6 +32,8 @@ npm run build:web  # 网页版静态文件 → dist/web
 Windows 下若 PowerShell 提示「禁止运行脚本」，双击 `dev.cmd` 启动开发版，或改用 `npm.cmd run dev`。
 
 ## 打包与发布
+
+本地发布命令会先构建并运行桌面交互检查。正式发布工作流也会在 Windows、macOS、Linux 上分别运行这项检查，三个平台通过后才上传发布附件。测试使用临时工程和独立用户目录；在无显示器的 Linux 上可用 `xvfb-run -a npm run test:desktop` 检查已构建的程序。
 
 | 平台 | 本机命令 | 产物 |
 |---|---|---|

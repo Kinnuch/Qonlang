@@ -40,8 +40,9 @@ describe('resolveFormInLanguage', () => {
     expect(resolveFormInLanguage(project, 'X', 'sal')).toEqual({ kind: 'lexeme', id: salX.id })
     expect(resolveFormInLanguage(project, 'Proto-X', 'nothing')).toBeNull()
   })
-  it('searches all languages when no language is named', () => {
-    expect(resolveFormInLanguage(project, '', 'sal')?.kind).toBe('lexeme')
+  it('keeps the unnamed legacy fallback only when the project-wide object is unique', () => {
+    expect(resolveFormInLanguage(project, '', 'sal')).toBeNull()
+    expect(resolveFormInLanguage(project, '', 'gēs')).toEqual({ kind: 'morpheme', id: ges.id })
   })
 })
 

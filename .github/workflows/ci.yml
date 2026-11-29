@@ -20,6 +20,12 @@ jobs:
       - run: npx vitest run
       - run: npx electron-vite build
 
+      - name: Check desktop clicks, context menus and editor input
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+          xvfb-run -a npm run test:desktop
+
   # Linux 包（AppImage、deb）只能在 Linux 上打：每次推送都打一遍，免得发版时才发现打不出来
   package-linux:
     runs-on: ubuntu-latest

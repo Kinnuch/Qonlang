@@ -410,7 +410,7 @@
             </div>{/if}
           {#if morpheme.etymology.sources.length}
             <p class="small muted data">
-              {etymologyText(project!, morpheme.etymology, morphemeLabel(morpheme))}
+              {etymologyText(project!, morpheme.etymology, morphemeLabel(morpheme), true)}
             </p>
           {/if}
           {#if morpheme.notes}<p class="small muted">{morpheme.notes}</p>{/if}

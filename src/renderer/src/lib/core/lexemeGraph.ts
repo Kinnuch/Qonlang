@@ -1,6 +1,6 @@
 /** 词关系图的纯拓扑；不依赖界面、坐标或可变项目缓存。 */
 import type { Etymology, Id, LocalizedText, Project } from './model'
-import { looseKey, morphemeLabel, splitSourceForm } from './etymology'
+import { createExternalFormResolver, morphemeLabel, splitSourceForm } from './etymology'
 import { canonicalG } from '$lib/ipa/equivalence'
 
 export type GraphGroup = 'sources' | 'derived' | 'cognates' | 'relations' | 'synonyms'
@@ -106,8 +106,6 @@ export function graphLabelText(label: GraphLabel, tools: GraphLabelTools): strin
 }
 
 const GROUPS: GraphGroup[] = ['sources', 'derived', 'cognates', 'relations', 'synonyms']
-const fold = (s: string): string =>
-  canonicalG(s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim())
 const strip = (s: string): string => s.replace(/^[-=*·]+|[-=*·]+$/g, '').trim()
 const tuple = (...values: unknown[]): string => JSON.stringify(values)
 const pick = (text: LocalizedText | undefined, langs: string[]): string => {
@@ -115,73 +113,19 @@ const pick = (text: LocalizedText | undefined, langs: string[]): string => {
   return langs.map((l) => text[l]).find(Boolean) ?? Object.values(text).find(Boolean) ?? ''
 }
 export const externalGraphKey = (language: string, piece: string): string =>
-  `x:${language.trim().toLowerCase()}|${fold(strip(piece))}`
+  `x:${language.normalize('NFC').trim().toLowerCase()}|${canonicalG(strip(piece).normalize('NFC').toLowerCase())}`
 
 /** 与 resolveFormInLanguage 同一优先级的索引；模糊档仍用候选自身语言的 matchIgnore。 */
 function formResolver(project: Project): {
   language: (name: string) => Project['languages'][number] | undefined
   resolve: (language: string, form: string) => string | undefined
 } {
-  const languages = new Map<string, Project['languages'][number]>()
-  for (const l of project.languages)
-    if (!languages.has(l.name.trim().toLowerCase())) languages.set(l.name.trim().toLowerCase(), l)
-  for (const l of project.languages)
-    if (!languages.has(l.abbr.trim().toLowerCase())) languages.set(l.abbr.trim().toLowerCase(), l)
-  const language = (name: string): Project['languages'][number] | undefined =>
-    name.trim() ? languages.get(name.trim().toLowerCase()) : undefined
-  const ignores = new Map(project.languages.map((l) => [l.id, l.matchIgnore ?? '']))
-  const exact = new Map<string, string>(),
-    lower = new Map<string, string>(),
-    folded = new Map<string, string>()
-  const loose = new Map<string, Map<string, { key: string; order: number }>>()
-  const scopedLoose = new Map<string, Map<string, string>>()
-  const remember = (map: Map<string, string>, scope: string, text: string, key: string): void => {
-    const k = tuple(scope, text)
-    if (!map.has(k)) map.set(k, key)
-  }
-  const forms = [
-    ...project.lexemes.map((l) => ({ key: `l:${l.id}`, languageId: l.languageId, form: l.lemma })),
-    ...project.morphemes.map((m) => ({ key: `m:${m.id}`, languageId: m.languageId, form: m.form }))
-  ]
-  forms.forEach((item, order) => {
-    // 此处沿用原解析器的清理边界，不把存下的词形改写为查询键。
-    const clean = item.form.replace(/^[-=*·]+|[-=·]+$/g, '')
-    for (const scope of ['*', item.languageId]) {
-      remember(exact, scope, canonicalG(clean.normalize('NFC')), item.key)
-      remember(lower, scope, canonicalG(clean.normalize('NFC').toLowerCase()), item.key)
-      remember(folded, scope, fold(clean), item.key)
-    }
-    const ignore = ignores.get(item.languageId) ?? ''
-    const k = looseKey(clean, ignore)
-    if (!loose.has(ignore)) loose.set(ignore, new Map())
-    if (!loose.get(ignore)!.has(k)) loose.get(ignore)!.set(k, { key: item.key, order })
-    if (!scopedLoose.has(item.languageId)) scopedLoose.set(item.languageId, new Map())
-    if (!scopedLoose.get(item.languageId)!.has(k))
-      scopedLoose.get(item.languageId)!.set(k, item.key)
-  })
+  const resolver = createExternalFormResolver(project)
   return {
-    language,
+    language: (name) => resolver.language(name) ?? undefined,
     resolve: (name, form) => {
-      const clean = form.replace(/^\*+/, '').trim()
-      if (!clean) return undefined
-      const lang = language(name),
-        scope = lang?.id ?? '*'
-      const hit =
-        exact.get(tuple(scope, canonicalG(clean.normalize('NFC')))) ??
-        lower.get(tuple(scope, canonicalG(clean.normalize('NFC').toLowerCase()))) ??
-        folded.get(tuple(scope, fold(clean)))
-      if (hit) return hit
-      if (lang) {
-        const key = looseKey(clean, ignores.get(lang.id) ?? '')
-        return key ? scopedLoose.get(lang.id)?.get(key) : undefined
-      }
-      let best: { key: string; order: number } | undefined
-      for (const [ignore, index] of loose) {
-        const key = looseKey(clean, ignore)
-        const candidate = key ? index.get(key) : undefined
-        if (candidate && (!best || candidate.order < best.order)) best = candidate
-      }
-      return best?.key
+      const hit = resolver.resolve(name, form)
+      return hit ? `${hit.kind === 'lexeme' ? 'l' : 'm'}:${hit.id}` : undefined
     }
   }
 }
@@ -272,18 +216,6 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
     if (!reverse.has(key)) reverse.set(key, new Set())
     reverse.get(key)!.add(group)
   }
-  const morphemeForms = new Map<string, string[]>()
-  const preciseMorphemeForms = new Map<string, string[]>()
-  for (const m of project.morphemes) {
-    const piece = fold(strip(m.form))
-    if (!piece) continue
-    const key = tuple(m.languageId, piece)
-    if (!morphemeForms.has(key)) morphemeForms.set(key, [])
-    morphemeForms.get(key)!.push(`m:${m.id}`)
-    const exact = tuple(m.languageId, canonicalG(strip(m.form).normalize('NFC').toLowerCase()))
-    if (!preciseMorphemeForms.has(exact)) preciseMorphemeForms.set(exact, [])
-    preciseMorphemeForms.get(exact)!.push(`m:${m.id}`)
-  }
   const external = (
     language: string,
     form: string,
@@ -333,19 +265,18 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
         if (owner.lexeme) addMember(origins, originsOf, tuple('source', key), owner.key)
       } else {
         if (owner.lexeme && s.form)
-          addMember(origins, originsOf, tuple('external', canonicalG(s.form)), owner.key)
+          addMember(
+            origins,
+            originsOf,
+            tuple(
+              'external',
+              resolver.language(s.language)?.id ?? s.language.normalize('NFC').trim().toLowerCase(),
+              canonicalG(s.form.normalize('NFC'))
+            ),
+            owner.key
+          )
         for (const part of external(s.language, s.form, s.meaning)) {
           sourceEdge(part.key, owner.key, owner.ety, 'external', part.part, part.parts)
-          // 旧图从语素侧还能找到自定义来源里的同语言同成分，保留这条反查路径。
-          const lang = resolver.language(s.language)
-          if (lang) {
-            const exact = preciseMorphemeForms.get(
-              tuple(lang.id, canonicalG(strip(part.piece).normalize('NFC').toLowerCase()))
-            )
-            const fallback = morphemeForms.get(tuple(lang.id, fold(strip(part.piece)))) ?? []
-            for (const key of exact ?? (fallback.length === 1 ? fallback : []))
-              sourceEdge(key, owner.key, owner.ety, 'morpheme')
-          }
         }
       }
     }

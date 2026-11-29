@@ -27,7 +27,7 @@ import {
   newId,
   now
 } from '$lib/core/factory'
-import { etymologyOrigin } from '$lib/core/etymology'
+import { etymologyOrigin, findLanguageByName } from '$lib/core/etymology'
 import { customFieldTitle, findCustomField } from '$lib/core/customFields'
 import { splitRegisters } from '$lib/core/register'
 import { ensureCompoundPos, posName, posParadigmId, sensePos } from '$lib/core/pos'
@@ -1629,33 +1629,46 @@ export function applyCsvImport(
     owners.set(l.id, l)
   }
   const noHyphens = (s: string): string => s.replace(/^[-=]+|[-=]+$/g, '')
+  const morphemeSourceIndex = new Map<string, Morpheme[]>()
+  for (const morpheme of project.morphemes) {
+    const key = JSON.stringify([morpheme.languageId, noHyphens(morpheme.form)]),
+      bucket = morphemeSourceIndex.get(key)
+    if (bucket) bucket.push(morpheme)
+    else morphemeSourceIndex.set(key, [morpheme])
+  }
   const resolvedImports = new Map<Id, Map<number, EtymologySource[]>>()
   for (const pending of pendingSources) {
     const { text, language, ownerId } = pending
     const ety = owners.get(ownerId)?.etymology ?? pending.ety
     const resolved: EtymologySource[] = []
-    const lang = language.trim() ? findLanguage(project, language) : undefined
+    const requested = language.trim(),
+      byId = requested ? project.languages.filter((lang) => lang.id === requested) : []
+    const lang = requested
+      ? byId.length
+        ? byId.length === 1
+          ? byId[0]
+          : undefined
+        : (findLanguageByName(project, requested) ?? undefined)
+      : undefined
     for (const piece of text.split(/\s+\+\s+/)) {
       // 「形式 ‘意义’」：引号里的是来源的意义
       const quoted = /^(.*?)\s*[‘'"“](.*)[’'"”]\s*$/u.exec(piece.trim())
       const form = (quoted ? quoted[1] : piece).trim()
       if (!form) continue
-      // 来源语言是项目里的语言：先找同形的单词，再找语素，都没有才记成外部来源
+      // 延续导入的精确同形策略，但语言与对象必须惟一；不能因行序擅选同形词或语素。
       const bare = form.replace(/^\*+/, '')
-      const lexeme = lang
-        ? (lemmaIndex.get(bare) ?? []).find((l) => l.languageId === lang.id && l.id !== ownerId)
-        : undefined
-      const morpheme =
-        lang && !lexeme
-          ? project.morphemes.find(
-              (x) =>
-                x.languageId === lang.id &&
-                x.id !== ownerId &&
-                noHyphens(x.form) === noHyphens(bare)
-            )
-          : undefined
-      if (lexeme) resolved.push({ kind: 'lexeme', id: lexeme.id })
-      else if (morpheme) resolved.push({ kind: 'morpheme', id: morpheme.id })
+      const candidates = lang
+        ? [
+            ...(lemmaIndex.get(bare) ?? [])
+              .filter((word) => word.languageId === lang.id && word.id !== ownerId)
+              .map((word) => ({ kind: 'lexeme' as const, id: word.id })),
+            ...(morphemeSourceIndex.get(JSON.stringify([lang.id, noHyphens(bare)])) ?? [])
+              .filter((morpheme) => morpheme.id !== ownerId)
+              .map((morpheme) => ({ kind: 'morpheme' as const, id: morpheme.id }))
+          ]
+        : []
+      const unique = [...new Map(candidates.map((ref) => [ref.kind + ':' + ref.id, ref])).values()]
+      if (unique.length === 1) resolved.push(unique[0])
       else
         resolved.push({
           kind: 'external',

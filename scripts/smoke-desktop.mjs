@@ -1,0 +1,275 @@
+// 在独立 Electron 进程中通过鼠标、键盘、原生菜单 IPC 检查打包后的界面。
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { spawnSync } from 'node:child_process'
+import { createRequire } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import { setTimeout as delay } from 'node:timers/promises'
+
+const require = createRequire(import.meta.url)
+const self = fileURLToPath(import.meta.url)
+const repo = path.resolve(path.dirname(self), '..')
+const prefix = 'qonlang-interaction-'
+
+function runIsolated() {
+  const temporary = fs.realpathSync(os.tmpdir())
+  const dir = fs.mkdtempSync(path.join(temporary, prefix))
+  try {
+    fs.copyFileSync(
+      path.join(repo, 'examples/Aelith.laim.json'),
+      path.join(dir, 'sample.laim.json')
+    )
+    fs.writeFileSync(
+      path.join(dir, 'prefs.json'),
+      JSON.stringify({
+        locale: 'en',
+        reopenLast: false,
+        checkUpdates: false,
+        mcpEnabled: false,
+        autosaveSeconds: 0,
+        seenTours: ['welcome', 'languages', 'script', 'lexicon', 'corpus']
+      })
+    )
+    fs.writeFileSync(
+      path.join(dir, 'recent.json'),
+      JSON.stringify([
+        {
+          path: path.join(dir, 'sample.laim.json'),
+          name: 'Aelith',
+          handleKey: null,
+          openedAt: new Date().toISOString()
+        }
+      ])
+    )
+    const env = { ...process.env, QONLANG_SMOKE_PROFILE: dir }
+    delete env.ELECTRON_RUN_AS_NODE
+    delete env.ELECTRON_RENDERER_URL
+    const run = spawnSync(
+      require('electron'),
+      [
+        self,
+        '--user-data-dir=' + dir,
+        '--disable-renderer-backgrounding',
+        '--host-resolver-rules=MAP * ~NOTFOUND'
+      ],
+      {
+        cwd: repo,
+        env,
+        stdio: 'inherit',
+        windowsHide: true,
+        timeout: 120000
+      }
+    )
+    if (run.error) throw run.error
+    assert.equal(run.status, 0, 'Desktop interaction test failed')
+  } finally {
+    const target = fs.realpathSync(dir)
+    assert.equal(path.dirname(target), temporary)
+    assert.ok(path.basename(target).startsWith(prefix))
+    fs.rmSync(target, { recursive: true, force: true, maxRetries: 8, retryDelay: 160 })
+  }
+}
+
+async function runDesktop() {
+  const { app, BrowserWindow, Menu } = require('electron')
+  const dir = fs.realpathSync(process.env.QONLANG_SMOKE_PROFILE)
+  assert.equal(path.dirname(dir), fs.realpathSync(os.tmpdir()))
+  assert.ok(path.basename(dir).startsWith(prefix))
+  app.setPath('userData', dir)
+  app.disableHardwareAcceleration()
+  let win
+  let loaded = false
+  let popup = null
+  let phase = 'launch'
+  const errors = []
+  const timer = setTimeout(() => {
+    console.error('Desktop test timed out during ' + phase)
+    app.exit(1)
+  }, 90000)
+  // 用发布构建的主进程创建原生 Menu，再在系统弹出边界选择命令；不操作宿主桌面或剪贴板。
+  Menu.prototype.popup = function (options) {
+    popup = { menu: this, options }
+  }
+  Menu.prototype.closePopup = function () {
+    if (popup?.menu === this) {
+      const previous = popup
+      popup = null
+      previous.options.callback?.()
+    }
+  }
+  BrowserWindow.prototype.show = function () {
+    this.setBounds({ x: -16000, y: 0, width: 1360, height: 850 })
+    this.showInactive()
+  }
+  app.on('browser-window-created', (_event, window) => {
+    win = window
+    win.webContents.once('did-finish-load', () => {
+      loaded = true
+    })
+    win.webContents.on('render-process-gone', (_event, detail) => errors.push(detail.reason))
+  })
+  require(path.join(repo, 'out/main/index.js'))
+  const wait = async (condition, description) => {
+    const deadline = Date.now() + 10000
+    while (Date.now() < deadline) {
+      if (await condition()) return
+      await delay(40)
+    }
+    throw Error('Timed out: ' + phase + ' / ' + description)
+  }
+  const bounded = async (promise, label) => {
+    let timeout
+    try {
+      return await Promise.race([
+        promise,
+        new Promise((_resolve, reject) => {
+          timeout = setTimeout(() => reject(Error('Unresponsive: ' + phase + ' / ' + label)), 7500)
+        })
+      ])
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+  try {
+    await wait(() => loaded && win && !win.isDestroyed(), 'main window and renderer')
+    assert.equal(fs.realpathSync(app.getPath('userData')), dir)
+    const transport = win.webContents.debugger
+    transport.attach('1.3')
+    transport.on('message', (_e, method, p) => {
+      if (method === 'Runtime.exceptionThrown')
+        errors.push(p.exceptionDetails.exception?.description ?? p.exceptionDetails.text)
+    })
+    const send = (method, params = {}) => bounded(transport.sendCommand(method, params), method)
+    await send('Runtime.enable')
+    const evaluate = async (expression) => {
+      const result = await send('Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true
+      })
+      if (result.exceptionDetails)
+        throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text)
+      return result.result.value
+    }
+    const until = (expression) => wait(() => evaluate(expression), expression)
+    const click = async (selector, button = 'left') => {
+      const lookup = 'document.querySelector(' + JSON.stringify(selector) + ')'
+      await until('!!' + lookup)
+      const { x, y } = await evaluate(
+        '(()=>{const el=' +
+          lookup +
+          ';el.scrollIntoView({block:"center",inline:"nearest"});const b=el.getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()'
+      )
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await send('Input.dispatchMouseEvent', { type, button, x, y, clickCount: 1 })
+    }
+    const rightMenu = async (selector) => {
+      popup = null
+      await click(selector, 'right')
+      await wait(() => popup, 'native context menu')
+      const current = popup
+      assert.ok(
+        current.menu.getMenuItemById('delete')?.enabled,
+        'No enabled record Delete in ' + phase
+      )
+      return current
+    }
+    const nav = (name) => click('.nav-btn[title="' + name + '"]')
+    phase = 'open a recent project'
+    await click('[data-recent-card] .proj')
+    phase = 'new sentence, punctuation input and continued editing'
+    await nav('Corpus')
+    await click('[data-tour="corpus-add"]')
+    await click('#st-text')
+    const projectFile = path.join(dir, 'sample.laim.json')
+    const savedSentence = (text) =>
+      JSON.parse(fs.readFileSync(projectFile, 'utf8')).sentences.find(
+        (sentence) => sentence.text === text
+      )
+    let value = ''
+    for (const chunk of ['(', ')', ' word (', 'text', ')']) {
+      await send('Input.insertText', { text: chunk })
+      value += chunk
+      await until('document.querySelector("#st-text")?.value===' + JSON.stringify(value))
+      // 读到 textarea.value 后还应有下一帧，避免漏过响应式更新的死循环。
+      await evaluate('new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))')
+      if (value === '(') {
+        await click('[data-save-project]')
+        await wait(() => savedSentence('(')?.tokens.length === 0, 'saved unmatched parenthesis')
+        await click('#st-text')
+      }
+    }
+    await click('[data-save-project]')
+    await wait(() => savedSentence(value)?.tokens.length > 0, 'saved and analyzed sentence')
+    phase = 'left and right click different lexicon entries'
+    await nav('Lexicon')
+    await until('document.querySelectorAll("tr[data-id] td.lemma").length>=2')
+    const ids = await evaluate(
+      '[...document.querySelectorAll("tr[data-id] td.lemma")].slice(0,2).map(el=>el.parentElement.dataset.id)'
+    )
+    const row = (id) => 'tr[data-id="' + id + '"]'
+    await click(row(ids[0]) + ' td.lemma')
+    await until('!!document.querySelector(' + JSON.stringify(row(ids[0]) + '.sel') + ')')
+    const lexMenu = await rightMenu(row(ids[1]) + ' td.lemma')
+    await until('!!document.querySelector(' + JSON.stringify(row(ids[1]) + '.sel') + ')')
+    lexMenu.menu.closePopup(win)
+    phase = 'right click and delete a newly created script'
+    await nav('Script')
+    await until('!!document.querySelector("[data-tour=script-add]")')
+    const readTabs = () =>
+      evaluate(
+        '[...document.querySelectorAll("[data-script-select]")].map(e=>e.dataset.scriptSelect)'
+      )
+    const original = await readTabs()
+    await click('[data-tour="script-add"]')
+    await wait(async () => (await readTabs()).length === original.length + 1, 'new script tab')
+    const newId = (await readTabs()).find((id) => !original.includes(id))
+    assert.ok(newId)
+    const tab = '[data-script-select="' + newId + '"]'
+    const scriptMenu = await rightMenu(tab)
+    const remove = scriptMenu.menu.getMenuItemById('delete')
+    remove.click(remove, win, {})
+    scriptMenu.menu.closePopup(win)
+    await until('!document.querySelector(' + JSON.stringify(tab) + ')')
+    assert.deepEqual(await readTabs(), original, 'Deleted a different script')
+    phase = 'navigate and edit after menu operations'
+    await nav('Corpus')
+    await click('[data-tour="corpus-add"]')
+    await click('#st-text')
+    await send('Input.insertText', { text: 'still editable' })
+    await until('document.querySelector("#st-text")?.value==="still editable"')
+    phase = 'native text-edit menu'
+    popup = null
+    await click('#st-text', 'right')
+    await wait(() => popup, 'editable context menu')
+    assert.ok(
+      popup.menu.items.some((item) => item.role === 'paste'),
+      'Missing native Paste in the text field'
+    )
+    popup.menu.closePopup(win)
+    assert.equal(
+      await evaluate('document.querySelector(".toast.crash")?.textContent ?? ""'),
+      '',
+      'Page recovered from an error'
+    )
+    assert.deepEqual(errors, [])
+    console.log(
+      'Passed: corpus punctuation and save, left/right entry selection, native record menus, script deletion and subsequent navigation.'
+    )
+    app.exit(0)
+  } catch (error) {
+    console.error('Failed during ' + phase, error)
+    app.exit(1)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+if (process.versions.electron) {
+  void runDesktop().catch((error) => {
+    console.error(error)
+    require('electron').app.exit(1)
+  })
+} else runIsolated()

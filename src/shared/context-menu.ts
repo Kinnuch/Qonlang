@@ -1,3 +1,5 @@
+import { normalizeShortcut, reservedShortcut } from './shortcuts'
+
 export interface ContextMenuItem {
   id: string
   label: string
@@ -12,22 +14,17 @@ export interface ContextMenuRequest {
   y: number
   items: ContextMenuItem[]
 }
-const shortcuts = new Set([
-  'CmdOrCtrl+C',
-  'CmdOrCtrl+X',
-  'CmdOrCtrl+V',
-  'CmdOrCtrl+Z',
-  'CmdOrCtrl+Y',
-  'CmdOrCtrl+K',
-  'CmdOrCtrl+I',
-  'CmdOrCtrl+S',
-  'CmdOrCtrl+Shift+S',
-  'CmdOrCtrl+Enter',
-  'Alt+Left',
-  'Delete',
-  'F2',
-  'Enter'
-])
+/** 与可配置按键共用语法；仅接收生成器输出的原生格式，保留菜单内 Enter。 */
+function validShortcut(value: unknown): boolean {
+  if (value === 'Enter') return true
+  const chord = normalizeShortcut(value)
+  return (
+    !!chord &&
+    !reservedShortcut(chord, false) &&
+    !reservedShortcut(chord, true) &&
+    value === chord.replace(/^Mod\+/, 'CmdOrCtrl+').replace(/Meta\+/g, 'Command+')
+  )
+}
 /** 渲染层只提交菜单文字和返回标识，不提交可执行代码、原生role或外部路径。 */
 export function validContextMenu(value: unknown): value is ContextMenuRequest {
   if (!value || typeof value !== 'object') return false
@@ -49,7 +46,7 @@ export function validContextMenu(value: unknown): value is ContextMenuRequest {
         item.label.length <= 240 &&
         (item.enabled === undefined || typeof item.enabled === 'boolean') &&
         (item.type === undefined || item.type === 'separator' || item.type === 'checkbox') &&
-        (item.shortcut === undefined || shortcuts.has(item.shortcut)) &&
+        (item.shortcut === undefined || validShortcut(item.shortcut)) &&
         (item.checked === undefined || typeof item.checked === 'boolean')
     )
   )

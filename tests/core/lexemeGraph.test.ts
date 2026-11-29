@@ -155,13 +155,14 @@ describe('词关系纯拓扑与遍历', () => {
     const g = model(p),
       ga = externalGraphKey('Outside', 'ɡá')
     expect(g.nodes.get(ga)?.label).toBe('ɡá')
-    expect(g.nodes.get(ga)?.sub).toContain('other meaning')
+    expect(g.nodes.get(externalGraphKey('outside', 'gA'))?.sub).toContain('other meaning')
+    expect(g.nodes.get(ga)?.sub).not.toContain('other meaning')
     expect(
       g
         .linksOf(ga)
         .filter((l) => l.group === 'derived')
         .map((l) => l.node.key)
-    ).toEqual(['l:a', 'l:b'])
+    ).toEqual(['l:a'])
     expect(
       g
         .linksOf(externalGraphKey('', 'middle'))
@@ -194,24 +195,30 @@ describe('词关系纯拓扑与遍历', () => {
     for (const [i, [language, form]] of cases.entries()) {
       const owner = lex(p, 'owner' + i)
       owner.etymology.sources = [{ kind: 'external', language, form, meaning: '' }]
-      const expected = resolveFormInLanguage(p, language, form)!
+      const expected = resolveFormInLanguage(p, language, form)
       const links = model(p)
         .linksOf('l:' + owner.id)
         .filter((l) => l.edge.type === 'source')
       expect(
-        links.some((l) => l.node.key === `${expected.kind === 'lexeme' ? 'l' : 'm'}:${expected.id}`)
+        links.some(
+          (l) =>
+            l.node.key ===
+            (expected
+              ? `${expected.kind === 'lexeme' ? 'l' : 'm'}:${expected.id}`
+              : externalGraphKey(language, form))
+        )
       ).toBe(true)
     }
   })
 
-  it('同源保留旧的完整外来来源形判据，g/ɡ同值，节点语言仍分开', () => {
+  it('不同来源语言的同形词不自动聚为同源，g/ɡ同值仍限同一来源语言', () => {
     const p = project(),
       a = lex(p, 'a'),
       b = lex(p, 'b')
     a.etymology.sources = [{ kind: 'external', language: 'Outside A', form: 'ɡa', meaning: '' }]
     b.etymology.sources = [{ kind: 'external', language: 'Outside B', form: 'ga', meaning: '' }]
     const g = model(p)
-    expect(g.linksOf('l:a').some((l) => l.node.key === 'l:b' && l.group === 'cognates')).toBe(true)
+    expect(g.linksOf('l:a').some((l) => l.node.key === 'l:b' && l.group === 'cognates')).toBe(false)
     expect(g.nodes.has(externalGraphKey('Outside A', 'ga'))).toBe(true)
     expect(g.nodes.has(externalGraphKey('Outside B', 'ga'))).toBe(true)
   })

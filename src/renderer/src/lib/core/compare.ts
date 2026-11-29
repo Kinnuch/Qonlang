@@ -9,7 +9,13 @@
  * 都是纯函数，不碰界面，不写死任何语言。
  */
 import type { Etymology, Id, Lexeme, LocalizedText, Morpheme, Project } from './model'
-import { findLanguageByName, morphemeLabel, sourceForm, splitSourceForm } from './etymology'
+import {
+  createExternalFormResolver,
+  morphemeLabel,
+  sourceForm,
+  splitSourceForm,
+  type ExternalFormResolver
+} from './etymology'
 import { languageParseOptions } from '$lib/engine/phon'
 import { parseRuleText, revertReplacements, runRules, type RuleProgram } from '$lib/engine/sca'
 import { canonicalG } from '$lib/ipa/equivalence'
@@ -73,49 +79,20 @@ export interface CompareContext {
   refs: Map<string, RootRef>
   lexemeById: Map<Id, Lexeme>
   morphemeById: Map<Id, Morpheme>
-  /** 语言 id（或 * 表示所有语言）→ 折叠后的写法 → 词条或语素 */
-  forms: Map<string, Map<string, { kind: 'lexeme' | 'morpheme'; id: Id } | null>>
-  langByName: Map<string, Id | null>
+  external: ExternalFormResolver
   ancestors: Map<string, Map<string, number>>
 }
 
 export function compareContext(project: Project, langs: string[]): CompareContext {
-  const forms: CompareContext['forms'] = new Map()
-  const put = (lang: string, form: string, v: { kind: 'lexeme' | 'morpheme'; id: Id }): void => {
-    const clean = canonicalG(strip(form).normalize('NFC'))
-    if (!clean) return
-    for (const bucket of [lang, '*']) {
-      let m = forms.get(bucket)
-      if (!m) forms.set(bucket, (m = new Map()))
-      for (const key of ['=' + clean, '~' + clean.toLowerCase(), '?' + fold(clean)]) {
-        if (!m.has(key)) m.set(key, v)
-        else {
-          const current = m.get(key)
-          if (current && (current.id !== v.id || current.kind !== v.kind)) m.set(key, null)
-        }
-      }
-    }
-  }
-  for (const l of project.lexemes) put(l.languageId, l.lemma, { kind: 'lexeme', id: l.id })
-  for (const m of project.morphemes) put(m.languageId, m.form, { kind: 'morpheme', id: m.id })
   return {
     project,
     langs,
     refs: new Map(),
     lexemeById: new Map(project.lexemes.map((l) => [l.id, l])),
     morphemeById: new Map(project.morphemes.map((m) => [m.id, m])),
-    forms,
-    langByName: new Map(),
+    external: createExternalFormResolver(project),
     ancestors: new Map()
   }
-}
-
-function languageIdByName(ctx: CompareContext, name: string): Id | null {
-  const k = name.trim().toLowerCase()
-  if (!k) return null
-  if (!ctx.langByName.has(k))
-    ctx.langByName.set(k, findLanguageByName(ctx.project, name)?.id ?? null)
-  return ctx.langByName.get(k) ?? null
 }
 
 function languageName(ctx: CompareContext, id: Id | null): string {
@@ -183,23 +160,18 @@ export function sourceParts(ctx: CompareContext, ety: Etymology): SourcePart[] {
       const m = ctx.morphemeById.get(s.id)
       if (m) out.push({ ref: morphemeRef(ctx, m), form: m.form, languageId: m.languageId })
     } else {
-      const lid = languageIdByName(ctx, s.language)
+      const lid = ctx.external.language(s.language)?.id ?? null
       const pieces = splitSourceForm(ctx.project, s.form)
       const list = pieces.length ? pieces : [strip(s.form)]
       for (const piece of list) {
         if (!piece) continue
-        const bucket = ctx.forms.get(lid ?? '*'),
-          clean = canonicalG(strip(piece).normalize('NFC'))
-        const hit =
-          bucket?.get('=' + clean) ??
-          bucket?.get('~' + clean.toLowerCase()) ??
-          bucket?.get('?' + fold(clean))
+        const hit = ctx.external.resolve(s.language, piece)
         if (hit?.kind === 'lexeme') {
           const l = ctx.lexemeById.get(hit.id)!
-          out.push({ ref: lexemeRef(ctx, l), form: s.form, languageId: lid })
+          out.push({ ref: lexemeRef(ctx, l), form: s.form, languageId: lid ?? l.languageId })
         } else if (hit?.kind === 'morpheme') {
           const m = ctx.morphemeById.get(hit.id)!
-          out.push({ ref: morphemeRef(ctx, m), form: s.form, languageId: lid })
+          out.push({ ref: morphemeRef(ctx, m), form: s.form, languageId: lid ?? m.languageId })
         } else {
           const key = `x:${s.language.trim().toLowerCase()}|${canonicalG(piece.normalize('NFC').toLowerCase())}`
           let r = ctx.refs.get(key)

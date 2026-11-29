@@ -249,7 +249,7 @@ describe('g / ɡ share comparison keys without changing source text', () => {
     second.id = 'id-g'
     project.lexemes.push(first, second)
     const before = serializeProject(project)
-    expect(resolveFormInLanguage(project, lang.name, 'ga')).toEqual({ kind: 'lexeme', id: 'id-ɡ' })
+    expect(resolveFormInLanguage(project, lang.name, 'ga')).toBeNull()
     expect(looseKey('ɡá')).toBe(looseKey('gá'))
     expect(sentenceSimilarity('ɡa ga', 'ga ɡa')).toBe(1)
     expect(serializeProject(project)).toBe(before)
