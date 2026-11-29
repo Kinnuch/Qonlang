@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, tick } from 'svelte'
   import { deletable } from '$lib/ui/deletable'
   import { navScroll } from '$lib/ui/navScroll'
   import { focusField } from '$lib/ui/focus'
@@ -332,6 +332,11 @@
     lang.scripts.push(s)
     selectedScript = s.id
     touch()
+    void tick().then(() => {
+      document
+        .querySelector<HTMLElement>(`[data-script-select="${CSS.escape(s.id)}"]`)
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    })
   }
   function removeScript(s: Script): void {
     const owner = lang,
@@ -1586,6 +1591,10 @@
   .page-head {
     gap: 10px;
     flex-wrap: wrap;
+  }
+  .booktabs {
+    /* 窄窗口时换行，给名称留出实际可见、可右击的区域。 */
+    min-inline-size: min(100%, 9rem);
   }
   .chip {
     padding: 2px 10px;

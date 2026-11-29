@@ -100,9 +100,16 @@ async function runDesktop() {
       previous.options.callback?.()
     }
   }
+  const nativeShow = BrowserWindow.prototype.show
   BrowserWindow.prototype.show = function () {
-    this.setBounds({ x: -16000, y: 0, width: 1360, height: 850 })
-    this.showInactive()
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      this.setSize(1360, 850)
+      this.center()
+      nativeShow.call(this)
+    } else {
+      this.setBounds({ x: -16000, y: 0, width: 1360, height: 850 })
+      this.showInactive()
+    }
   }
   app.on('browser-window-created', (_event, window) => {
     win = window
@@ -163,14 +170,56 @@ async function runDesktop() {
       return result.result.value
     }
     const until = (expression) => wait(() => evaluate(expression), expression)
+    // 用 DOM 实际命中的可见区域定位，页签受水平滚动裁剪，悬停铅笔也会改变其宽度。
+    const visiblePoint = async (selector) => {
+      const el = document.querySelector(selector)
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' })
+      await new Promise((done) => requestAnimationFrame(done))
+      const bounds = el.getBoundingClientRect()
+      let left = Math.max(0, bounds.left),
+        right = Math.min(innerWidth, bounds.right)
+      let top = Math.max(0, bounds.top),
+        bottom = Math.min(innerHeight, bounds.bottom)
+      for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+        const box = parent.getBoundingClientRect(),
+          style = getComputedStyle(parent)
+        if (style.overflowX !== 'visible') {
+          left = Math.max(left, box.left + parent.clientLeft)
+          right = Math.min(right, box.left + parent.clientLeft + parent.clientWidth)
+        }
+        if (style.overflowY !== 'visible') {
+          top = Math.max(top, box.top + parent.clientTop)
+          bottom = Math.min(bottom, box.top + parent.clientTop + parent.clientHeight)
+        }
+      }
+      if (right > left && bottom > top)
+        for (const fraction of [0.5, 0.25, 0.75]) {
+          const x = Math.floor(left + (right - left) * fraction),
+            y = Math.floor((top + bottom) / 2)
+          if (el.contains(document.elementFromPoint(x, y))) return { x, y }
+        }
+      return { clipped: [left, top, right, bottom], bounds: bounds.toJSON() }
+    }
     const click = async (selector, button = 'left') => {
       const lookup = 'document.querySelector(' + JSON.stringify(selector) + ')'
       await until('!!' + lookup)
-      const { x, y } = await evaluate(
-        '(()=>{const el=' +
-          lookup +
-          ';el.scrollIntoView({block:"center",inline:"nearest"});const b=el.getBoundingClientRect();return {x:b.left+b.width/2,y:b.top+b.height/2}})()'
-      )
+      const locate = () =>
+        evaluate('(' + visiblePoint.toString() + ')(' + JSON.stringify(selector) + ')')
+      let point = await locate()
+      for (let n = 0; n < 6; n++) {
+        if (point.x !== undefined) {
+          await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: point.y })
+          const settled = await locate()
+          if (settled.x === point.x && settled.y === point.y) break
+          point = settled
+        } else {
+          await delay(55)
+          point = await locate()
+        }
+      }
+      if (point.x === undefined)
+        throw Error('Target is not visible: ' + selector + ' ' + JSON.stringify(point))
+      const { x, y } = point
       for (const type of ['mousePressed', 'mouseReleased'])
         await send('Input.dispatchMouseEvent', { type, button, x, y, clickCount: 1 })
     }
