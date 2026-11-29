@@ -261,6 +261,10 @@ async function runDesktop() {
     app.exit(0)
   } catch (error) {
     console.error('Failed during ' + phase, error)
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      const message = (phase + ': ' + error.message).split(/\r?\n/)[0].replaceAll('%', '%25')
+      console.error('::error title=Desktop interaction check::' + message)
+    }
     app.exit(1)
   } finally {
     clearTimeout(timer)

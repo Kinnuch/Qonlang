@@ -20,6 +20,9 @@ jobs:
       - run: npx vitest run
       - run: npx electron-vite build
 
+      # 当前 Electron npm 包按需安装运行时，首次配置 Linux sandbox 之前先解包。
+      - name: Install desktop test runtime
+        run: node node_modules/electron/install.js
       - name: Check desktop clicks, context menus and editor input
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
