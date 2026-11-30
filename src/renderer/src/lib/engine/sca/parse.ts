@@ -554,21 +554,41 @@ const PROTECTED = /\{[^}]*\}|@[^\s>/,_#()[\]{}]+/g
  * 应用多合字母替换，并去掉用于隔开字母的点号（音类名、@引用原样留着）。
  * keepDots：点号按字面留着（转写成文字时句号是标点，不是隔开字母的记号）。
  */
+export interface RuleEdit {
+  start: number
+  end: number
+  out: string
+  operation?: string
+  pieces?: RuleEdit[]
+}
+export type ObserveRuleEdits = (before: string, edits: readonly RuleEdit[]) => void
+
 export function applyReplacements(
   text: string,
   replacements: [string, string][],
   keepDots = false,
   classLists = false,
   caseInsensitive = false,
-  classNames?: ReadonlySet<string>
+  classNames?: ReadonlySet<string>,
+  observe?: ObserveRuleEdits
 ): string {
-  const one = (s: string): string => {
+  const one = (s: string, prefix: string, suffixAt: number): string => {
     const convert = (value: string): string => {
       let result = value
-      for (const [from, to] of replacements)
-        result = caseInsensitive
-          ? result.replace(insensitiveLiteral(from, true, classLists), () => to)
-          : result.replace(new RegExp(gLiteralPattern(from), 'gu'), () => to)
+      for (const [from, to] of replacements) {
+        const re = caseInsensitive
+          ? insensitiveLiteral(from, true, classLists)
+          : new RegExp(gLiteralPattern(from), 'gu')
+        if (observe && !classLists) {
+          const edits = Array.from(result.matchAll(re), (m) => ({
+            start: prefix.length + m.index!,
+            end: prefix.length + m.index! + m[0].length,
+            out: to
+          }))
+          if (edits.length) observe(prefix + result + text.slice(suffixAt), edits)
+        }
+        result = result.replace(re, () => to)
+      }
       return result
     }
     let t = ''
@@ -598,16 +618,26 @@ export function applyReplacements(
   let last = 0
   for (const m of text.matchAll(PROTECTED)) {
     const at = m.index ?? 0
-    out += one(text.slice(last, at)) + m[0]
+    out += one(text.slice(last, at), out, at) + m[0]
     last = at + m[0].length
   }
-  return out + one(text.slice(last))
+  return out + one(text.slice(last), out, text.length)
 }
 
-export function revertReplacements(text: string, replacements: [string, string][]): string {
+export function revertReplacements(
+  text: string,
+  replacements: [string, string][],
+  observe?: ObserveRuleEdits
+): string {
   let t = text
   for (let i = replacements.length - 1; i >= 0; i--) {
     const [from, to] = replacements[i]
+    if (observe && to && t.includes(to)) {
+      const edits: RuleEdit[] = []
+      for (let at = t.indexOf(to); at >= 0; at = t.indexOf(to, at + to.length))
+        edits.push({ start: at, end: at + to.length, out: from })
+      observe(t, edits)
+    }
     t = t.split(to).join(from)
   }
   return t

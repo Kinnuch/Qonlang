@@ -203,6 +203,8 @@
     }
     const onKey = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
+        // 字符来源提示先自行关闭，不抢走正在查看的原文词卡。
+        if (e.target instanceof Element && e.target.closest('[data-script-source-active]')) return
         e.preventDefault()
         e.stopImmediatePropagation()
         wordHover.hide(true)
@@ -318,7 +320,6 @@
     data-word-popover
     data-hover-pinned={wordHover.pinned}
   >
-    {@render pinControls()}
     <div class="cands-head">
       <TriangleAlert size={14} /><span class="grow"
         >{t('corpus.pickCandidate', { n: cands.length })}</span
@@ -328,6 +329,7 @@
           ><Pencil size={13} />{t('corpus.noneOfThese')}</button
         >
       {/if}
+      {@render pinControls()}
     </div>
     <div class="cands">
       {#each cands as x, i (i)}
@@ -377,7 +379,6 @@
     data-hover-pinned={wordHover.pinned}
     data-hover-part={wordHover.partIndex ?? 'whole'}
   >
-    {@render pinControls()}
     {#if parts.length}
       <div class="parts">
         <Blocks size={12} />
@@ -498,8 +499,8 @@
         </div>
       {/if}
     </div>
-    {#if !wordHover.missing}
-      <div class="foot">
+    <div class="foot" data-hover-actions>
+      {#if !wordHover.missing}
         <button class="btn sm" onclick={openInLexicon}
           ><BookOpen size={14} />{morpheme
             ? t('corpus.openInMorphemes')
@@ -513,8 +514,11 @@
             onclick={editWord}><Pencil size={14} />{t('corpus.editWord')}</button
           >
         {/if}
-      </div>
-    {/if}
+      {:else}<span class="small muted"
+          >{wordHover.missing.edit ? t('corpus.editWord') : t('corpus.partMissing')}</span
+        >{/if}
+      {@render pinControls()}
+    </div>
   </div>
 {/if}
 
@@ -528,7 +532,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
-    padding-inline-end: 76px;
+    flex-wrap: wrap;
     background: var(--warn-soft);
     color: var(--warn);
     font-size: 13px;
@@ -614,7 +618,6 @@
     gap: 4px;
     flex-wrap: wrap;
     padding: 8px 12px 6px;
-    padding-inline-end: 76px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-sunken);
     color: var(--text-3);
@@ -664,10 +667,9 @@
     text-overflow: ellipsis;
   }
   .pop-tools {
-    position: absolute;
-    top: 6px;
-    inset-inline-end: 6px;
     display: flex;
+    flex: none;
+    margin-inline-start: auto;
     gap: 2px;
     z-index: 2;
   }
@@ -802,9 +804,20 @@
     white-space: nowrap;
   }
   .foot {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
     padding: 8px 12px;
     border-top: 1px solid var(--border);
     background: var(--bg);
+  }
+  .foot > span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   /* 切分条与「在词库中查看」跟着词走：词在上面就都挤到卡片顶上，词在下面就都放到卡片底下 */
   .pop.chrome-top .parts {
@@ -828,13 +841,6 @@
   }
   .pop:not(.chrome-top) .foot {
     order: 3;
-  }
-  .pop:not(.chrome-top) .body,
-  .pop.miss:not(:has(.parts)) .body {
-    padding-block-start: 38px;
-  }
-  .pop.chrome-top:not(:has(.parts)) .foot {
-    padding-inline-end: 76px;
   }
   @media (prefers-reduced-motion: reduce) {
     .pop,

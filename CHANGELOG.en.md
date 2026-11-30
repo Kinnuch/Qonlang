@@ -2,6 +2,9 @@
 
 ## 1.1.5 · unreleased
 
+- Hover over a character in a corpus script line to see its source. Syllabic scripts show the segments used to write each glyph. The pin and close controls move with View and Fix to the side nearest the word.
+- Automatic script output omits source commas without an assigned glyph or rule. Configured comma mappings still apply.
+- Undo history records the fields an edit touches. Word generation runs in the background and can be cancelled while the interface stays available.
 - Syllable templates accept named sound classes. For example, `(I)F` matches an optional onset from I and a required rime from F, with multigraph class members matched as units.
 - Orthography-to-IPA conversion decodes internal multigraph aliases again. The word generator still applies multigraph declarations to the final spelling.
 - Click a corpus component or hover over it for two seconds to pin it. Unpin with the pin button. Fix and View stay on the pinned component as the pointer crosses its neighbors. Fixed edit focus between homographs and badge wrapping in narrow panels.

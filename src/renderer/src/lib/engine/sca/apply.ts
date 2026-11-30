@@ -4,6 +4,8 @@ import {
   revertReplacements,
   matchingRegex,
   sameCaseInsensitive,
+  type RuleEdit,
+  type ObserveRuleEdits,
   type CompiledContext,
   type ParsedRule,
   type RuleBranch,
@@ -48,6 +50,7 @@ export interface WordStress {
 }
 
 export interface RunOptions {
+  observeEdits?: ObserveRuleEdits
   /** 正字法输入可能含同形字母/标点，不把自定义显示符号作为重音剥离。 */
   recognizeStressSymbols?: boolean
   /** 正字法等明确要求时忽略匹配的大小写；规则文字、输出与实际捕获不改。 */
@@ -127,11 +130,58 @@ function substitute(
   return out
 }
 
+/** Numbered captures can refer to a different position, even in the rule's environment. */
+function editForMatch(
+  rule: Substitution,
+  m: RegExpMatchArray,
+  out: string,
+  insensitive: boolean
+): RuleEdit {
+  const start = m.index!,
+    end = start + m[0].length
+  const edit: RuleEdit = { start, end, out, operation: rule.replacement }
+  const locations = m.indices?.groups
+  if (!locations || rule.replacement === '2' || rule.replacement === '\\\\') return edit
+  if (rule.segments) {
+    const pieces: RuleEdit[] = []
+    for (const seg of rule.segments) {
+      const loc = locations[seg.capture]
+      if (!loc) return edit
+      const captured = m.groups?.[seg.capture] ?? ''
+      pieces.push({
+        start: loc[0],
+        end: loc[1],
+        operation: seg.replacement,
+        out: substitute(seg, captured, { ...m.groups, tc: captured }, insensitive)
+      })
+    }
+    edit.pieces = pieces
+  } else if (rule.replacementParts.some((part) => part.kind !== 'text')) {
+    edit.pieces = rule.replacementParts.map((part) => {
+      const loc =
+        part.kind === 'ref'
+          ? locations['n' + part.name]
+          : part.kind === 'class'
+            ? locations.tc
+            : null
+      const output = substitute({ ...rule, replacementParts: [part] }, m[0], m.groups, insensitive)
+      return { start: loc?.[0] ?? start, end: loc?.[1] ?? end, out: output }
+    })
+  }
+  return edit
+}
+
 const comparisonRegex = new WeakMap<RegExp, RegExp>()
 /** 匹配在等价视图中进行，UTF-16位置不变；命中和编号捕获仍从原文取回字形。 */
-function matchesOf(re: RegExp, input: string, caseInsensitive = false): RegExpExecArray[] {
+function matchesOf(
+  re: RegExp,
+  input: string,
+  caseInsensitive = false,
+  captureRanges = false
+): RegExpExecArray[] {
   const original = matchingRegex(re, caseInsensitive)
-  if (!input.includes('ɡ')) return [...input.matchAll(original)]
+  const equivalent = input.includes('ɡ')
+  if (!equivalent && !captureRanges) return [...input.matchAll(original)]
   let compiled = comparisonRegex.get(original)
   if (!compiled) {
     compiled = new RegExp(
@@ -140,6 +190,7 @@ function matchesOf(re: RegExp, input: string, caseInsensitive = false): RegExpEx
     )
     comparisonRegex.set(original, compiled)
   }
+  if (!equivalent) return [...input.matchAll(compiled)]
   const view = canonicalG(input)
   return [...view.matchAll(compiled)].map((match) => {
     for (let i = 0; i < match.length; i++) {
@@ -181,9 +232,10 @@ const excluded = (ranges: [number, number][], start: number, end: number): boole
 function applyBranches(
   branches: NonNullable<ParsedRule['branches']>,
   input: string,
-  caseInsensitive = false
+  caseInsensitive = false,
+  observe?: ObserveRuleEdits
 ): string {
-  const spans: { start: number; end: number; out: string }[] = []
+  const spans: RuleEdit[] = []
   const free = (start: number, end: number): boolean =>
     spans.every((x) =>
       start === end
@@ -196,11 +248,12 @@ function applyBranches(
     const start = m.index ?? 0
     const end = start + m[0].length
     if (!free(start, end)) return
-    spans.push({ start, end, out: substitute(branch, m[0], m.groups, caseInsensitive) })
+    const out = substitute(branch, m[0], m.groups, caseInsensitive)
+    spans.push(observe ? editForMatch(branch, m, out, caseInsensitive) : { start, end, out })
   }
   const inContext = (c: CompiledContext): RegExpMatchArray[] => {
     const ranges = exclusionRanges(c.excludes, input, caseInsensitive)
-    return matchesOf(c.main, input, caseInsensitive).filter(
+    return matchesOf(c.main, input, caseInsensitive, !!observe).filter(
       (m) => !excluded(ranges, m.index ?? 0, (m.index ?? 0) + m[0].length)
     )
   }
@@ -209,10 +262,11 @@ function applyBranches(
   const inside = new Set<number>()
   for (const c of branches.otherwise.compiled)
     for (const m of inContext(c)) inside.add(m.index ?? 0)
-  for (const m of matchesOf(branches.otherwise.anywhere, input, caseInsensitive))
+  for (const m of matchesOf(branches.otherwise.anywhere, input, caseInsensitive, !!observe))
     if (m[0].length && !inside.has(m.index ?? 0)) take(branches.otherwise, m)
   if (!spans.length) return input
   spans.sort((a, b) => a.start - b.start || a.end - b.end)
+  observe?.(input, spans)
   let out = ''
   let pos = 0
   for (const s of spans) {
@@ -228,6 +282,7 @@ interface Hit {
   end: number
   text: string
   groups: Record<string, string> | undefined
+  originalMatch?: RegExpMatchArray
   /** 命中范围里被跳过的重音记号：[去掉记号后的位置, 记号] */
   marks: [number, string][]
 }
@@ -278,14 +333,15 @@ function applyMarked(
   rule: ParsedRule,
   input: string,
   program: RuleProgram,
-  caseInsensitive = false
+  caseInsensitive = false,
+  observe?: ObserveRuleEdits
 ): string {
   const annotated = (w: string): Annotated =>
     rule.sigma ? annotate(w, program, caseInsensitive) : plainAnnotated(w)
   if (rule.branches) {
     const b = rule.branches
     const ann = annotated(input)
-    const spans: { start: number; end: number; out: string }[] = []
+    const spans: RuleEdit[] = []
     const free = (start: number, end: number): boolean =>
       spans.every((x) =>
         start === end
@@ -299,6 +355,7 @@ function applyMarked(
       spans.push({
         start: h.start,
         end: h.end,
+        operation: branch.replacement,
         out: keepMarks(
           substitute(branch, h.text, h.groups, caseInsensitive),
           h,
@@ -321,6 +378,7 @@ function applyMarked(
       if (h.end > h.start && !inside.has(h.start)) take(b.otherwise, h)
     if (!spans.length) return input
     spans.sort((x, y) => x.start - y.start || x.end - y.end)
+    observe?.(input, spans)
     let out = ''
     let pos = 0
     for (const x of spans) {
@@ -337,13 +395,19 @@ function applyMarked(
     )
     let out = ''
     let pos = 0
+    const edits: RuleEdit[] | undefined = observe && []
     for (const h of hitsOf(c.main, ann, current, caseInsensitive)) {
       if (h.start < pos || excluded(ranges, h.start, h.end)) continue
-      out +=
-        current.slice(pos, h.start) +
-        keepMarks(substitute(rule, h.text, h.groups, caseInsensitive), h, rule.explicitStress)
+      const replacement = keepMarks(
+        substitute(rule, h.text, h.groups, caseInsensitive),
+        h,
+        rule.explicitStress
+      )
+      edits?.push({ start: h.start, end: h.end, out: replacement, operation: rule.replacement })
+      out += current.slice(pos, h.start) + replacement
       pos = h.end
     }
+    if (edits?.length) observe?.(current, edits)
     current = out + current.slice(pos)
   }
   return current
@@ -353,27 +417,32 @@ function applyRule(
   rule: ParsedRule,
   input: string,
   program: RuleProgram,
-  caseInsensitive = false
+  caseInsensitive = false,
+  observe?: ObserveRuleEdits
 ): string {
   if (!caseInsensitive && rule.literal && !canonicalG(input).includes(canonicalG(rule.literal)))
     return input
-  if (rule.marks) return applyMarked(rule, input, program, caseInsensitive)
-  if (rule.branches) return applyBranches(rule.branches, input, caseInsensitive)
+  if (rule.marks) return applyMarked(rule, input, program, caseInsensitive, observe)
+  if (rule.branches) return applyBranches(rule.branches, input, caseInsensitive, observe)
   let current = input
   for (const { main, excludes } of rule.compiled) {
     const ranges = exclusionRanges(excludes, current, caseInsensitive)
     let out = '',
       cursor = 0
-    for (const m of matchesOf(main, current, caseInsensitive)) {
+    const edits: RuleEdit[] | undefined = observe && []
+    for (const m of matchesOf(main, current, caseInsensitive, !!observe)) {
       const match = m[0],
         offset = m.index!
       if (ranges.length) {
         const end = offset + match.length
         if (ranges.some(([s, e]) => offset >= s && end <= e)) continue
       }
-      out += current.slice(cursor, offset) + substitute(rule, match, m.groups, caseInsensitive)
+      const replacement = substitute(rule, match, m.groups, caseInsensitive)
+      if (edits) edits.push(editForMatch(rule, m, replacement, caseInsensitive))
+      out += current.slice(cursor, offset) + replacement
       cursor = offset + match.length
     }
+    if (edits?.length) observe?.(current, edits)
     current = out + current.slice(cursor)
   }
   return current
@@ -395,7 +464,8 @@ function simultaneousEdits(
   input: string,
   program: RuleProgram,
   order: number,
-  caseInsensitive = false
+  caseInsensitive = false,
+  traceOrigins = false
 ): SimultaneousEdit[] {
   const ann = rule.marks
     ? rule.sigma
@@ -405,11 +475,12 @@ function simultaneousEdits(
   const hits = (re: RegExp): Hit[] =>
     ann
       ? hitsOf(re, ann, input, caseInsensitive)
-      : matchesOf(re, input, caseInsensitive).map((m) => ({
+      : matchesOf(re, input, caseInsensitive, traceOrigins).map((m) => ({
           start: m.index!,
           end: m.index! + m[0].length,
           text: m[0],
           groups: m.groups,
+          originalMatch: traceOrigins ? m : undefined,
           marks: []
         }))
   const within = (context: CompiledContext): Hit[] => {
@@ -420,17 +491,15 @@ function simultaneousEdits(
   }
   const edits: SimultaneousEdit[] = []
   const take = (branch: Substitution, hit: Hit): void => {
-    const edit = {
-      start: hit.start,
-      end: hit.end,
-      out: keepMarks(
-        substitute(branch, hit.text, hit.groups, caseInsensitive),
-        hit,
-        rule.explicitStress
-      ),
-      rule,
-      order
-    }
+    const out = keepMarks(
+      substitute(branch, hit.text, hit.groups, caseInsensitive),
+      hit,
+      rule.explicitStress
+    )
+    const change = hit.originalMatch
+      ? editForMatch(branch, hit.originalMatch, out, caseInsensitive)
+      : { start: hit.start, end: hit.end, out, operation: branch.replacement }
+    const edit = { ...change, rule, order }
     edits.push(edit)
   }
   if (rule.branches) {
@@ -451,7 +520,14 @@ function applySimultaneous(
 ): { output: string; changed: ParsedRule[] } {
   const candidates = rules
     .flatMap((rule, order) =>
-      simultaneousEdits(rule, input, program, order, options.caseInsensitive)
+      simultaneousEdits(
+        rule,
+        input,
+        program,
+        order,
+        options.caseInsensitive,
+        !!options.observeEdits
+      )
     )
     .sort((a, b) => a.start - b.start || a.order - b.order)
   const chosen: SimultaneousEdit[] = []
@@ -466,6 +542,7 @@ function applySimultaneous(
     cursor = edit.end
   }
   output += input.slice(cursor)
+  if (chosen.length) options.observeEdits?.(input, chosen)
   return {
     output,
     changed: [
@@ -492,7 +569,9 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
     program.replacements,
     options.keepDots,
     false,
-    options.caseInsensitive
+    options.caseInsensitive,
+    undefined,
+    options.observeEdits
   )
   const stages: StageForm[] = []
   const trace: TraceEntry[] = []
@@ -521,7 +600,7 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       const sub = step.program
       if (!sub) continue
       // 引用的那套有自己的音类与多合字母：先换回写法交给它，跑完再按这边的换回去
-      const sr = runRules(sub, revertReplacements(current, replacements), {
+      const sr = runRules(sub, revertReplacements(current, replacements, options.observeEdits), {
         ...options,
         startAt: step.from ?? undefined,
         stopAt: step.to ?? undefined,
@@ -538,7 +617,9 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
         program.replacements,
         options.keepDots,
         false,
-        options.caseInsensitive
+        options.caseInsensitive,
+        undefined,
+        options.observeEdits
       )
       // 外面要停在引用段里的某个阶段：停在这里
       if (options.stopAt && sr.stages.some((x) => x.name === options.stopAt)) break
@@ -571,7 +652,7 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
     const next =
       step.kind === 'stress'
         ? assignStress(step, current, program, options.word, options.caseInsensitive)
-        : applyRule(step, current, program, options.caseInsensitive)
+        : applyRule(step, current, program, options.caseInsensitive, options.observeEdits)
     if (next !== current) {
       if (options.trace !== false) {
         trace.push(
@@ -598,7 +679,12 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       current = next
     }
   }
-  return { input, output: revertReplacements(current, replacements), stages, trace }
+  return {
+    input,
+    output: revertReplacements(current, replacements, options.observeEdits),
+    stages,
+    trace
+  }
 }
 
 /** 词两头的标点（逗号、句号、引号……）：单独过规则，不挡住词首、词末（`kam,` 里的逗号） */
@@ -606,11 +692,19 @@ const EDGE_PUNCT =
   /^([.,;:!?…“”"«»‹›—–「」『』，。！？；：、]*)(.*?)([.,;:!?…“”"«»‹›—–「」『』，。！？；：、]*)$/su
 
 /** 规则和正字法共用词界切分；转换函数不接收空串，空白与标点规则保持一致。 */
-export function mapRuleWords(text: string, convert: (word: string) => string): string {
-  const conv = (word: string): string => (word ? convert(word) : '')
-  return text.replace(/\S+/gu, (word) => {
+export function mapRuleWords(
+  text: string,
+  convert: (word: string, start: number) => string
+): string {
+  const conv = (word: string, start: number): string => (word ? convert(word, start) : '')
+  return text.replace(/\S+/gu, (word, start: number) => {
     const m = EDGE_PUNCT.exec(word)
-    return !m || (!m[1] && !m[3]) || !m[2] ? conv(word) : conv(m[1]) + conv(m[2]) + conv(m[3])
+    if (!m || (!m[1] && !m[3]) || !m[2]) return conv(word, start)
+    return (
+      conv(m[1], start) +
+      conv(m[2], start + m[1].length) +
+      conv(m[3], start + m[1].length + m[2].length)
+    )
   })
 }
 

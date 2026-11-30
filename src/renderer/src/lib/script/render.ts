@@ -2,11 +2,20 @@
  * 转写 → 自定义文字。规则文本里的 `@glyphs` 展开为字形表自动映射；程序按文字缓存。
  */
 import type { Language, Lexeme, ParenMode, Script, Sentence } from '$lib/core/model'
-import { escapeRuleText, parseRuleText, runRulesOnText, type RuleProgram } from '$lib/engine/sca'
+import {
+  escapeRuleText,
+  mapRuleWords,
+  parseRuleText,
+  runRules,
+  runRulesOnText,
+  type RuleProgram
+} from '$lib/engine/sca'
 import { packTables, packWord, type PackTables } from './pack'
 import { languageParseOptions } from '$lib/engine/phon'
 import { canonicalG } from '$lib/ipa/equivalence'
 import { glyphValues } from './glyphValues'
+import { SourceText } from './sourceTrace'
+import { recognizeStressSymbols } from '$lib/core/stressSymbols'
 export { glyphValues } from './glyphValues'
 
 /**
@@ -19,6 +28,7 @@ interface Compiled {
   lang: Language
   sig: string
   program: RuleProgram | null
+  commaGlyphs: Set<string>
   tables: PackTables | null
   readings: Map<string, string> | null
   memo: Map<string, string>
@@ -76,6 +86,7 @@ function compiledFor(lang: Language, script: Script): Compiled {
     lang,
     sig,
     program: text.trim() ? parseRuleText(text, languageParseOptions(lang)) : null,
+    commaGlyphs: new Set(script.glyphs.map((g) => g.char).filter((ch) => /^[,，]$/u.test(ch))),
     tables: null,
     readings: null,
     memo: new Map()
@@ -194,9 +205,10 @@ export function applyParens(text: string, mode: ParenMode, run: (part: string) =
   return out + go(text.slice(last))
 }
 
-export function renderScript(lang: Language, script: Script, text: string): string {
+export function renderScript(lang: Language, script: Script, text: string, manual = false): string {
   if (!text) return ''
   const c = compiledFor(lang, script)
+  if (manual && /[,，]/u.test(text)) return renderFresh(c, lang, script, text, true)
   const done = c.memo.get(text)
   if (done !== undefined) return done
   const out = renderFresh(c, lang, script, text)
@@ -205,24 +217,49 @@ export function renderScript(lang: Language, script: Script, text: string): stri
   return out
 }
 
-function renderFresh(c: Compiled, lang: Language, script: Script, text: string): string {
+function renderFresh(
+  c: Compiled,
+  lang: Language,
+  script: Script,
+  text: string,
+  manual = false
+): string {
   const mode = script.parens ?? 'keep'
   // [占位符] 先护住（里面写了括号也不拆开），其余的再按括号设置转写
   if (script.packing?.enabled)
     return keepPlaceholders(text, (part) =>
-      applyParens(part, mode, (t) => packText(lang, script, t))
+      applyParens(part, mode, (t) => packText(lang, script, t, manual))
     )
   const p = c.program
   if (!p) return ''
   // 逐词转写（词两头的标点不挡词末规则）；句号在文字转写里是标点，不是隔开字母的点号：留着交给字形表
   return keepPlaceholders(text, (part) =>
-    applyParens(part, mode, (t) => runRulesOnText(p, t, { keepDots: true }))
+    applyParens(part, mode, (t) =>
+      !manual && /[,，]/u.test(t)
+        ? mapRuleWords(p.stressSymbols ? recognizeStressSymbols(t, p.stressSymbols) : t, (word) =>
+            /[,，]/u.test(word)
+              ? ordinaryTrace(c, SourceText.original(word), false).text
+              : runRules(p, word, { keepDots: true, trace: false }).output
+          )
+        : runRulesOnText(p, t, { keepDots: true })
+    )
   )
 }
 
 /** 音节拼合模式：先拼成读音序列，再按字形表换成字形 */
-export function packText(lang: Language, script: Script, text: string): string {
+export function packText(lang: Language, script: Script, text: string, manual = false): string {
   const c = compiledFor(lang, script)
+  const { byReading, tables } = packingFor(lang, script, c)
+  return keepPlaceholders(text, (chunk) =>
+    packedChunk(lang, script, c, tables, byReading, chunk, undefined, undefined, manual)
+  )
+}
+
+function packingFor(
+  lang: Language,
+  script: Script,
+  c: Compiled
+): { byReading: Map<string, string>; tables: PackTables } {
   if (!c.readings) {
     c.readings = new Map<string, string>()
     for (const g of script.glyphs) {
@@ -234,34 +271,65 @@ export function packText(lang: Language, script: Script, text: string): string {
     }
   }
   c.tables ??= packTables(lang, script)
-  const byReading = c.readings
-  const tables = c.tables
-  return keepPlaceholders(text, (chunk) =>
-    chunk.replace(/[^\s]+/g, (w) => {
-      // 逗号不进入辅音／元音拼合；明确的字形或文字规则可映射，未配置则保留。
-      return w
-        .split(/([,，])/u)
-        .map((part) => {
-          if (/^[,，]$/u.test(part))
-            return c.program
-              ? runRulesOnText(c.program, part, { keepDots: true })
-              : (byReading.get(part) ?? part)
-          if (!part) return ''
-          const parts = part.split(/([·-])/)
-          let out = ''
-          for (let i = 0; i < parts.length; i++) {
-            const seg = parts[i]
-            if (!seg) continue
-            if (seg === '·' || seg === '-') continue
-            const isHead = parts[i + 1] === '·'
-            for (const r of packWord(lang, script, seg, isHead, tables))
-              out += byReading.get(canonicalG(r)) ?? r
-          }
-          return out
-        })
-        .join('')
-    })
-  )
+  return { byReading: c.readings, tables: c.tables }
+}
+
+function packedChunk(
+  lang: Language,
+  script: Script,
+  c: Compiled,
+  tables: PackTables,
+  byReading: Map<string, string>,
+  text: string,
+  trace?: SourceText,
+  pieces?: SourceText[],
+  manual = false
+): string {
+  let cursor = 0
+  const out = text.replace(/[^\s]+/gu, (word, start: number) => {
+    if (trace) pieces?.push(trace.slice(cursor, start))
+    cursor = start + word.length
+    let result = ''
+    for (const m of word.matchAll(/[,，]|[^,，·-]+/gu)) {
+      const seg = m[0],
+        offset = m.index! + start
+      if (seg === ',' || seg === '，') {
+        const input = trace?.slice(offset, offset + 1) ?? SourceText.original(seg)
+        const comma = manual
+          ? input.substitute(
+              c.program
+                ? runRulesOnText(c.program, seg, { keepDots: true })
+                : (byReading.get(seg) ?? seg)
+            )
+          : c.program
+            ? ordinaryTrace(c, input)
+            : input.substitute(byReading.get(seg) ?? '')
+        result += comma.text
+        pieces?.push(comma)
+      } else {
+        const isHead = word[m.index! + seg.length] === '·'
+        const written = (r: string): string => byReading.get(canonicalG(r)) ?? r
+        const normalized = trace
+          ?.slice(offset, offset + seg.length)
+          .normalized((g) => g.normalize('NFC').toLowerCase())
+        const readings = packWord(
+          lang,
+          script,
+          seg,
+          isHead,
+          tables,
+          normalized &&
+            ((r, a, b) => {
+              pieces?.push(normalized.slice(a, b).substitute(written(r), r))
+            })
+        )
+        result += readings.map(written).join('')
+      }
+    }
+    return result
+  })
+  if (trace) pieces?.push(trace.slice(cursor))
+  return out
 }
 
 /**
@@ -304,7 +372,7 @@ export function lexemeScript(
 ): string {
   const o = lexeme.scriptForms?.[script.id]
   if (o && surface === undefined)
-    return readsInspectorField(script) ? renderScript(lang, script, o) : o
+    return readsInspectorField(script) ? renderScript(lang, script, o, true) : o
   return renderScript(lang, script, surface ?? scriptSourceText(script, lexeme))
 }
 
@@ -312,4 +380,112 @@ export function lexemeScript(
 export function sentenceScript(lang: Language, script: Script, s: Sentence): string {
   const o = s.scriptForms?.[script.id]
   return o ? o : renderScript(lang, script, s.text)
+}
+
+function ordinaryTrace(c: Compiled, input: SourceText, recognize = true): SourceText {
+  const p = c.program
+  if (!p) return input.slice(0, 0)
+  if (recognize && p.stressSymbols) {
+    const marks: { start: number; end: number; out: string }[] = []
+    recognizeStressSymbols(input.text, p.stressSymbols, (start, end, out) =>
+      marks.push({ start, end, out })
+    )
+    if (marks.length) input = input.replace(marks)
+  }
+  let cursor = 0
+  const pieces: SourceText[] = []
+  mapRuleWords(input.text, (word, start) => {
+    pieces.push(input.slice(cursor, start))
+    cursor = start + word.length
+    let current = input.slice(start, cursor)
+    const run = runRules(p, word, {
+      keepDots: true,
+      trace: false,
+      observeEdits(before, edits) {
+        current = current.align(before).replace(edits)
+      }
+    })
+    current = current.align(run.output)
+    if (/[,，]/u.test(word) && /[,，]/u.test(current.text)) {
+      current = current.filter(
+        (ch, at) =>
+          (ch !== ',' && ch !== '，') || c.commaGlyphs.has(ch) || !!current.origins[at].rewritten
+      )
+    }
+    pieces.push(current)
+    return ''
+  })
+  pieces.push(input.slice(cursor))
+  return SourceText.join(pieces)
+}
+
+/** Split at exactly the same placeholders and parentheses as the display renderer.
+ * For merging/omitting parentheses, assemble the retained original slices before running rules. */
+function traceParentheses(
+  input: SourceText,
+  mode: ParenMode,
+  render: (part: SourceText) => SourceText
+): SourceText {
+  if (!/[（(]/u.test(input.text)) return render(input)
+  let cursor = 0
+  const parts: SourceText[] = []
+  for (const m of input.text.matchAll(PAREN)) {
+    const at = m.index!,
+      end = at + m[0].length
+    const before = input.slice(cursor, at),
+      inner = input.slice(at + 1, end - 1)
+    if (mode === 'keep')
+      parts.push(render(before), input.slice(at, at + 1), render(inner), input.slice(end - 1, end))
+    else {
+      parts.push(before)
+      const left = /\S/u.test(input.text[at - 1] ?? ''),
+        right = /\S/u.test(input.text[end] ?? '')
+      if (mode === 'omit') {
+        if (!(left && right)) parts.push(input.slice(at, end).substitute(' '))
+      } else if ((left || right) && !/\s/u.test(inner.text)) parts.push(inner)
+      else
+        parts.push(
+          input.slice(at, at + 1).substitute(' '),
+          inner,
+          input.slice(end - 1, end).substitute(' ')
+        )
+    }
+    cursor = end
+  }
+  const tail = input.slice(cursor)
+  if (mode === 'keep') return SourceText.join([...parts, render(tail)])
+  const joined = SourceText.join([...parts, tail])
+  const compact = joined.replace(
+    Array.from(joined.text.matchAll(/[ \t]{2,}/gu), (m) => ({
+      start: m.index!,
+      end: m.index! + m[0].length,
+      out: ' '
+    }))
+  )
+  const start = compact.text.length - compact.text.trimStart().length
+  return render(compact.slice(start, start + compact.text.trim().length))
+}
+
+export function traceScript(lang: Language, script: Script, input: SourceText): SourceText {
+  const c = compiledFor(lang, script)
+  if (!script.packing?.enabled && !c.program) return input.slice(0, 0)
+  const render = (part: SourceText): SourceText => {
+    if (!script.packing?.enabled) return ordinaryTrace(c, part)
+    const pieces: SourceText[] = []
+    const { byReading, tables } = packingFor(lang, script, c)
+    packedChunk(lang, script, c, tables, byReading, part.text, part, pieces)
+    return SourceText.join(pieces)
+  }
+  const run = (part: SourceText): SourceText =>
+    traceParentheses(part, script.parens ?? 'keep', render)
+  const pieces: SourceText[] = []
+  let cursor = 0
+  for (const m of input.text.matchAll(PLACEHOLDER)) {
+    const at = m.index!,
+      end = at + m[0].length
+    pieces.push(run(input.slice(cursor, at)), input.slice(at, end))
+    cursor = end
+  }
+  pieces.push(run(input.slice(cursor)))
+  return SourceText.join(pieces)
 }

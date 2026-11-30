@@ -87,7 +87,9 @@ describe('逐词查词库写文字', () => {
   it('短语没有分析：按词头找（大小写、附加符、括号里可省的都算）', () => {
     const { p, sc } = setup()
     const L = p.languages[0]
-    expect(textScript(p, L, sc, 'tumo lesepe, sepe')).toBe('水 火 火, 火')
+    expect(textScript(p, L, sc, 'tumo lesepe, sepe')).toBe('水 火 火 火')
+    sc.glyphs.push(glyph('⸒', ','))
+    expect(textScript(p, L, sc, 'tumo lesepe, sepe')).toBe('水 火 火⸒ 火')
     // 词条里手填了字号
     p.lexemes[0].scriptForms = { [sc.id]: 'ab10' }
     expect(lexemeScript(L, sc, p.lexemes[0])).toBe('火')

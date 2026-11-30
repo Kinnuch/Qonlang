@@ -723,6 +723,21 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     ).toContain('附标与 RIME 迁移入门')
   })
 
+  it('both public projects introduce script glyph sources in the bilingual corpus exercise', () => {
+    const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
+    for (const [id, file] of [
+      ['aelith', 'Aelith.laim.json'],
+      ['tsahun', 'Tsahun.laim.json']
+    ] as const) {
+      const p = load(file)
+      expect(p.docs.find((doc) => doc.title === '关于这个示例')?.markdown).toContain(
+        '每个字形所用的原文'
+      )
+      localizeExampleDocs(p, id, en, 'en')
+      expect(p.docs.some((doc) => doc.markdown.includes('each glyph'))).toBe(true)
+    }
+  })
+
   it('示例的每一篇文档都有英文版，英文版里的链接都对得上（界面不是中文时打开示例换成英文那份）', () => {
     const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
     for (const [id, file] of [

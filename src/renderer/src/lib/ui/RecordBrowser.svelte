@@ -114,7 +114,9 @@
   function keys(e: KeyboardEvent): void {
     if (
       e.target instanceof HTMLElement &&
-      e.target.closest('input,textarea,select,button,[contenteditable="true"],.editor')
+      e.target.closest(
+        'input,textarea,select,button,[contenteditable="true"],.editor,[data-script-source]'
+      )
     )
       return
     if (matchesShortcut('galleryPrev', e) || matchesShortcut('galleryNext', e)) {

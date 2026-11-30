@@ -28,7 +28,8 @@ export function stressSymbols(lang?: Language | null, project?: Project | null):
 /** 仅供明确的 IPA/音变输入。内部始终保留标准 IPA 重音；不能用于正字法原文。 */
 export function recognizeStressSymbols(
   text: string,
-  symbols: Pick<StressSymbols, 'primary' | 'secondary'>
+  symbols: Pick<StressSymbols, 'primary' | 'secondary'>,
+  onMark?: (start: number, end: number, mark: string) => void
 ): string {
   const rows = [
     [symbols.primary, 'ˈ'],
@@ -42,6 +43,7 @@ export function recognizeStressSymbols(
   for (let i = 0; i < text.length;) {
     const hit = marks.find(([s]) => text.startsWith(s, i))
     if (hit) {
+      onMark?.(i, i + hit[0].length, hit[1])
       out += hit[1]
       i += hit[0].length
     } else out += text[i++]

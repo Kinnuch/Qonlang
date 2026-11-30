@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { onDestroy, tick } from 'svelte'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
   import { deletable } from '$lib/ui/deletable'
   import { ruleMsg } from '$lib/ui/engineText'
@@ -19,7 +20,9 @@
     Phoneme,
     PhonemeClass,
     OrthographyPhonemeRule,
-    StressPosition
+    StressPosition,
+    Project,
+    Language
   } from '$lib/core/model'
   import {
     PULMONIC,
@@ -51,11 +54,12 @@
     prepareGenerationAnalysis,
     generationInventory,
     setGenerationNotation,
-    generateCandidates,
+    generationInput,
     hasLegacyReverse,
     type GeneratedCandidate,
     type GenerationNotation
   } from '$lib/core/wordGeneration'
+  import { generateInBackground, type GenerationTask } from '$lib/core/generationBackground'
   import {
     customStressProgram,
     deriveAll,
@@ -786,22 +790,104 @@
   const lexCount = $derived(
     lang ? project.lexemes.filter((l) => l.languageId === lang!.id && l.lemma.trim()).length : 0
   )
-  function generate(): void {
+  interface GenerationOwner {
+    project: Project
+    language: Language
+    revision: number
+    count: number
+    min: number
+    max: number
+    learn: boolean
+  }
+  let generationOwner = $state.raw<GenerationOwner | null>(null)
+  let generating = $state(false)
+  let generationNotice = $state<'cancelled' | 'changed' | 'failed' | null>(null)
+  let generationTask: GenerationTask | null = null
+  const currentGeneration = (owner: GenerationOwner): boolean =>
+    owner.project === projectState.project &&
+    owner.language === lang &&
+    owner.revision === projectState.revision &&
+    owner.count === genCount &&
+    owner.min === genMin &&
+    owner.max === genMax &&
+    owner.learn === genLearn
+  function cancelGeneration(notice: 'cancelled' | 'changed' | null = null): void {
+    generationTask?.cancel()
+    generationTask = null
+    generating = false
+    generationOwner = null
+    generated = []
+    generationNotice = notice
+  }
+  $effect(() => {
+    if (generationOwner && !currentGeneration(generationOwner)) cancelGeneration('changed')
+  })
+  onDestroy(() => cancelGeneration())
+  async function generate(): Promise<void> {
     if (!lang) return
-    generated = generateCandidates(project, lang, {
+    cancelGeneration()
+    const owner: GenerationOwner = {
+      project,
+      language: lang,
+      revision: projectState.revision,
       count: genCount,
-      minSyllables: genMin,
-      maxSyllables: genMax,
+      min: genMin,
+      max: genMax,
       learn: genLearn
-    })
+    }
+    generationOwner = owner
+    generating = true
+    await tick()
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    if (generationOwner !== owner || !currentGeneration(owner)) return
+    try {
+      const json = JSON.stringify(
+        generationInput(owner.project, owner.language, {
+          count: owner.count,
+          minSyllables: owner.min,
+          maxSyllables: owner.max,
+          learn: owner.learn,
+          seed: Date.now()
+        })
+      )
+      const task = generateInBackground(json)
+      generationTask = task
+      const reply = await task.result
+      if (
+        !reply ||
+        generationTask !== task ||
+        generationOwner !== owner ||
+        !currentGeneration(owner)
+      )
+        return
+      generated = reply.candidates
+      generating = false
+      generationTask = null
+    } catch {
+      if (generationOwner === owner && currentGeneration(owner)) {
+        generationTask = null
+        generating = false
+        generationOwner = null
+        generationNotice = 'failed'
+      }
+    }
   }
   async function addGenerated(g: GeneratedCandidate): Promise<void> {
     if (!lang || projectState.readOnly) return
+    const owner = generationOwner
+    if (!owner || !currentGeneration(owner) || !generated.includes(g)) return
     const target = lang,
       session = project
     const lemma =
       g.spelt ?? (await ui.prompt(t('phonology.generatedLemmaPrompt', { ipa: g.ipa }), ''))?.trim()
-    if (!lemma || projectState.project !== session || lang !== target || projectState.readOnly)
+    if (
+      !lemma ||
+      projectState.project !== session ||
+      lang !== target ||
+      projectState.readOnly ||
+      generationOwner !== owner ||
+      !currentGeneration(owner)
+    )
       return
     if (project.lexemes.some((l) => l.languageId === target.id && gEquivalent(l.lemma, lemma))) {
       ui.toast(t('phonology.generatedDuplicate'))
@@ -816,6 +902,8 @@
     project.lexemes.push(l)
     generated = generated.filter((x) => x !== g)
     touch()
+    // 本批候选的手动加入只消耗这一项；其它编辑仍立即使整批结果失效。
+    generationOwner = { ...owner, revision: projectState.revision }
     ui.toast(t('phonology.addedWord', { w: lemma }))
   }
   let legacyOrthoId = $state<Id | null>(memo.legacyOrthoId ?? null)
@@ -1866,13 +1954,34 @@
               { n: lexCount }
             )}<HelpDot tip={t('phonology.learnHint', { n: MIN_LEXICON })} /></label
           >
-          <button class="btn primary sm" onclick={generate}
-            ><Wand2 size={14} />{t('phonology.generate')}</button
+          <button
+            class="btn primary sm"
+            data-generation-start
+            disabled={generating}
+            onclick={generate}
+            ><Wand2 size={14} />{generating
+              ? t('generationBackground.busy')
+              : t('phonology.generate')}</button
           >
+          {#if generating}<button
+              class="btn sm"
+              data-generation-cancel
+              onclick={() => cancelGeneration('cancelled')}>{t('common.cancel')}</button
+            >{/if}
           {#if generated.length}<button class="btn ghost sm" onclick={copyGenerated}
               ><Copy size={14} />{t('soundChanges.copyResults')}</button
             >{/if}
         </div>
+        {#if generating}<p class="small muted" role="status" data-generation-busy>
+            {t('generationBackground.running', { n: genCount })}
+          </p>
+        {:else if generationNotice}<p
+            class="small"
+            role={generationNotice === 'failed' ? 'alert' : 'status'}
+            data-generation-notice={generationNotice}
+          >
+            {t(`generationBackground.${generationNotice}`)}
+          </p>{/if}
         <div class="chips">
           {#each generated as g, gi (gi)}
             <span

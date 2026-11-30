@@ -17,11 +17,15 @@ import type {
 import { lexemeMatchesGloss } from '$lib/core/glossMatch'
 import { tokenSpans } from '$lib/engine/gloss/tokens'
 import { canonicalG } from '$lib/ipa/equivalence'
+import { SourceText, type SentenceScriptTrace } from './sourceTrace'
+export type { SentenceScriptTrace, ScriptGlyphSpan } from './sourceTrace'
 import { scriptSpacing } from './spacing'
 import { createScriptScopeResolver, type ScriptScopeResolver } from '$lib/core/scriptScope'
 import {
   lexemeScript,
   readsInspectorField,
+  traceScript,
+  scriptSourceText,
   renderScript,
   scriptCacheStamp,
   scriptCacheValid
@@ -174,6 +178,55 @@ function partLexeme(
   return byWordAndGloss(index, languageId, m.form, m.gloss)
 }
 
+interface WrittenPart {
+  form: string
+  text: string
+  direct: boolean
+}
+
+function traceWordParts(
+  lang: Language,
+  script: Script,
+  source: SourceText,
+  written: string,
+  parts: WrittenPart[]
+): SourceText {
+  const foldForm = (s: string): string => canonicalG(s.normalize('NFC').toLowerCase())
+  const normalized = source.normalized(foldForm)
+  const word = normalized.text
+  let cursor = 0
+  const traced: SourceText[] = []
+  for (const part of parts) {
+    const form = foldForm(trimMarks(part.form))
+    if (!form) break
+    while (cursor < word.length && /[-=…·.]/u.test(word[cursor])) cursor++
+    if (!word.startsWith(form, cursor)) break
+    const origin = normalized.slice(cursor, cursor + form.length)
+    cursor += form.length
+    if (part.direct) {
+      const direct = traceScript(lang, script, origin.align(part.form))
+      if (direct.text === part.text) {
+        traced.push(direct)
+        continue
+      }
+    }
+    const whole = origin.substitute(part.text)
+    traced.push(
+      SourceText.fixed(part.text, {
+        kind: 'word',
+        sourceRanges: whole.origins[0]?.sourceRanges ?? []
+      })
+    )
+  }
+  if (traced.length === parts.length && !trimMarks(word.slice(cursor)))
+    return SourceText.join(traced)
+  const whole = source.substitute(written)
+  return SourceText.fixed(written, {
+    kind: 'word',
+    sourceRanges: whole.origins[0]?.sourceRanges ?? []
+  })
+}
+
 /**
  * 切成几段的词：每段各自查、各自写。认不出的那段退回照它自己的写法转写，
  * 一段写不出也不连累旁边几段；全都写不出才算这个词没写出来。
@@ -182,13 +235,22 @@ function morphsScript(
   index: LexiconIndex,
   lang: Language,
   script: Script,
-  a: Analysis
+  a: Analysis,
+  parts?: WrittenPart[]
 ): string | null {
   const head = a.lexemeId ? index.byId.get(a.lexemeId) : undefined
   let out = ''
   for (const m of a.morphs) {
     const l = partLexeme(index, lang.id, m, head)
-    out += (l ? lexemeScript(lang, script, l) : '') || renderScript(lang, script, m.form)
+    const linked = l ? lexemeScript(lang, script, l) : ''
+    const text = linked || renderScript(lang, script, m.form)
+    parts?.push({
+      form: m.form,
+      text,
+      direct:
+        !linked || (!!l && !l.scriptForms?.[script.id] && scriptSourceText(script, l) === m.form)
+    })
+    out += text
   }
   return out || null
 }
@@ -203,7 +265,8 @@ function tokenScript(
   lang: Language,
   script: Script,
   tk: Token,
-  lookup: WordLookup | undefined
+  lookup: WordLookup | undefined,
+  pieces?: WrittenPart[]
 ): string | null {
   const a = tk.analyses[tk.chosen]
   const single = a?.lexemeId ?? (a?.morphs.length === 1 ? a.morphs[0].lexemeId : null)
@@ -220,11 +283,22 @@ function tokenScript(
     // 隔开写的词（`ma…gò`）：这个词只是其中一段，文字也只写那一段
     if (a?.part && written) {
       const parts = written.split(/…+|\.{3,}/u)
-      if (parts.length === a.part.n) return parts[a.part.i].trim()
+      if (parts.length === a.part.n) {
+        const text = parts[a.part.i].trim()
+        pieces?.push({ form: tk.surface, text, direct: false })
+        return text
+      }
     }
-    if (written) return written
+    if (written) {
+      pieces?.push({
+        form: tk.surface,
+        text: written,
+        direct: !whole.scriptForms?.[script.id] && scriptSourceText(script, whole) === tk.surface
+      })
+      return written
+    }
   }
-  if (multi) return morphsScript(index, lang, script, a)
+  if (multi) return morphsScript(index, lang, script, a, pieces)
   return null
 }
 
@@ -235,7 +309,8 @@ function viaLexicon(
   script: Script,
   text: string,
   tokens: readonly Token[],
-  lookup: WordLookup | undefined
+  lookup: WordLookup | undefined,
+  traced?: SourceText[]
 ): string {
   const index = lexiconIndex(project)
   const spans = tokenSpans(text, {
@@ -245,8 +320,12 @@ function viaLexicon(
   })
   let next = 0
   let out = ''
+  let offset = 0
   for (const span of spans) {
+    const start = offset
+    offset += span.text.length
     if (!span.word) {
+      if (traced) traced.push(traceScript(lang, script, SourceText.original(span.text, start)))
       out += renderScript(lang, script, span.text)
       continue
     }
@@ -258,13 +337,23 @@ function viaLexicon(
         next = k + 1
         break
       }
+    const parts: WrittenPart[] | undefined = traced && []
     const written = tokenScript(
       index,
       lang,
       script,
       tk ?? { surface: span.text, analyses: [], chosen: 0, confirmed: false },
-      lookup
+      lookup,
+      parts
     )
+    if (traced) {
+      const source = SourceText.original(span.text, start)
+      traced.push(
+        written == null
+          ? traceScript(lang, script, source)
+          : traceWordParts(lang, script, source, written, parts!)
+      )
+    }
     out += written ?? renderScript(lang, script, span.text)
   }
   return out
@@ -286,15 +375,13 @@ export function textScript(
   return scriptSpacing(project, output)
 }
 
-/** 例句的文字写法：手填的优先，其次自动 */
-export function sentenceScriptText(
+function isVisible(
   project: Project,
   lang: Language,
   script: Script,
   s: Sentence,
-  lookup?: WordLookup,
   scope?: ScriptScopeResolver
-): string {
+): boolean {
   // 映射测试等旧调用允许传尚未加入语言的文字；仍按该文字自身的范围判断。
   const resolved =
     scope ??
@@ -304,9 +391,55 @@ export function sentenceScriptText(
         ? lang
         : { ...lang, scripts: [script] }
     )
-  if (!resolved.visible(s).some((candidate) => candidate.id === script.id)) return ''
+  return resolved.visible(s).some((candidate) => candidate.id === script.id)
+}
+
+/** 例句的文字写法：手填的优先，其次自动 */
+export function sentenceScriptText(
+  project: Project,
+  lang: Language,
+  script: Script,
+  s: Sentence,
+  lookup?: WordLookup,
+  scope?: ScriptScopeResolver
+): string {
+  if (!isVisible(project, lang, script, s, scope)) return ''
   const o = s.scriptForms?.[script.id]
   if (o)
-    return scriptSpacing(project, writesFromLexicon(script) ? renderScript(lang, script, o) : o)
+    return scriptSpacing(
+      project,
+      writesFromLexicon(script) ? renderScript(lang, script, o, true) : o
+    )
   return textScript(project, lang, script, s.text, s.tokens, lookup)
+}
+
+/** Lazy source map for the exact writing shown in a corpus card. */
+export function traceSentenceScript(
+  project: Project,
+  lang: Language,
+  script: Script,
+  s: Sentence,
+  lookup?: WordLookup,
+  scope?: ScriptScopeResolver
+): SentenceScriptTrace {
+  if (!isVisible(project, lang, script, s, scope)) return { text: '', spans: [] }
+  const override = s.scriptForms?.[script.id]
+  if (override) {
+    const written = writesFromLexicon(script)
+      ? renderScript(lang, script, override, true)
+      : override
+    return SourceText.fixed(scriptSpacing(project, written), {
+      kind: 'manual',
+      sourceRanges: []
+    }).result()
+  }
+  let trace: SourceText
+  if (writesFromLexicon(script)) {
+    const parts: SourceText[] = []
+    viaLexicon(project, lang, script, s.text, s.tokens, lookup, parts)
+    trace = SourceText.join(parts)
+  } else trace = traceScript(lang, script, SourceText.original(s.text))
+  if (project.settings.scriptShowSpaces === false)
+    trace = trace.filter((ch) => !!scriptSpacing(project, ch))
+  return trace.result()
 }

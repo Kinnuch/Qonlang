@@ -61,11 +61,11 @@ describe('halfwidth comma in explicit script mapping', () => {
     script.rules = ', > ⸒\n@glyphs'
     expect(renderScript(lang, script, 'a,b')).toBe('α⸒β')
   })
-  it('unmapped comma and neighbouring punctuation are preserved without changing the source', () => {
+  it('unmapped source commas disappear while neighbouring punctuation and original text stay intact', () => {
     const { lang, script } = fixture()
     script.glyphs = script.glyphs.filter((g) => g.value !== ',')
     const input = 'a,b, b;'
-    expect(renderScript(lang, script, input)).toBe('α,β, β;')
+    expect(renderScript(lang, script, input)).toBe('αβ β;')
     expect(input).toBe('a,b, b;')
   })
   it.each(['ltr', 'rtl', 'ttb'] as const)(
@@ -167,6 +167,6 @@ describe('halfwidth comma in explicit script mapping', () => {
     expect(renderScript(lang, script, ',')).toBe('§')
     script.rules = '@glyphs'
     script.glyphs = script.glyphs.filter((glyph) => glyph.value !== ',')
-    expect(renderScript(lang, script, ',')).toBe(',')
+    expect(renderScript(lang, script, ',')).toBe('')
   })
 })

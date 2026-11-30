@@ -623,7 +623,8 @@
   }
   async function categorizeSelectedGlyphs(): Promise<void> {
     if (!script || !multiGlyphs.length || projectState.readOnly) return
-    const target = script,
+    const owner = project,
+      target = script,
       ids = new Set(multiGlyphs)
     const cat = (await ui.prompt(t('script.bulkCategoryPrompt'), ''))?.trim()
     if (
@@ -631,7 +632,7 @@
       cat === null ||
       script !== target ||
       projectState.readOnly ||
-      projectState.project !== project
+      projectState.project !== owner
     )
       return
     for (const g of target.glyphs) if (ids.has(g.id)) g.category = cat
@@ -803,9 +804,19 @@
     pasteOpen = false
   }
   async function setCategory(g: Glyph, v: string): Promise<void> {
+    if (!script || projectState.readOnly || !script.glyphs.includes(g)) return
+    const owner = project,
+      target = script
     if (v === '__custom') {
       const name = await ui.prompt(t('script.category'))
-      if (!name) return
+      if (
+        !name ||
+        projectState.project !== owner ||
+        script !== target ||
+        projectState.readOnly ||
+        !target.glyphs.includes(g)
+      )
+        return
       g.category = name.trim()
     } else g.category = v
     touch()

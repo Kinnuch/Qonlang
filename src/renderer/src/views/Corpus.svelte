@@ -74,7 +74,8 @@
     type HoverChoice,
     type HoverPart
   } from '$lib/state/wordHover.svelte'
-  import { sentenceScriptText, textScript } from '$lib/script/lexiconScript'
+  import { sentenceScriptText, traceSentenceScript, textScript } from '$lib/script/lexiconScript'
+  import ScriptSourceText from '$lib/ui/ScriptSourceText.svelte'
   import { dedupeSentences } from '$lib/state/dedupe'
   import StatsPanel from '$lib/ui/StatsPanel.svelte'
   import { corpusStatsFull } from '$lib/engine/stats'
@@ -1585,7 +1586,15 @@
                     dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
                     title={sc.name}
                   >
-                    {st}
+                    <ScriptSourceText
+                      text={st}
+                      source={s.text}
+                      name={sc.name}
+                      context={project}
+                      revision={project.meta.updatedAt}
+                      trace={() =>
+                        traceSentenceScript(project, language, sc, s, lookupWord, scriptScope)}
+                    />
                   </div>{/if}
               {/each}
               {#if s.tokens.length === 0}
@@ -1761,7 +1770,22 @@
                           dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
                           title={sc.name}
                         >
-                          {st}
+                          <ScriptSourceText
+                            text={st}
+                            source={s.text}
+                            name={sc.name}
+                            context={project}
+                            revision={project.meta.updatedAt}
+                            trace={() =>
+                              traceSentenceScript(
+                                project,
+                                language,
+                                sc,
+                                s,
+                                lookupWord,
+                                scriptScope
+                              )}
+                          />
                         </div>{/if}
                     {/each}
                     <div class="row">

@@ -1,4 +1,6 @@
 import type { Id, Language, Project } from '$lib/core/model'
+import { untrack } from 'svelte'
+import { PatchHistory } from '$lib/core/patchHistory'
 import { createProject, now, type CreateProjectOptions } from '$lib/core/factory'
 import {
   PROJECT_EXTENSION,
@@ -19,24 +21,28 @@ import { ui } from './ui.svelte'
 
 export type RecentExportKind = 'folder' | 'csv' | 'readOnly' | 'study'
 
-class ProjectState {
-  project = $state<Project | null>(null)
+export class ProjectState {
+  // 根只跟踪替换；深层使用显式Svelte代理，再由变更代理记录局部写入。
+  project = $state.raw<Project | null>(null)
   target = $state<SaveTarget | null>(null)
   dirty = $state(false)
   saving = $state(false)
   lastSavedAt = $state<string | null>(null)
   private projectSession = 0
-  private editRevision = 0
+  private editRevision = $state(0)
+  /** 仅供视图失效与异步任务归属检查；不扫描项目内容。 */
+  get revision(): number {
+    return this.editRevision
+  }
   /** 开着的是随软件带的示例工程：随便改，但不能保存，只能复制一份成自己的项目 */
   example = $state(false)
   /** 顶栏选中的当前语言；null 表示全部 */
   currentLanguageId = $state<Id | null>(null)
 
-  // ── 撤销 / 重做：每次改动（去抖 400ms）把改动前的整份项目 JSON 压栈 ──
-  private committed = ''
-  private history: string[] = []
-  private future: string[] = []
+  // ── 撤销 / 重做：合并400ms内的属性变更，不复制未修改的项目子树 ──
+  private history: PatchHistory<Project> | null = null
   private commitTimer: ReturnType<typeof setTimeout> | null = null
+  private commitTicket = 0
   /** 最近一次记进撤销栈的时间：页面出错时判断是不是刚做的那一步惹的 */
   private lastCommitAt = 0
   canUndo = $state(false)
@@ -49,21 +55,52 @@ class ProjectState {
    * （每个字符串、数字都过一次 structuredClone），几 MB 的项目一次要多卡上百毫秒，结果一样
    */
   private serializeNow(): string {
-    return JSON.stringify(this.project)
+    return this.history?.serialize() ?? JSON.stringify(this.project)
   }
-  private resetHistory(): void {
-    this.history = []
-    this.future = []
+  private resetHistory(p: Project | null): void {
+    this.cancelCommit()
+    if (p && p === this.project && this.history) {
+      this.history.reset(!p.meta.readOnly)
+      this.canUndo = false
+      this.canRedo = false
+      this.lastCommitAt = 0
+      return
+    }
+    this.history?.dispose()
+    this.history = null
+    if (p) {
+      const reactive = $state(p)
+      if (p.meta.readOnly) {
+        this.project = reactive
+      } else {
+        this.history = new PatchHistory(reactive, { untrack })
+        this.project = this.history.value
+      }
+    } else {
+      this.project = null
+    }
     this.canUndo = false
     this.canRedo = false
-    this.committed = this.project ? this.serializeNow() : ''
+    this.lastCommitAt = 0
+  }
+  private cancelCommit(): void {
+    if (this.commitTimer) clearTimeout(this.commitTimer)
+    this.commitTimer = null
+    this.commitTicket++
   }
   private scheduleCommit(): void {
-    if (this.commitTimer) clearTimeout(this.commitTimer)
-    // 停手 400ms 后、等主线程空下来再记（大项目记一次要几十毫秒，别赶在用户正操作的时候）
+    this.cancelCommit()
+    const ticket = this.commitTicket
+    // 空闲回调也核对代次，换工程或继续输入后旧回调不会提前提交新操作。
     this.commitTimer = setTimeout(() => {
+      if (ticket !== this.commitTicket) return
       if (typeof requestIdleCallback === 'function')
-        requestIdleCallback(() => this.commitIfPending(), { timeout: 1500 })
+        requestIdleCallback(
+          () => {
+            if (ticket === this.commitTicket) this.commitIfPending()
+          },
+          { timeout: 1500 }
+        )
       else this.commit()
     }, 400)
   }
@@ -73,44 +110,33 @@ class ProjectState {
   }
   /** 有还没记进撤销栈的改动就马上记（撤销、写快照、存盘之前） */
   private flushCommit(): void {
-    if (this.commitTimer) {
-      clearTimeout(this.commitTimer)
-      this.commit()
-    }
+    if (this.commitTimer || this.history?.hasPending) this.commit()
   }
   private commit(): void {
-    this.commitTimer = null
-    if (!this.project) return
-    const now = this.serializeNow()
-    if (now === this.committed) return
-    this.history.push(this.committed)
-    if (this.history.length > 60) this.history.shift()
-    this.future = []
-    this.committed = now
-    this.lastCommitAt = Date.now()
-    this.canUndo = true
-    this.canRedo = false
+    this.cancelCommit()
+    if (this.history?.commit()) this.lastCommitAt = Date.now()
+    this.syncHistory()
   }
-  private restore(json: string): void {
+  private syncHistory(): void {
+    this.canUndo = this.history?.canUndo ?? false
+    this.canRedo = this.history?.canRedo ?? false
+  }
+  private restored(): void {
     clearScriptCache()
-    const p = parseProject(json)
+    if (this.history) this.project = this.history.renewRoot()
+    const p = this.project
+    if (!p) return
     const lang = this.currentLanguageId
-    this.project = p
     this.currentLanguageId =
       lang && p.languages.some((l) => l.id === lang) ? lang : (p.languages[0]?.id ?? null)
-    this.committed = json
     this.editRevision++
     if (!this.example) this.markDirty()
     this.undoTick++
+    this.syncHistory()
   }
   undo(): void {
     this.flushCommit()
-    const prev = this.history.pop()
-    if (prev === undefined) return
-    this.future.push(this.committed)
-    this.restore(prev)
-    this.canUndo = this.history.length > 0
-    this.canRedo = true
+    if (this.history?.undo()) this.restored()
   }
   /**
    * 页面出错后，把项目退回到上一次操作之前：还没记进撤销栈的改动（400ms 以内的）直接丢掉；
@@ -119,34 +145,20 @@ class ProjectState {
    */
   recoverFromCrash(): boolean {
     if (!this.project) return false
-    const pending = this.commitTimer !== null
-    if (this.commitTimer) {
-      clearTimeout(this.commitTimer)
-      this.commitTimer = null
-    }
-    let now = ''
-    try {
-      now = this.serializeNow()
-    } catch {
-      now = ''
-    }
-    if (this.committed && (pending || now !== this.committed)) {
-      this.restore(this.committed)
+    this.cancelCommit()
+    if (this.history?.rollbackPending()) {
+      this.restored()
       return true
     }
-    if (this.history.length && Date.now() - this.lastCommitAt < 3000) {
+    if (this.history?.canUndo && Date.now() - this.lastCommitAt < 3000) {
       this.undo()
       return true
     }
     return false
   }
   redo(): void {
-    const next = this.future.pop()
-    if (next === undefined) return
-    this.history.push(this.committed)
-    this.restore(next)
-    this.canUndo = true
-    this.canRedo = this.future.length > 0
+    this.flushCommit()
+    if (this.history?.redo()) this.restored()
   }
 
   get currentLanguage(): Language | null {
@@ -201,8 +213,10 @@ class ProjectState {
 
   load(p: Project, target: SaveTarget | null): void {
     this.projectSession++
+    this.editRevision++
+    this.conflictAsk = null
     clearScriptCache()
-    this.project = p
+    this.resetHistory(p)
     this.target = target
     void platform.setActiveProject(target).catch(() => {})
     this.example = false
@@ -212,7 +226,6 @@ class ProjectState {
     this.lastSavedAt = target ? p.meta.updatedAt : null
     this.conflictPaused = false
     this.markClean()
-    this.resetHistory()
     ui.resetHistory()
     ui.section = 'languages'
   }
@@ -301,15 +314,17 @@ class ProjectState {
     if (opts.auto && this.conflictPaused) return false
     const r = await this.saveOnce(saveAs, false)
     if (r !== 'conflict') return r
-    this.conflictAsk = this.askConflict()
+    const ask = this.askConflict()
+    this.conflictAsk = ask
     try {
-      return await this.conflictAsk
+      return await ask
     } finally {
-      this.conflictAsk = null
+      if (this.conflictAsk === ask) this.conflictAsk = null
     }
   }
 
   private async askConflict(): Promise<boolean> {
+    const session = this.projectSession
     // 问的时候先把自动保存停下，免得对话框还开着又来一次
     this.conflictPaused = true
     const choice = await ui.choose(
@@ -321,6 +336,7 @@ class ProjectState {
         { value: 'overwrite', label: t('saveConflict.overwrite'), danger: true }
       ]
     )
+    if (session !== this.projectSession) return false
     if (choice === 'overwrite' || choice === 'saveAs') {
       const done = await this.saveOnce(choice === 'saveAs', true)
       if (done === true) return true
@@ -342,13 +358,19 @@ class ProjectState {
     this.saving = true
     const session = this.projectSession
     const revision = this.editRevision
+    const history = this.history
+    const mutationRevision = history?.revision
+    const unchanged = (): boolean =>
+      session === this.projectSession &&
+      revision === this.editRevision &&
+      history === this.history &&
+      mutationRevision === this.history?.revision
     const destination = saveAs ? null : this.target
     const filename = this.fileName
     try {
       // 存的是这一刻的项目：先记进撤销栈，排版、加密交给后台线程
       this.flushCommit()
       const json = this.serializeNow()
-      if (json !== this.committed) this.commit()
       const content = await diskTextFromJson(json)
       if (session !== this.projectSession) return false
       const target = await platform.saveProject(destination, content, filename, force)
@@ -362,14 +384,16 @@ class ProjectState {
       this.example = false
       this.lastSavedAt = now()
       // 磁盘里只有保存开始时的版本，后来编辑的内容仍要保存或写入崩溃快照。
-      if (revision === this.editRevision) {
+      if (unchanged()) {
         this.markClean()
         await platform.saveSnapshot(null)
       } else {
         this.markDirty()
       }
       await this.remember()
-      return session === this.projectSession && revision === this.editRevision
+      const complete = unchanged()
+      if (!complete && session === this.projectSession) this.markDirty()
+      return complete
     } catch (e) {
       ui.error(t('errors.saveFailed', { msg: (e as Error).message }))
       return false
@@ -403,11 +427,11 @@ class ProjectState {
     }
   }
 
-  /** 崩溃恢复快照：直接用撤销栈里最新那份 JSON，不再把整份项目重新序列化一遍 */
+  /** 恢复文件是明确的全量保存边界；撤销日志本身不保留这份字符串。 */
   async snapshot(): Promise<void> {
     if (!this.project || !this.dirty || this.readOnly) return
     this.flushCommit()
-    await platform.saveSnapshot(this.committed)
+    await platform.saveSnapshot(this.serializeNow())
   }
 
   /** 纯欣赏模式导出：另存一份带只读标记、加过密的项目文件（别人用千语集打开只能看，拿记事本打开是一串乱码） */
@@ -474,7 +498,8 @@ class ProjectState {
 
   close(): void {
     this.projectSession++
-    this.project = null
+    this.editRevision++
+    this.resetHistory(null)
     this.target = null
     void platform.setActiveProject(null).catch(() => {})
     this.example = false

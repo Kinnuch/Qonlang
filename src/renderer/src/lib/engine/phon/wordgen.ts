@@ -71,6 +71,8 @@ interface Parsed {
 }
 
 interface Candidate extends Parsed {
+  /** 本次生成中只折叠一次g/ɡ，距离计算不在每个格子重复创建字符串。 */
+  comparison: string[]
   ipa: string
   score: number
   /** 排序用的分：score 加一点随机 */
@@ -143,11 +145,7 @@ function distance(a: string[], b: string[]): number {
   for (let i = 1; i <= a.length; i++) {
     const cur = [i]
     for (let j = 1; j <= b.length; j++)
-      cur[j] = Math.min(
-        prev[j] + 1,
-        cur[j - 1] + 1,
-        prev[j - 1] + (gEquivalent(a[i - 1], b[j - 1]) ? 0 : 1)
-      )
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
     prev = cur
   }
   return prev[b.length]
@@ -160,7 +158,7 @@ function withinOne(a: string[], b: string[]): boolean {
   let j = 0
   let edits = 0
   while (i < a.length && j < b.length) {
-    if (gEquivalent(a[i], b[j])) {
+    if (a[i] === b[j]) {
       i++
       j++
       continue
@@ -474,6 +472,7 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
     const score = scoreOf(segs, sylls)
     // 一点点随机：每次点「造词」不至于总是同一批
     cands.set(key, {
+      comparison: segs.map(canonicalG),
       ipa,
       segs,
       sylls,
@@ -485,13 +484,32 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   }
 
   // ── 挑：分高的在前；彼此不太像、开头的音节别扎堆 ──
-  const lex = parsed.map((x) => ({ label: x.label, segs: x.p.segs }))
+  const lex = parsed.map((x) => ({ label: x.label, segs: x.p.segs.map(canonicalG) }))
+  const lexByLength = new Map<number, typeof lex>()
+  for (const word of lex) {
+    const group = lexByLength.get(word.segs.length)
+    if (group) group.push(word)
+    else lexByLength.set(word.segs.length, [word])
+  }
+  const nearbyCache = new Map<string, typeof lex>()
+  const nearbyLex = (length: number, gap: number): typeof lex => {
+    const key = length + '/' + gap,
+      hit = nearbyCache.get(key)
+    if (hit) return hit
+    const words: typeof lex = []
+    for (let n = Math.max(0, length - gap); n <= length + gap; n++)
+      for (const word of lexByLength.get(n) ?? []) words.push(word)
+    nearbyCache.set(key, words)
+    return words
+  }
   const pool = [...cands.values()]
     .sort((a, b) => b.rank - a.rank)
     .slice(0, Math.max(want * 10, 200))
   if (learn)
     for (const c of pool)
-      c.lexNear = c.segs.length >= 4 && lex.some((w) => withinOne(w.segs, c.segs))
+      c.lexNear =
+        c.segs.length >= 4 &&
+        nearbyLex(c.segs.length, 1).some((w) => withinOne(w.segs, c.comparison))
   // 一个一个挑：只在「比剩下最好的差不到 BAND」的那几个里挑最不撞车的（跟已挑的、跟词库只差一个音，
   // 开头音节用过几次），分数一样再看分高。明显生硬的词只有像样的挑完了才会轮到。
   const BAND = 0.5
@@ -514,16 +532,23 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
     picked.push(best)
     inc(starts, sylText(best.sylls[0]))
     for (const c of left)
-      if (Math.min(c.segs.length, best.segs.length) >= 3 && withinOne(c.segs, best.segs)) c.near++
+      if (
+        Math.min(c.segs.length, best.segs.length) >= 3 &&
+        withinOne(c.comparison, best.comparison)
+      )
+        c.near++
   }
 
   const nearest = (segs: string[]): string[] =>
-    lex
-      .filter((w) => Math.abs(w.segs.length - segs.length) <= 2)
+    nearbyLex(segs.length, 2)
       .map((w) => ({ label: w.label, d: distance(w.segs, segs) }))
       .filter((x) => x.d <= Math.max(2, Math.ceil(segs.length / 2)))
       .sort((a, b) => a.d - b.d || a.label.localeCompare(b.label))
       .slice(0, 2)
       .map((x) => x.label)
-  return picked.map((c) => ({ ipa: c.ipa, score: c.score, like: learn ? nearest(c.segs) : [] }))
+  return picked.map((c) => ({
+    ipa: c.ipa,
+    score: c.score,
+    like: learn ? nearest(c.comparison) : []
+  }))
 }

@@ -104,6 +104,8 @@ export function packTables(lang: Language, script: Script): PackTables {
 }
 
 interface Seg {
+  start: number
+  end: number
   /** 字形字母（浊音已换成对应的清音） */
   c: string
   /** 原样，匹配长读音时用 */
@@ -117,11 +119,16 @@ interface Seg {
 
 function toSegs(word: string, t: PackTables): Seg[] {
   const { nuclei, inventory } = t
+  let offset = 0
   return segment(word.normalize('NFC').toLowerCase(), inventory).map((raw): Seg => {
+    const start = offset
+    offset += raw.length
     const key = canonicalG(raw)
     const b = t.base.get(key) ?? raw
     const isV = nuclei.has(key) || nuclei.has(canonicalG(b))
     return {
+      start,
+      end: offset,
       c: t.letterMap.get(key) ?? b,
       raw,
       vowel: isV,
@@ -140,23 +147,28 @@ export function packWord(
   script: Script,
   word: string,
   isHead = false,
-  t: PackTables = packTables(lang, script)
+  t: PackTables = packTables(lang, script),
+  onReading?: (reading: string, start: number, end: number) => void
 ): string[] {
   // 括号、引号这类不在单位表里的符号原样保留：e·(ñ)galan 里的括号不是音
   const segs = toSegs(word, t).filter(
     (x) => t.inventory.some((v) => gEquivalent(v, x.raw)) || x.vowel
   )
   const out: string[] = []
+  const emit = (reading: string, first: Seg, last = first): void => {
+    out.push(reading)
+    onReading?.(reading, first.start, last.end)
+  }
   let carried: Seg | null = null
   let written = false
   const carry = (v: Seg, already: boolean): void => {
     carried = v
     written = already
     const n = isHead && out.length === 0 && v.len === 2 ? 1 : v.len
-    for (let k = 1; k < n; k++) out.push(v.c)
+    for (let k = 1; k < n; k++) emit(v.c, v)
   }
   const flush = (): void => {
-    if (carried && !written) out.push((carried as Seg).c)
+    if (carried && !written) emit(carried.c, carried)
     carried = null
     written = false
   }
@@ -179,7 +191,7 @@ export function packWord(
     }
     if (matched) {
       flush()
-      out.push(matched)
+      emit(matched, segs[i], segs[i + matchLen - 1])
       i += matchLen
       continue
     }
@@ -194,37 +206,37 @@ export function packWord(
     const vcOk = carried ? t.vc.has(canonicalG((carried as Seg).c + s.c)) : false
     if (carried && vcOk && !(written && next?.vowel && !s.marked)) {
       // 手上有元音：拼 VC，元音因此写第二次
-      out.push((carried as Seg).c + s.c)
+      emit((carried as Seg).c + s.c, carried, s)
       carried = null
       written = false
       if (s.marked) {
         // 清音要跨两格出现；后面还有元音就顺势写 CV
         if (next?.vowel) {
-          out.push(s.c + next.c)
+          emit(s.c + next.c, s, next)
           carry(next, true)
           i += 2
           continue
         }
-        if ((!next || gEquivalent(next.c, s.c)) && t.killer) out.push(t.killer)
+        if ((!next || gEquivalent(next.c, s.c)) && t.killer) emit(t.killer, s)
       }
       i += 1
       continue
     }
     flush()
     const lastKiller = out[out.length - 1] === t.killer
-    if (s.marked && !lastKiller && t.killer && !(out.length === 0 && isHead)) out.push(t.killer)
+    if (s.marked && !lastKiller && t.killer && !(out.length === 0 && isHead)) emit(t.killer, s)
     if (next?.vowel) {
-      out.push(s.c + next.c)
+      emit(s.c + next.c, s, next)
       carry(next, true)
       i += 2
     } else if (t.killer) {
       // 没有元音可拼：借一个元音再用消音符消掉
-      out.push(s.c + t.dummy)
-      out.push(t.killer)
+      emit(s.c + t.dummy, s)
+      emit(t.killer, s)
       i += 1
     } else {
       // 没设消音符：不借元音，直接写辅音本身，免得凭空多出一个元音
-      out.push(s.c)
+      emit(s.c, s)
       i += 1
     }
   }

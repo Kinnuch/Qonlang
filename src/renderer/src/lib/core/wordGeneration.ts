@@ -1,4 +1,12 @@
-import type { Language, Lexeme, Orthography, PhonotacticLists, Project } from './model'
+import type {
+  Language,
+  Lexeme,
+  Orthography,
+  PhonotacticLists,
+  Project,
+  Pronunciation
+} from './model'
+import type { WordStress } from '$lib/engine/sca'
 import { generateNaturalWords, type WordGenOptions } from '$lib/engine/phon/wordgen'
 import {
   phonemeKind,
@@ -282,23 +290,103 @@ export interface GeneratedCandidate {
   like: string[]
 }
 
+export type GenerationOptions = Pick<
+  WordGenOptions,
+  'count' | 'minSyllables' | 'maxSyllables' | 'seed'
+> & { learn: boolean }
+export interface GenerationInput {
+  language: Language
+  entries: { lemma: string; pronunciation?: Pronunciation; stress?: WordStress }[]
+  options: GenerationOptions
+}
+
+/** 只投影生成必需的数据；不复制释义、语料、图片、字体或撤销历史。直接stringify可读状态代理。 */
+export function generationInput(
+  project: Project,
+  lang: Language,
+  options: GenerationOptions
+): GenerationInput {
+  const primary = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
+  const spelling = generationNotation(lang) === 'spelling'
+  return {
+    language: {
+      id: lang.id,
+      name: lang.name,
+      abbr: '',
+      color: '',
+      parentId: null,
+      notes: '',
+      alphabet: [],
+      dialects: [],
+      scripts: [],
+      phonemes: lang.phonemes.map((p) => ({
+        id: p.id,
+        symbol: p.symbol,
+        features: p.features,
+        graphemes: p.graphemes,
+        notes: ''
+      })),
+      classes: lang.classes,
+      digraphs: lang.digraphs,
+      orthographies: lang.orthographies,
+      syllable: lang.syllable,
+      prosody: lang.prosody,
+      phonotactics: lang.phonotactics
+    },
+    entries: project.lexemes
+      .filter((l) => l.languageId === lang.id && l.lemma.trim())
+      .map((l) => ({
+        lemma: l.lemma,
+        ...(primary ? { pronunciation: l.pronunciations[primary.id] } : {}),
+        ...(!spelling && options.learn ? { stress: lexemeStress(project, l) } : {})
+      })),
+    options: { ...options, seed: options.seed ?? Date.now() }
+  }
+}
+
 export function generateCandidates(
   project: Project,
   lang: Language,
-  options: Pick<WordGenOptions, 'count' | 'minSyllables' | 'maxSyllables' | 'seed'> & {
-    learn: boolean
-  }
+  options: GenerationOptions
 ): GeneratedCandidate[] {
+  return generateCandidatesFromInput(generationInput(project, lang, options))
+}
+
+/** 后台和同步调用共用同一算法；相同输入、种子和运行环境产生完全相同的候选次序。 */
+export function generateCandidatesFromInput(input: GenerationInput): GeneratedCandidate[] {
+  const { language: lang, entries, options } = input
   const primary = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
   const prepared = prepareGenerationAnalysis(lang)
   const spelling = generationNotation(lang) === 'spelling'
-  const mine = project.lexemes.filter((l) => l.languageId === lang.id && l.lemma.trim())
   const written = (text: string): string => (primary ? orthographyInput(primary, text) : text)
-  const existing = new Set(mine.map((l) => canonicalG(spelling ? written(l.lemma) : l.lemma)))
+  const existing = new Set(entries.map((l) => canonicalG(spelling ? written(l.lemma) : l.lemma)))
+  const toIpaProgram = primary ? orthoProgram(lang, primary, 'toIpa') : null
+  const toIpaRules = !!(primary && hasOrthographyRules(primary, 'toIpa'))
+  const defaultToIpa =
+    primary && toIpaRules ? orthographyRunner(lang, primary, 'toIpa', {}, toIpaProgram) : null
+  const toIpa = (lemma: string, word?: WordStress): string =>
+    primary
+      ? toIpaRules
+        ? (word
+            ? orthographyRunner(lang, primary, 'toIpa', { word }, toIpaProgram)(lemma)
+            : defaultToIpa!(lemma)
+          ).output
+        : spellToIpa(lang, primary, lemma)
+      : lemma
   const lexicon = options.learn
-    ? mine.map((l) => ({
+    ? entries.map((l) => ({
         label: l.lemma,
-        ipa: spelling ? written(l.lemma) : currentLexemeIpa(project, lang, l, primary)
+        ipa: spelling
+          ? written(l.lemma)
+          : l.pronunciation?.irregular && l.pronunciation.ipa
+            ? l.pronunciation.ipa
+            : (primary && toIpaRules
+                ? toIpa(l.lemma, l.stress)
+                : primary
+                  ? transcribe(lang, primary, l.lemma, l.stress)
+                  : null) ||
+              l.pronunciation?.ipa ||
+              toIpa(l.lemma, l.stress)
       }))
     : []
   const reverse = !spelling && primary ? orthoProgram(lang, primary, 'fromIpa') : null
@@ -319,7 +407,7 @@ export function generateCandidates(
   })
     .map((word) => {
       if (spelling) {
-        const ipa = spellToIpa(lang, primary, word.ipa)
+        const ipa = toIpa(word.ipa)
         // 拼写入口已统一处理高级/语言多合声明；不能对转换结果重复折合。
         return {
           spelt: prepared.display(word.ipa),
