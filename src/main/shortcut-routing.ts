@@ -31,7 +31,7 @@ export function installShortcutRouting(
       input.type === 'keyDown' &&
       (input.key === 'F5' ||
         input.key === 'F12' ||
-        ((input.control || input.meta) && input.key.toLowerCase() === 'r'))
+        ((input.control || input.meta) && input.key?.toLowerCase() === 'r'))
     )
       event.preventDefault()
   })

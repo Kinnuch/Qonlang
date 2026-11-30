@@ -22,6 +22,12 @@ const event = (key: string, extra: Record<string, unknown> = {}) => ({
   ...extra
 })
 describe('本机快捷键配置和范围', () => {
+  it('没有键名的输入事件不触发快捷键', () => {
+    const { key: _key, ...input } = event('s', { ctrlKey: true, code: 'KeyS' })
+    expect(eventShortcut(input)).toBeNull()
+    expect(matchesBinding('save', input)).toBe(false)
+    expect(eventShortcut({ ...input, key: '' })).toBeNull()
+  })
   it('所有动作名对应实际九语字典的键，动作ID不重复', () => {
     const dict = flattenDict(zh)
     expect(new Set(SHORTCUT_ACTIONS.map((a) => a.id)).size).toBe(SHORTCUT_ACTIONS.length)

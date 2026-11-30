@@ -367,7 +367,7 @@ export interface OrthographyPhonemeRule {
 
 export interface SyllableSettings {
   enabled: boolean
-  /** 如 "(C)(C)V(C)"，引用音类名 */
+  /** C/V/N保留历史模板；(I)F或{Initial}{Final}按具名音类完整成员匹配，括号为整组可选。 */
   template: string
   strategy: 'template' | 'maximal-onset'
   /** 模板默认只限制长度；明确开启后叠加IPA配列起首表。缺省不改写旧工程。 */

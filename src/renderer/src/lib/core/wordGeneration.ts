@@ -32,6 +32,10 @@ import { stripStress, parseRuleText, applyReplacements, revertReplacements } fro
 import { lexemeStress } from './stressInfo'
 import { canonicalG } from '$lib/ipa/equivalence'
 import { prepareClusterSplitIndex } from '$lib/engine/phon/clusterSplit'
+import {
+  compileClassSyllableTemplate,
+  matchClassTemplateWord
+} from '$lib/engine/phon/classTemplate'
 
 export type GenerationNotation = 'spelling' | 'ipa'
 export const generationNotation = (lang: Language): GenerationNotation =>
@@ -107,7 +111,12 @@ export function prepareGenerationAnalysis(lang: Language): {
   restore: (text: string) => string
   analyze: (text: string) => GenerationAnalysis
   phonotactics: PhonotacticLists
-  limits: { maxOnset?: number; maxCoda?: number }
+  limits: {
+    maxOnset?: number
+    maxCoda?: number
+    classTemplate?: import('$lib/engine/phon/classTemplate').ClassSyllableTemplate
+    templateInsensitive?: boolean
+  }
 } {
   const work = generationLanguage(lang),
     spelling = generationNotation(lang) === 'spelling',
@@ -143,15 +152,27 @@ export function prepareGenerationAnalysis(lang: Language): {
   ].filter(Boolean)
   const nuclei = new Set([...nucleusSet(work)].map(normalize))
   const onsets = phonotactics.onsets.length ? new Set(phonotactics.onsets) : undefined
-  const limits =
-    lang.syllable.strategy === 'template' && lang.syllable.template
-      ? parseTemplate(lang.syllable.template)
-      : {}
+  const classTemplate =
+    lang.syllable.strategy === 'template'
+      ? compileClassSyllableTemplate(
+          lang.syllable.template,
+          Object.fromEntries(lang.classes.map((c) => [c.name, c.members.map(normalize)])),
+          { nuclei: [...nuclei], consonants: inventory.filter((unit) => !nuclei.has(unit)) }
+        )
+      : undefined
+  const limits = {
+    ...(lang.syllable.strategy === 'template' && lang.syllable.template
+      ? parseTemplate(lang.syllable.template, classTemplate)
+      : {}),
+    ...(classTemplate ? { classTemplate, templateInsensitive: ignoreCase } : {})
+  }
   const boundary: Partial<SyllableOptions> =
     lang.syllable.strategy === 'template'
       ? {
           ...limits,
           respectOnsetLimits: true,
+          classTemplate,
+          templateInsensitive: ignoreCase,
           clusterSplits: lang.syllable.clusterSplits?.map((rule) => ({
             ...rule,
             cluster: normalize(rule.cluster)
@@ -160,6 +181,16 @@ export function prepareGenerationAnalysis(lang: Language): {
       : {}
   const clusterSplitIndex = prepareClusterSplitIndex(boundary.clusterSplits)
   const analyze = (text: string): GenerationAnalysis => {
+    const matched = matchClassTemplateWord(normalize(text), classTemplate, ignoreCase)
+    if (matched)
+      return {
+        segments: matched.units.map((unit) => unit.text),
+        syllables: matched.syllables.map((s) => ({
+          onset: [...s.parts.onset],
+          nucleus: [...s.parts.nucleus],
+          coda: [...s.parts.coda]
+        }))
+      }
     const segments = segment(normalize(text), inventory).filter(
       (unit) => !SUPRASEGMENTAL_IGNORE.has(unit)
     )

@@ -5,7 +5,7 @@
    * 用法：wordHover.show(lexemeId, rect) / wordHover.showMorpheme(id, rect) / wordHover.hide()
    */
   import { projectState } from '$lib/state/project.svelte'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { t, pickText } from '$lib/i18n/index.svelte'
   import { wordHover } from '$lib/state/wordHover.svelte'
@@ -16,7 +16,7 @@
   import type { HoverChoice } from '$lib/state/wordHover.svelte'
   import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
   import { analyzeToken, glossIndexFor } from '$lib/engine/gloss'
-  import { BookOpen, Blocks, X, TriangleAlert, SearchX, Pencil } from '@lucide/svelte'
+  import { BookOpen, Blocks, X, TriangleAlert, SearchX, Pencil, Pin } from '@lucide/svelte'
 
   // 开始页的画廊没打开项目：用悬浮时带来的那个项目查词
   const project = $derived(wordHover.project ?? projectState.project)
@@ -80,9 +80,17 @@
   const posAbbr = (id: Id | null): string => project?.posList.find((p) => p.id === id)?.abbr ?? ''
 
   /** 「没有找到」时的搜索框：换了要指定的词就重新填上那个词本身（去掉两头的连字符、撇号、叹号这些符号） */
-  let assignQuery = $derived(
-    (wordHover.missing?.label ?? '').replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
-  )
+  let assignQuery = $state('')
+  let assignInput = $state<HTMLInputElement>()
+  $effect(() => {
+    const target = wordHover.missing
+    assignQuery = (target?.label ?? '').replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+    // 两段同形时也重置搜索；只给显式「改」聚焦，不在悬停预览时抢输入。
+    if (target?.edit)
+      void tick().then(() => {
+        if (wordHover.missing === target) assignInput?.focus({ preventScroll: true })
+      })
+  })
   const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
   interface AssignHit {
     key: string
@@ -165,7 +173,10 @@
     const r = wordHover.rect
     if (!r) return { style: '', below: true }
     // 并排候选时按个数放宽，最多三列
-    const W = cands.length > 1 ? Math.min(3, cands.length) * 250 + 24 : 380
+    const W = Math.min(
+      window.innerWidth - 24,
+      cands.length > 1 ? Math.min(3, cands.length) * 250 + 24 : 380
+    )
     const H = 360
     let left = r.left
     if (left + W > window.innerWidth - 12) left = Math.max(12, window.innerWidth - W - 12)
@@ -184,30 +195,37 @@
   /** 词在上面（卡片画在下面）时切分条与「在词库中查看」都靠上，反过来都靠下——离鼠标近 */
   const chromeTop = $derived(place.below)
   let popEl = $state<HTMLElement | null>(null)
-  // 钉住之后：点别处或按 Esc 收起
+  // 固定后点别处可关闭；Esc 也能取消尚未完成的悬停计时。
   $effect(() => {
-    if (!wordHover.pinned) return
+    if (!wordHover.rect) return
     const onDown = (e: PointerEvent): void => {
       if (popEl && !popEl.contains(e.target as Node)) wordHover.hide(true)
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') wordHover.hide(true)
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        wordHover.hide(true)
+      }
     }
     window.addEventListener('pointerdown', onDown, true)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, true)
     return () => {
       window.removeEventListener('pointerdown', onDown, true)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, true)
     }
   })
 
   /** 铅笔能不能点：语料页里能就地改（assign），开始页画廊能跳过去改（editAt） */
-  const canEdit = $derived(!!wordHover.assign || !!wordHover.editAt)
+  const canEdit = $derived(
+    !!project && !project.meta.readOnly && (wordHover.canAssign || !!wordHover.editAt)
+  )
   /**
    * 点了铅笔：改的就是卡片上正看着的这一块——点开了切分里的某一块就只改那一块，
    * 没点过（卡片是整个词）就改整个词。语料页里就地换成搜索框；开始页画廊先打开项目跳到那一句再改。
    */
   function editWord(): void {
+    if (!canEdit) return
     const index = wordHover.partIndex
     if (wordHover.assign) {
       const label =
@@ -223,6 +241,7 @@
   }
   /** 几个候选都不对：换成搜索框自己找 */
   function noneOfThese(): void {
+    if (!wordHover.canAssign) return
     const surface = wordHover.assign?.surface
     if (surface) wordHover.startEdit(null, surface)
   }
@@ -244,21 +263,67 @@
   }
 </script>
 
+{#snippet pinControls()}
+  <div class="pop-tools">
+    <button
+      type="button"
+      class="pin-control btn ghost icon sm"
+      class:locked={wordHover.pinned}
+      data-hover-pin
+      aria-pressed={wordHover.pinned}
+      title={wordHover.pinPending
+        ? t('corpusHover.holding')
+        : wordHover.pinned
+          ? t('corpusHover.unpin')
+          : t('corpusHover.pin')}
+      aria-label={wordHover.pinPending
+        ? t('corpusHover.holding')
+        : wordHover.pinned
+          ? t('corpusHover.unpin')
+          : t('corpusHover.pin')}
+      onclick={() => wordHover.togglePin()}
+    >
+      {#if wordHover.pinPending}
+        {#key wordHover.pinPending.serial}<svg
+            class="pin-meter"
+            data-hover-progress
+            viewBox="0 0 20 20"
+            aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="1" /></svg
+          >{/key}
+      {:else}<Pin size={14} />{/if}
+      {#if wordHover.pinned}{#key wordHover.pinRevision}<span class="pin-flash" aria-hidden="true"
+          ></span>{/key}{/if}
+    </button>
+    <button
+      type="button"
+      class="btn ghost icon sm"
+      data-hover-close
+      title={t('common.close')}
+      aria-label={t('common.close')}
+      onclick={() => wordHover.hide(true)}><X size={14} /></button
+    >
+  </div>
+{/snippet}
+
 {#if cands.length > 1 && wordHover.rect}
   <div
     class="pop card multi"
+    class:pinned={wordHover.pinned}
     bind:this={popEl}
     {style}
     role="dialog"
     tabindex="-1"
     onmouseenter={() => wordHover.keep()}
     onmouseleave={() => wordHover.hide()}
+    data-word-popover
+    data-hover-pinned={wordHover.pinned}
   >
+    {@render pinControls()}
     <div class="cands-head">
       <TriangleAlert size={14} /><span class="grow"
         >{t('corpus.pickCandidate', { n: cands.length })}</span
       >
-      {#if wordHover.assign?.surface}
+      {#if wordHover.canAssign && wordHover.assign?.surface}
         <button class="btn ghost sm" onclick={noneOfThese}
           ><Pencil size={13} />{t('corpus.noneOfThese')}</button
         >
@@ -287,8 +352,10 @@
             <strong class="data cand-lemma">{morphemeLabel(x.morpheme)}</strong>
             <p class="small">{x.morpheme.gloss} {pickText(x.morpheme.meaning, glossLangs)}</p>
           {/if}
-          <button class="btn sm pick" onclick={() => wordHover.pick(x.c)}
-            >{t('corpus.pickThis')}</button
+          <button
+            class="btn sm pick"
+            disabled={!!wordHover.assign && !wordHover.canAssign}
+            onclick={() => wordHover.pick(x.c)}>{t('corpus.pickThis')}</button
           >
         </div>
       {/each}
@@ -297,6 +364,7 @@
 {:else if (lexeme || morpheme || wordHover.missing) && wordHover.rect}
   <div
     class="pop card"
+    class:pinned={wordHover.pinned}
     class:chrome-top={chromeTop}
     class:miss={!!wordHover.missing}
     bind:this={popEl}
@@ -305,12 +373,11 @@
     tabindex="-1"
     onmouseenter={() => wordHover.keep()}
     onmouseleave={() => wordHover.hide()}
+    data-word-popover
+    data-hover-pinned={wordHover.pinned}
+    data-hover-part={wordHover.partIndex ?? 'whole'}
   >
-    {#if wordHover.pinned}
-      <button class="pin-close btn ghost icon sm" onclick={() => wordHover.hide(true)}
-        ><X size={14} /></button
-      >
-    {/if}
+    {@render pinControls()}
     {#if parts.length}
       <div class="parts">
         <Blocks size={12} />
@@ -320,13 +387,21 @@
             class:plain={!p.lexemeId && !p.morphemeId && !p.missing}
             class:missing={p.missing}
             class:on={wordHover.partIndex === i}
-            title={p.missing ? t('corpus.partMissing') : (p.gloss ?? '')}
-            onmouseenter={() => (p.lexemeId || p.morphemeId) && wordHover.swap(p, i)}
-            onclick={() =>
-              p.missing
-                ? wordHover.openMissing(i)
-                : (p.lexemeId || p.morphemeId) && wordHover.swap(p, i)}
-            >{p.label}{#if p.gloss && p.gloss !== '?'}<span class="pgloss">{p.gloss}</span
+            data-hover-component={i}
+            disabled={!p.lexemeId && !p.morphemeId && !p.missing}
+            title={[
+              p.label,
+              p.missing ? t('corpus.partMissing') : p.gloss,
+              t('corpusHover.holding')
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+            onmouseenter={() => wordHover.hoverPart(p, i)}
+            onmouseleave={() => wordHover.cancelPartHover()}
+            onblur={() => wordHover.cancelPartHover()}
+            onclick={() => wordHover.pinPart(p, i)}
+            ><span class="part-label">{p.label}</span>{#if p.gloss && p.gloss !== '?'}<span
+                class="pgloss">{p.gloss}</span
               >{:else if p.missing}<span class="pgloss">?</span>{/if}</button
           >
         {/each}
@@ -341,19 +416,25 @@
                 w: miss.label
               })}{:else}<SearchX size={15} />{t('corpus.notFound', { w: miss.label })}{/if}
           </div>
-          {#if wordHover.assign}
+          {#if wordHover.canAssign}
             <p class="small muted">
               {miss.edit ? t('corpus.editWordHint') : t('corpus.notFoundHint')}
             </p>
             <input
               class="input"
               placeholder={t('corpus.assignSearch')}
+              data-hover-search
+              bind:this={assignInput}
               bind:value={assignQuery}
-              onfocus={() => (wordHover.pinned = true)}
+              onfocus={() => wordHover.pin()}
             />
             <div class="assign-list">
               {#each assignHits as h (h.key)}
-                <button class="assign-item" onclick={() => wordHover.choose(h.choice)}>
+                <button
+                  class="assign-item"
+                  data-hover-choice={h.key}
+                  onclick={() => wordHover.choose(h.choice)}
+                >
                   <strong class="data">{h.label}</strong>
                   {#if h.kind}<span
                       class="badge"
@@ -361,7 +442,7 @@
                         h.morphemeType && project?.settings.morphemeTypeColors?.[h.morphemeType]
                       )}>{h.kind}</span
                     >{/if}
-                  <span class="small muted ellipsis">{h.gloss}</span>
+                  <span class="small muted ellipsis" title={h.gloss}>{h.gloss}</span>
                 </button>
               {:else}
                 <p class="small muted">{t('corpus.assignNone')}</p>
@@ -384,13 +465,13 @@
             <LexemeCard
               lexeme={card.lexeme}
               project={card.project}
-              onpicksense={wordHover.assign ? (i) => wordHover.chooseSense(i) : undefined}
+              onpicksense={wordHover.canAssign ? (i) => wordHover.chooseSense(i) : undefined}
             />
           {/key}
         {/key}
       {:else if morpheme}
         <div class="mor">
-          <div class="row">
+          <div class="row wrap">
             <strong class="data big">{morphemeLabel(morpheme)}</strong>
             <span
               class="badge"
@@ -425,8 +506,11 @@
             : t('corpus.openInLexicon')}</button
         >
         {#if canEdit}
-          <button class="btn sm" title={t('corpus.editWordTitle')} onclick={editWord}
-            ><Pencil size={14} />{t('corpus.editWord')}</button
+          <button
+            class="btn sm"
+            data-hover-edit
+            title={t('corpus.editWordTitle')}
+            onclick={editWord}><Pencil size={14} />{t('corpus.editWord')}</button
           >
         {/if}
       </div>
@@ -444,6 +528,7 @@
     align-items: center;
     gap: 6px;
     padding: 8px 12px;
+    padding-inline-end: 76px;
     background: var(--warn-soft);
     color: var(--warn);
     font-size: 13px;
@@ -498,6 +583,9 @@
     animation: rise 0.14s ease-out;
     overflow: hidden;
   }
+  .pop.pinned {
+    border-color: var(--accent);
+  }
   @keyframes rise {
     from {
       opacity: 0;
@@ -526,13 +614,19 @@
     gap: 4px;
     flex-wrap: wrap;
     padding: 8px 12px 6px;
-    padding-inline-end: 36px;
+    padding-inline-end: 76px;
     border-bottom: 1px solid var(--border);
     background: var(--bg-sunken);
     color: var(--text-3);
   }
   /* 拆解框不用按钮自带的样子：那个底色在深色下是暗灰，没选中的字看不清 */
   .parts .chip {
+    display: inline-flex;
+    align-items: baseline;
+    flex: none;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    white-space: nowrap;
     cursor: pointer;
     font-family: var(--font-data);
     padding: 1px 8px;
@@ -555,16 +649,73 @@
     color: var(--text-3);
   }
   .pgloss {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-inline-size: 16ch;
+    min-inline-size: 0;
     margin-inline-start: 4px;
     font-family: var(--font-ui);
     font-size: 11px;
     color: var(--text-2);
   }
-  .pin-close {
+  .part-label {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pop-tools {
     position: absolute;
     top: 6px;
-    right: 6px;
+    inset-inline-end: 6px;
+    display: flex;
+    gap: 2px;
     z-index: 2;
+  }
+  .pop-tools button {
+    background: var(--bg-elev);
+  }
+  .pin-control {
+    position: relative;
+  }
+  .pin-control.locked {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+  }
+  .pin-meter {
+    width: 18px;
+    height: 18px;
+    transform: rotate(-90deg);
+  }
+  .pin-meter circle {
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    animation: hold-progress 2s linear forwards;
+  }
+  .pin-flash {
+    position: absolute;
+    inset: 1px;
+    border: 2px solid var(--accent);
+    border-radius: 50%;
+    pointer-events: none;
+    animation: pin-flash 0.5s ease-out forwards;
+  }
+  @keyframes hold-progress {
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes pin-flash {
+    from {
+      transform: scale(0.8);
+      opacity: 0.9;
+    }
+    to {
+      transform: scale(2.2);
+      opacity: 0;
+    }
   }
   .pop.miss {
     border-color: var(--warn);
@@ -605,6 +756,7 @@
   }
   .assign-item {
     display: flex;
+    flex-wrap: wrap;
     align-items: baseline;
     gap: 6px;
     min-width: 0;
@@ -618,6 +770,23 @@
   }
   .assign-item:hover {
     border-color: var(--accent);
+  }
+  .assign-item strong {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .assign-item .badge,
+  .mor .badge {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .assign-item .ellipsis {
+    flex: 1 1 12ch;
   }
   .rewrite {
     display: flex;
@@ -659,5 +828,25 @@
   }
   .pop:not(.chrome-top) .foot {
     order: 3;
+  }
+  .pop:not(.chrome-top) .body,
+  .pop.miss:not(:has(.parts)) .body {
+    padding-block-start: 38px;
+  }
+  .pop.chrome-top:not(:has(.parts)) .foot {
+    padding-inline-end: 76px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pop,
+    .pin-meter circle {
+      animation: none;
+    }
+    .pin-meter circle {
+      stroke-dashoffset: 0.5;
+    }
+    .pin-flash {
+      display: none;
+      animation: none;
+    }
   }
 </style>

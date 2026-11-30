@@ -14,6 +14,7 @@
 
 import { gLiteralPattern, gEquivalent } from '$lib/ipa/equivalence'
 import { NUCLEUS_CLASS, CONSONANT_CLASS } from '../phon/nuclei'
+import { compileClassSyllableTemplate, type ClassSyllableTemplate } from '../phon/classTemplate'
 import type { StressSymbols } from '$lib/core/model'
 
 interface ClassAlias {
@@ -193,6 +194,7 @@ export interface SyllableScheme {
   onsets: string[]
   codas?: string[]
   clusterSplits?: import('$lib/core/model').SyllableClusterSplit[]
+  classTemplate?: ClassSyllableTemplate
   maxOnset: number | null
   maxCoda: number | null
   respectOnsetLimits?: boolean
@@ -1404,7 +1406,19 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       else if (CONSONANT_CLASS.test(name)) consonants.add(m)
     }
   }
+  const classTemplate = base?.classTemplate
+    ? compileClassSyllableTemplate(
+        base.classTemplate.source,
+        Object.fromEntries(
+          [...classes]
+            .filter(([name]) => !name.startsWith('@'))
+            .map(([name, members]) => [name.replace(/^\{|\}$/g, ''), members])
+        ),
+        { nuclei: [...nuclei], consonants: [...consonants] }
+      )
+    : undefined
   const syllables: SyllableScheme = {
+    classTemplate,
     units: [...units],
     nuclei: [...nuclei],
     consonants: [...consonants].filter((c) => !nuclei.has(c)),
@@ -1418,8 +1432,14 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       ...rule,
       cluster: applyReplacements(rule.cluster, replacements, true, false, options.caseInsensitive)
     })),
-    maxOnset: base?.maxOnset ?? null,
-    maxCoda: base?.maxCoda ?? null,
+    maxOnset:
+      classTemplate && !classTemplate.issues.length
+        ? classTemplate.maxOnset
+        : (base?.maxOnset ?? null),
+    maxCoda:
+      classTemplate && !classTemplate.issues.length
+        ? classTemplate.maxCoda
+        : (base?.maxCoda ?? null),
     ...(base?.respectOnsetLimits ? { respectOnsetLimits: true } : {})
   }
 

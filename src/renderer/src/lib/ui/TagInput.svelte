@@ -68,6 +68,8 @@
     commit()
   }
   function onKey(e: KeyboardEvent): void {
+    // 选输入法候选时由输入法处理回车和分隔符。
+    if (e.isComposing || e.keyCode === 229) return
     if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
       e.preventDefault()
       commit()

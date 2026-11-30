@@ -30,6 +30,8 @@ interface Syllabifier {
   matchesCoda?: (text: string) => boolean
   clusterSplits?: import('$lib/core/model').SyllableClusterSplit[]
   clusterSplitIndex?: ReadonlyMap<string, readonly number[]>
+  classTemplate?: import('../phon/classTemplate').ClassSyllableTemplate
+  templateInsensitive?: boolean
   maxOnset: number
   maxCoda: number
   respectOnsetLimits?: boolean
@@ -68,6 +70,8 @@ function syllabifierOf(program: RuleProgram, caseInsensitive = false): Syllabifi
     matchesCoda: prepareUnitMatcher(sc.codas ?? [], equivalent).has,
     clusterSplits: sc.clusterSplits,
     clusterSplitIndex: prepareClusterSplitIndex(sc.clusterSplits),
+    classTemplate: sc.classTemplate,
+    templateInsensitive: caseInsensitive,
     maxOnset: sc.maxOnset ?? Infinity,
     maxCoda: sc.maxCoda ?? Infinity,
     ...(sc.respectOnsetLimits ? { respectOnsetLimits: true } : {})
@@ -109,7 +113,7 @@ export function plainAnnotated(word: string): Annotated {
  */
 export function annotate(word: string, program: RuleProgram, caseInsensitive = false): Annotated {
   const sy = syllabifierOf(program, caseInsensitive)
-  const tokens = tokenizeWord(word, sy.units, sy.matchesUnit)
+  const tokens = tokenizeWord(word, sy.units, sy.matchesUnit, sy.classTemplate, caseInsensitive)
   const boundaryBefore = new Set<number>()
   interface TokSyllable {
     first: number

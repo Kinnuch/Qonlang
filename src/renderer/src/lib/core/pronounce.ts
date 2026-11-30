@@ -134,11 +134,16 @@ export function ipaUnits(
   lang: Language,
   replacements?: readonly (readonly [string, string])[]
 ): string[] {
-  const inventory = new Set(lang.phonemes.map((p) => canonicalG(p.symbol)))
+  const key = (text: string): string => canonicalG(text.normalize('NFC'))
+  const inventory = new Set(lang.phonemes.map((p) => key(p.symbol)))
+  const globalAliases = new Set(lang.digraphs.map((d) => key(d.to)))
   return (replacements ? replacements.map(([, to]) => to) : lang.digraphs.map((d) => d.to)).filter(
     (to) => {
       if (!to) return false
-      if (inventory.has(canonicalG(to))) return true
+      if (inventory.has(key(to))) return true
+      // 正字法规则里的局部替代符只是匹配占位；带附标的字母也可能被IPA推断器认成元音，
+      // 不能因此从规则内部泄漏到读音。明确登记的音位与历史全局多合仍按原语义保留。
+      if (replacements && !globalAliases.has(key(to))) return false
       const f = inferFeatures(to)
       return f.type === 'vowel' || f.type === 'consonant'
     }

@@ -220,7 +220,7 @@ export function normalizeShortcut(value: unknown): string | null {
   return [...['Mod', 'Ctrl', 'Meta', 'Alt', 'Shift'].filter((mod) => mods.has(mod)), key].join('+')
 }
 export interface ShortcutKeyEvent {
-  key: string
+  key?: string
   code?: string
   ctrlKey: boolean
   metaKey: boolean
@@ -230,10 +230,13 @@ export interface ShortcutKeyEvent {
   getModifierState?: (key: string) => boolean
 }
 export function eventShortcut(event: ShortcutKeyEvent): string | null {
+  const key = event.key
   if (
+    typeof key !== 'string' ||
+    !key ||
     event.isComposing ||
     event.getModifierState?.('AltGraph') ||
-    ['Dead', 'Process'].includes(event.key)
+    ['Dead', 'Process'].includes(key)
   )
     return null
   const codes: Record<string, string> = {
@@ -259,19 +262,18 @@ export function eventShortcut(event: ShortcutKeyEvent): string | null {
         ? code.slice(5)
         : codes[code]
   // 拉丁布局尊重实际按键（如QWERTZ的Y/Z）；非拉丁布局再用物理键作应用命令回退。
-  const named =
-    aliases[event.key.toLowerCase()] ??
-    [...keys].find((key) => key.toLowerCase() === event.key.toLowerCase())
+  const lower = key.toLowerCase()
+  const named = aliases[lower] ?? [...keys].find((candidate) => candidate.toLowerCase() === lower)
   const raw =
-    /^[a-z0-9]$/i.test(event.key) || punctuation.has(event.key)
-      ? event.key
-      : event.key === '−'
+    /^[a-z0-9]$/i.test(key) || punctuation.has(key)
+      ? key
+      : key === '−'
         ? '-'
-        : event.key === '+'
+        : key === '+'
           ? code === 'Equal'
             ? '='
             : 'Plus'
-          : (named ?? physical ?? event.key)
+          : (named ?? physical ?? key)
   if (['Control', 'Meta', 'Alt', 'Shift', 'Dead', 'Process', 'Unidentified'].includes(raw))
     return null
   return normalizeShortcut(

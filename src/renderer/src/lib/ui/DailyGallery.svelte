@@ -307,6 +307,7 @@
     at: number,
     inCorpus = true
   ): void {
+    if (wordHover.pinned) return
     const tk = sentence.tokens[at]
     if (!tk) return
     const r = resolverOf(src, sentence.languageId)
@@ -401,7 +402,7 @@
     return out
   }
   function hoverLexeme(e: MouseEvent, src: Source, id: Id | null): void {
-    if (!id) return
+    if (!id || wordHover.pinned) return
     useSource(src)
     wordHover.show(id, (e.currentTarget as HTMLElement).getBoundingClientRect())
   }

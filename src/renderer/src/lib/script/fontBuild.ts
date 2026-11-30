@@ -12,12 +12,8 @@
 import { parse, type ParsedFont } from 'opentype.js'
 import type { GlyphDrawing, Script } from '$lib/core/model'
 import { ASCENDER, DESCENDER, UNITS_PER_EM, drawnGlyphs } from './drawnFont'
-import {
-  commandsToContours,
-  drawingContours,
-  normalizeContours,
-  type GlyphContour
-} from './glyphGeometry'
+import { commandsToContours, normalizeContours, type GlyphContour } from './glyphGeometry'
+import { fontInkContours } from './glyphInk'
 import { writeTtf, type WriterGlyph } from './fontWriter'
 import { patchTtf } from './fontPatch'
 
@@ -103,7 +99,7 @@ export function buildScriptFontFull(
       drawn.map((d) => ({
         codepoint: d.codepoint,
         advance: Math.max(1, Math.round(d.drawing.advance || UNITS_PER_EM)),
-        contours: drawingContours(d.drawing)
+        contours: fontInkContours(d.drawing)
       })),
       { sourceUnitsPerEm: UNITS_PER_EM }
     )
@@ -174,7 +170,7 @@ function writeScriptFont(
       mapped: true,
       codepoints: [d.codepoint],
       advance: Math.max(1, Math.round(d.drawing.advance || UNITS_PER_EM)),
-      contours: drawingContours(d.drawing)
+      contours: fontInkContours(d.drawing)
     })
   // 按码位排，没码位的排到最后
   const order = (e: WriterGlyph): number => e.codepoints[0] ?? Number.MAX_SAFE_INTEGER

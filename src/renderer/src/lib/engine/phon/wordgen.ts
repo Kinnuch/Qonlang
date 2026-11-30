@@ -10,6 +10,7 @@
 import type { Language, PhonotacticLists } from '$lib/core/model'
 import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
 import { prepareClusterSplitIndex } from './clusterSplit'
+import { sampleClassTemplate, type ClassSyllableTemplate } from './classTemplate'
 import {
   SUPRASEGMENTAL_IGNORE,
   checkWord,
@@ -18,7 +19,8 @@ import {
   syllabify,
   type Syllable,
   type SyllableOptions,
-  parseTemplate
+  parseTemplate,
+  classSyllableTemplate
 } from './index'
 
 /** 词库里至少有这么多词才照着学 */
@@ -43,7 +45,12 @@ export interface WordGenOptions {
   /** 拼完整词后再分析；正写模式用当前多合字母表，跨成分的单位也要在此重新识别。 */
   analyze?: (word: string) => { segments: string[]; syllables: Syllable[] }
   validationPhonotactics?: PhonotacticLists
-  validationLimits?: { maxOnset?: number; maxCoda?: number }
+  validationLimits?: {
+    maxOnset?: number
+    maxCoda?: number
+    classTemplate?: ClassSyllableTemplate
+    templateInsensitive?: boolean
+  }
   componentKey?: (text: string) => string
   restoreComponent?: (text: string) => string
 }
@@ -235,13 +242,19 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   const want = Math.max(1, Math.floor(opts.count) || 1)
   const split = (x: string): string[] => (x ? segment(x, inventory) : [])
   const keyOf = opts.componentKey ?? canonicalG
+  const classTemplate = opts.validationLimits?.classTemplate ?? classSyllableTemplate(lang)
   const limits =
     lang.syllable.strategy === 'template' && lang.syllable.template
-      ? parseTemplate(lang.syllable.template)
+      ? { ...parseTemplate(lang.syllable.template, classTemplate), classTemplate }
       : undefined
   const boundary: Partial<SyllableOptions> =
     lang.syllable.strategy === 'template'
-      ? { ...limits, respectOnsetLimits: true, clusterSplits: lang.syllable.clusterSplits }
+      ? {
+          ...limits,
+          respectOnsetLimits: true,
+          clusterSplits: lang.syllable.clusterSplits,
+          classTemplate
+        }
       : {}
   const clusterSplitIndex = prepareClusterSplitIndex(boundary.clusterSplits)
   const parse = (text: string): Parsed => {
@@ -317,9 +330,29 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
       return true
     })
   }
-  const onsetItems = items(pt.onsets, seen.onset)
-  const nucleusItems = items(pt.nuclei, seen.nucleus)
-  const codaItems = items(pt.codas, seen.coda)
+  const classItems = (role: 'onset' | 'nucleus' | 'coda'): string[] =>
+    classTemplate && !classTemplate.issues.length
+      ? [
+          ...new Set(
+            classTemplate.slots
+              .filter((slot) => slot.role === role)
+              .flatMap((slot) =>
+                slot.members.map((member) => opts.restoreComponent?.(member) ?? member)
+              )
+          )
+        ]
+      : []
+  const available = (
+    list: string[],
+    learned: Set<string>,
+    role: 'onset' | 'nucleus' | 'coda'
+  ): string[] => {
+    const own = items(list, learned)
+    return own.length ? own : classItems(role)
+  }
+  const onsetItems = available(pt.onsets, seen.onset, 'onset')
+  const nucleusItems = available(pt.nuclei, seen.nucleus, 'nucleus')
+  const codaItems = available(pt.codas, seen.coda, 'coda')
   if (!nucleusItems.length) return []
 
   const weights = pt.weights ?? {}
@@ -405,12 +438,24 @@ export function generateNaturalWords(lang: Language, opts: WordGenOptions): Gene
   for (let t = 0; t < tries; t++) {
     const n = Number(draw(lenD, rand))
     const pieces: Syllable[] = []
-    for (let i = 0; i < n; i++)
-      pieces.push({
-        onset: split(draw(i === 0 ? onsetFirst : onsetRest, rand)),
-        nucleus: split(draw(nucleusD, rand)),
-        coda: split(draw(i === n - 1 ? codaLast : codaInner, rand))
-      })
+    for (let i = 0; i < n; i++) {
+      const custom = classTemplate ? sampleClassTemplate(classTemplate, rand, weights) : null
+      const restore = (members: string[]): string[] =>
+        members.map((member) => opts.restoreComponent?.(member) ?? member)
+      pieces.push(
+        custom
+          ? {
+              onset: restore(custom.onset),
+              nucleus: restore(custom.nucleus),
+              coda: restore(custom.coda)
+            }
+          : {
+              onset: split(draw(i === 0 ? onsetFirst : onsetRest, rand)),
+              nucleus: split(draw(nucleusD, rand)),
+              coda: split(draw(i === n - 1 ? codaLast : codaInner, rand))
+            }
+      )
+    }
     const ipa = pieces.flatMap((s) => [...s.onset, ...s.nucleus, ...s.coda]).join('')
     const { segs, sylls } = parse(ipa)
     const key = keyOf(ipa)

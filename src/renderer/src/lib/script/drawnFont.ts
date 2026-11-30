@@ -1,12 +1,12 @@
 /**
  * 手写字形 → 字体。字形表里画出来的字存成笔画（点列 + 粗细，字体单位，一个 em = 1000，基线 y = 0、向上为正），
- * 这里把每一笔描成轮廓：相邻两点之间一个矩形、每个点一个圆（圆头圆角），全都同一个绕向，叠在一起按非零规则填满；
- * 从字体载入或画板里拉出来的轮廓（contours）原样放进去。
+ * 圆头与交叠的笔画在生成字体前合并成连续墨迹，保留字形实际的内洞。
  * 生成的字体只含手写的那些字，挂在这套文字字体栈的最前面，别的字照旧回落到原来的字体。
  */
 import { Font, Glyph, Path } from 'opentype.js'
 import type { GlyphDrawing, Script } from '$lib/core/model'
-import { drawingContours, hasDrawingContent } from './glyphGeometry'
+import { hasDrawingContent } from './glyphGeometry'
+import { fontInkContours } from './glyphInk'
 
 export { simplify } from './glyphGeometry'
 
@@ -25,7 +25,7 @@ export const GUIDES = {
 /** 一个字的全部轮廓与笔画 → 字形轮廓 */
 export function drawingPath(drawing: GlyphDrawing): Path {
   const path = new Path()
-  for (const c of drawingContours(drawing)) {
+  for (const c of fontInkContours(drawing)) {
     for (const cmd of c.cmds) {
       if (cmd[0] === 'M') path.moveTo(cmd[1], cmd[2])
       else if (cmd[0] === 'L') path.lineTo(cmd[1], cmd[2])

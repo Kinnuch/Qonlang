@@ -28,6 +28,7 @@ import type { LayoutDim } from './layout'
 import { canonicalG } from '$lib/ipa/equivalence'
 import { boundMorpheme } from '$lib/core/morphemeSlots'
 import { createNucleusMatcher, prepareUnitMatcher } from '../phon/nuclei'
+import { compileClassSyllableTemplate, matchClassTemplateWord } from '../phon/classTemplate'
 
 export interface SlotDef {
   key: string
@@ -466,9 +467,25 @@ function resolveSlotAffix(
 }
 
 /** 与音系／SCA共用核边界；独立元音分别计数，显式复合单位与长度／组合附标保留。 */
-function syllableCount(text: string, units: string[], isVowel: (s: string) => boolean): number {
+function syllableCount(
+  text: string,
+  units: string[],
+  isVowel: (s: string) => boolean,
+  language: Language
+): number {
   const nuclei = new Set(units.filter(isVowel)),
     consonants = new Set(units.filter((unit) => !isVowel(unit)))
+  // 词缀计数在拼写域使用同一模板；只有整段确实匹配才采用，未匹配仍保留历史回退。
+  const template =
+    language.syllable.strategy === 'template'
+      ? compileClassSyllableTemplate(
+          language.syllable.template,
+          Object.fromEntries(language.classes.map((c) => [c.name, c.members])),
+          { nuclei: [...nuclei], consonants: [...consonants] }
+        )
+      : undefined
+  const matched = matchClassTemplateWord(text, template)
+  if (matched) return matched.syllables.length
   return syllableSpans(segment(text, units), createNucleusMatcher(nuclei, consonants).isNucleus, {
     nuclei,
     matchesNucleus: prepareUnitMatcher(nuclei).has
@@ -488,7 +505,7 @@ function stressAfterAffix(
   side: 'prefix' | 'suffix'
 ): void {
   const { units, isVowel } = unitsOf(ctx)
-  const n = syllableCount(form, units, isVowel)
+  const n = syllableCount(form, units, isVowel, ctx.language)
   const own = morpheme ? morphemeStress(ctx.project, morpheme) : undefined
   const cur: WordStress = { ...word.current }
   if (typeof cur.stress === 'number' && cur.stress !== 0) {

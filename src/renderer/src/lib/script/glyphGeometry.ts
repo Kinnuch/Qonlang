@@ -633,7 +633,7 @@ export function strokeContours(st: GlyphStroke): GlyphContour[] {
   return out
 }
 
-/** 一个字要进字体的全部轮廓：画好的轮廓原样，加上笔画描出来的 */
+/** 兼容旧描边方式。布尔运算精度不足时，仍可为这个字生成可用的后备轮廓。 */
 export function drawingContours(d: GlyphDrawing): GlyphContour[] {
   return [...(d.contours ?? []), ...d.strokes.flatMap(strokeContours)]
 }

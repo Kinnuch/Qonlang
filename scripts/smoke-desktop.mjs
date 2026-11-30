@@ -244,6 +244,25 @@ async function runDesktop() {
       return current
     }
     const nav = (name) => click('.nav-btn[title="' + name + '"]')
+    const enterTag = async (selector, value) => {
+      await click(selector)
+      await send('Input.insertText', { text: value })
+      for (const type of ['keyDown', 'keyUp']) {
+        await send('Input.dispatchKeyEvent', {
+          type,
+          key: 'Enter',
+          code: 'Enter',
+          windowsVirtualKeyCode: 13
+        })
+      }
+      await until(
+        'Array.from(document.querySelector(' +
+          JSON.stringify(selector) +
+          ').closest(".tags").querySelectorAll(".tagchip")).some(chip=>chip.textContent.trim()===' +
+          JSON.stringify(value) +
+          ')'
+      )
+    }
     phase = 'open a recent project'
     await click('[data-recent-card] .proj')
     phase = 'new sentence, punctuation input and continued editing'
@@ -285,6 +304,8 @@ async function runDesktop() {
     phase = 'remove a chosen sense, remove the last sense, and add another'
     await click('[data-add-entry]')
     await until('document.querySelectorAll("[data-sense-id]").length === 1')
+    await enterTag('.tags:has([data-badge-color="new-tag"]) input[list]', 'entry-check')
+    await enterTag('[data-sense-id] .tags input[list]', 'register-check')
     const senses = () =>
       evaluate('[...document.querySelectorAll("[data-sense-id]")].map(e=>e.dataset.senseId)')
     const [firstSense] = await senses()
@@ -324,6 +345,7 @@ async function runDesktop() {
     await click('#st-text')
     await send('Input.insertText', { text: 'still editable' })
     await until('document.querySelector("#st-text")?.value==="still editable"')
+    await enterTag('.inspector .tags input[list]', 'corpus-check')
     phase = 'native text-edit menu'
     popup = null
     await click('#st-text', 'right')
@@ -340,7 +362,7 @@ async function runDesktop() {
     )
     assert.deepEqual(errors, [])
     console.log(
-      'Passed: corpus punctuation and save, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
+      'Passed: corpus punctuation and save, tags and registers, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
     )
     app.exit(0)
   } catch (error) {

@@ -1,7 +1,7 @@
 import type { Language, Lexeme, Tone } from './model'
 import type { TonePhoneme, ToneSystem } from './toneModel'
 import { pitchUnits } from './pitchAccent'
-import { spellingUnits } from '$lib/engine/phon'
+import { spellingUnits, classSyllableTemplate } from '$lib/engine/phon'
 import { canonicalG } from '$lib/ipa/equivalence'
 
 interface Marker {
@@ -227,7 +227,7 @@ export function writtenWordTones(
     vowelUnits = spelling.units.filter(spelling.isVowel)
   const work: Language = {
     ...lang,
-    classes: [],
+    classes: classSyllableTemplate(lang) ? lang.classes : [],
     digraphs: [],
     phonemes: spelling.units.map((symbol, i) => ({
       id: `written-tone-${i}`,

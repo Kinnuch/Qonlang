@@ -256,7 +256,7 @@
                   style={badgeColorStyle(
                     h.morphemeType && project.settings.morphemeTypeColors?.[h.morphemeType]
                   )}>{h.kind}</span
-                >{/if}<span class="small muted">{h.note}</span>
+                >{/if}<span class="small muted" title={h.note}>{h.note}</span>
               {#if !localOnly && h.languageId !== languageId}<small
                   >{languageNames.get(h.languageId)}</small
                 >{/if}
@@ -353,6 +353,8 @@
     border: 0;
     border-radius: 4px;
     display: flex;
+    flex-wrap: wrap;
+    min-inline-size: 0;
     align-items: baseline;
     gap: 6px;
     text-align: start;
@@ -364,6 +366,23 @@
     background: var(--bg-hover);
   }
   .hit span.small {
+    flex: 1 1 12ch;
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .hit .badge {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    max-inline-size: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .hit strong,
+  .hit > small {
+    min-inline-size: 0;
+    max-inline-size: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;

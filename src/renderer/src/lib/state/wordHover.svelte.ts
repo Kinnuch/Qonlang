@@ -1,4 +1,6 @@
 import type { Analysis, Id, Project } from '$lib/core/model'
+import { HoverHold } from '$lib/ui/hoverHold'
+import { projectState } from './project.svelte'
 
 /** 悬浮卡底部可以点开的组成部分：语料里已确认的切分、词源里的来源等 */
 export interface HoverPart {
@@ -67,6 +69,15 @@ class WordHover {
    * 这时候再按「鼠标离开就收」处理就会闪没。钉住后只有点别处或按 Esc 才关。
    */
   pinned = $state(false)
+  /** 进度只记意图，固定时掠过邻项不先换内容。 */
+  pinPending = $state<{ index: number; serial: number } | null>(null)
+  pinRevision = $state(0)
+  private partHold = new HoverHold<{ part: HoverPart; index: number }>(
+    (value, serial) => {
+      this.pinPending = value ? { index: value.index, serial } : null
+    },
+    ({ part, index }) => this.pinPart(part, index)
+  )
   /** 分不出是哪一个时的候选（两个以上才用），挑中一个就交给 onPick */
   candidates = $state<HoverChoice[]>([])
   /**
@@ -84,11 +95,16 @@ class WordHover {
   private onPick: ((c: HoverChoice) => void) | null = null
   private showTimer: ReturnType<typeof setTimeout> | null = null
   private hideTimer: ReturnType<typeof setTimeout> | null = null
+  /** 查看/固定可跨只读项目；写入必须仍是当前可写工程。 */
+  get canAssign(): boolean {
+    const source = this.project ?? projectState.project
+    return !!this.assign && !!source && source === projectState.project && !source.meta.readOnly
+  }
 
   /** 稍等一下再换内容：鼠标只是划过去时不闪 */
   private open(fill: () => void): void {
     // 正在卡片里改词：路过别的词不抢走这张卡片（改到一半被换掉，挑的就是别的词了）
-    if (this.pinned && this.missing?.edit) return
+    if (this.pinned || this.missing?.edit) return
     this.cancel()
     this.pinned = false
     this.showTimer = setTimeout(() => {
@@ -162,13 +178,13 @@ class WordHover {
     const fn = this.onPick
     this.onPick = null
     this.candidates = []
-    fn?.(c)
+    if (this.canAssign) fn?.(c)
     this.swap(c)
   }
   /** 手动指定没找到的那个词（或那一段）：写进分析，卡片换成刚挑的 */
   choose(c: HoverChoice): void {
     const m = this.missing
-    if (!m || !this.assign) return
+    if (!m || !this.assign || !this.canAssign) return
     this.assign.onAssign(m.index, c)
     // 挑的是一种切法：列表里马上换成新的几段，卡片收起
     if (c.analysis) {
@@ -189,13 +205,13 @@ class WordHover {
    */
   chooseSense(senseIndex: number): void {
     const lexemeId = this.lexemeId
-    if (!this.assign || !lexemeId) return
+    if (!this.assign || !lexemeId || !this.canAssign) return
     this.assign.onAssign(this.partIndex, { lexemeId, senseIndex })
-    this.pinned = true
+    this.pin()
   }
   /** 卡片上点了铅笔：换成搜索框挑正确的词；index 为 null 是整个词，否则是切分里的第几段 */
   startEdit(index: number | null, label: string): void {
-    if (!this.assign) return
+    if (!this.assign || !this.canAssign) return
     this.cancel()
     this.candidates = []
     this.lexemeId = null
@@ -212,6 +228,8 @@ class WordHover {
     parts: HoverPart[],
     assign: HoverAssign
   ): void {
+    const source = this.project ?? projectState.project
+    if (!source || source !== projectState.project || source.meta.readOnly) return
     this.cancel()
     this.candidates = []
     this.lexemeId = null
@@ -246,6 +264,41 @@ class WordHover {
     this.partIndex = index
     this.pinned = true
   }
+  /** 未固定时先预览，已固定时只在满两秒后换到新成分。编辑期间不靠悬停丢掉搜索。 */
+  hoverPart(part: HoverPart, index: number): void {
+    this.keep()
+    this.cancelPartHover()
+    if (this.missing?.edit || (this.pinned && this.partIndex === index)) return
+    if (!part.lexemeId && !part.morphemeId && !part.missing) return
+    if (!this.pinned) this.previewPart(part, index)
+    this.partHold.start({ part, index })
+  }
+  cancelPartHover(): void {
+    this.partHold.cancel()
+  }
+  private previewPart(part: HoverPart, index: number): void {
+    this.candidates = []
+    this.lexemeId = part.lexemeId ?? null
+    this.morphemeId = part.morphemeId ?? null
+    this.missing = part.missing ? { label: part.label, index } : null
+    this.partIndex = index
+  }
+  pinPart(part: HoverPart, index: number): void {
+    this.cancel()
+    this.previewPart(part, index)
+    this.pin()
+  }
+  pin(): void {
+    this.cancel()
+    this.pinned = true
+    this.pinRevision++
+  }
+  togglePin(): void {
+    if (this.pinPending) return this.partHold.finish()
+    if (!this.pinned) return this.pin()
+    this.cancel()
+    this.pinned = false
+  }
   /**
    * 鼠标进了卡片：别收起，也别再换内容——
    * 从词挪到卡片的路上蹭到了别的词，那次悬浮还排着队，280ms 后会把卡片整个换掉。
@@ -257,10 +310,12 @@ class WordHover {
     this.hideTimer = null
   }
   hide(now = false): void {
+    this.cancelPartHover()
     if (this.pinned && !now) return
     if (this.showTimer) clearTimeout(this.showTimer)
     this.showTimer = null
     if (now) {
+      this.cancel()
       this.pinned = false
       this.clear()
       return
@@ -269,6 +324,7 @@ class WordHover {
     this.hideTimer = setTimeout(() => this.clear(), 220)
   }
   private clear(): void {
+    this.cancel()
     this.project = null
     this.opener = null
     this.editAt = null
@@ -282,6 +338,7 @@ class WordHover {
     this.rect = null
   }
   private cancel(): void {
+    this.cancelPartHover()
     if (this.showTimer) clearTimeout(this.showTimer)
     if (this.hideTimer) clearTimeout(this.hideTimer)
     this.showTimer = this.hideTimer = null

@@ -12,6 +12,14 @@ import type {
 } from '$lib/core/model'
 import { applyReplacements, type ParseOptions, type SyllableScheme } from '../sca/parse'
 import { templateClusterOnset, prepareClusterSplitIndex } from './clusterSplit'
+import {
+  compileClassSyllableTemplate,
+  matchClassTemplateWord,
+  classTemplateSpans,
+  retokenizeClassTemplate,
+  type ClassSyllableTemplate,
+  type ClassTemplateSyllable
+} from './classTemplate'
 import { inferFeatures } from '$lib/ipa/features'
 import { canonicalG, gEquivalent, hasEquivalentG } from '$lib/ipa/equivalence'
 import { recognizeStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
@@ -97,7 +105,9 @@ export interface WordToken {
 export function tokenizeWord(
   text: string,
   units: ReadonlySet<string>,
-  matches: (s: string) => boolean = (s) => hasEquivalentG(units, s)
+  matches: (s: string) => boolean = (s) => hasEquivalentG(units, s),
+  classTemplate?: ClassSyllableTemplate,
+  templateInsensitive = false
 ): WordToken[] {
   let maxLen = 1
   for (const u of units) maxLen = Math.max(maxLen, Array.from(u.normalize('NFD')).length)
@@ -123,7 +133,7 @@ export function tokenizeWord(
     }
     i++
   }
-  return out
+  return classTemplate ? retokenizeClassTemplate(out, classTemplate, templateInsensitive) : out
 }
 
 // ───────────────────────── 音节划分 ─────────────────────────
@@ -147,6 +157,8 @@ export interface SyllableOptions {
   respectOnsetLimits?: boolean
   clusterSplits?: readonly SyllableClusterSplit[]
   clusterSplitIndex?: ReadonlyMap<string, readonly number[]>
+  classTemplate?: ClassSyllableTemplate
+  templateInsensitive?: boolean
   /** 忽略的音段（如重音、长音、声调符号），保留在前一音段后 */
   ignore?: Set<string>
 }
@@ -158,7 +170,12 @@ export interface Syllable {
 }
 
 /** 解析 (C)(C)V(C) 一类模板：返回最大起首与尾音长度 */
-export function parseTemplate(template: string): { maxOnset: number; maxCoda: number } {
+export function parseTemplate(
+  template: string,
+  classTemplate?: ClassSyllableTemplate
+): { maxOnset: number; maxCoda: number } {
+  if (classTemplate && !classTemplate.issues.length)
+    return { maxOnset: classTemplate.maxOnset, maxCoda: classTemplate.maxCoda }
   const t = template.replace(/\s+/g, '')
   const vIdx = t.search(/V|N|\{[^}]*\}/)
   if (vIdx < 0) return { maxOnset: 2, maxCoda: 1 }
@@ -173,6 +190,7 @@ export interface SyllableSpan {
   nucleusStart: number
   nucleusEnd: number
   end: number
+  templateParts?: ClassTemplateSyllable['parts']
 }
 
 /**
@@ -194,10 +212,14 @@ export function syllableSpans(
     | 'matchesCoda'
     | 'clusterSplits'
     | 'clusterSplitIndex'
+    | 'classTemplate'
+    | 'templateInsensitive'
   > & {
     nuclei?: ReadonlySet<string>
   } = {}
 ): SyllableSpan[] {
+  const custom = classTemplateSpans(segs, opts.classTemplate, opts.templateInsensitive)
+  if (custom) return custom
   const nucleusIdx: number[] = []
   segs.forEach((s, i) => {
     if (isNucleus(s)) nucleusIdx.push(i)
@@ -273,6 +295,13 @@ export function syllabify(segments: string[], opts: SyllableOptions): Syllable[]
   const isN = createNucleusMatcher(opts.nuclei, opts.consonants).isNucleus
   const matchesNucleus = prepareUnitMatcher(opts.nuclei).has
   const segs = segments.filter((s) => !opts.ignore?.has(s))
+  const custom = matchClassTemplateWord(segs.join(''), opts.classTemplate, opts.templateInsensitive)
+  if (custom)
+    return custom.syllables.map((syllable) => ({
+      onset: [...syllable.parts.onset],
+      nucleus: [...syllable.parts.nucleus],
+      coda: [...syllable.parts.coda]
+    }))
   return syllableSpans(segs, isN, { ...opts, matchesNucleus }).map((sp) => ({
     onset: segs.slice(sp.start, sp.nucleusStart),
     nucleus: segs.slice(sp.nucleusStart, sp.nucleusEnd),
@@ -334,7 +363,7 @@ export function renderSyllables(
 // ───────────────────────── 配列检查 ─────────────────────────
 
 export interface Violation {
-  kind: 'illegal' | 'onset' | 'coda' | 'nucleus' | 'syllables'
+  kind: 'illegal' | 'onset' | 'coda' | 'nucleus' | 'syllables' | 'template'
   detail: string
 }
 
@@ -342,10 +371,20 @@ export function checkWord(
   segments: string[],
   sylls: Syllable[],
   pt: Phonotactics,
-  limits: { maxOnset?: number; maxCoda?: number } = {}
+  limits: {
+    maxOnset?: number
+    maxCoda?: number
+    classTemplate?: ClassSyllableTemplate
+    templateInsensitive?: boolean
+  } = {}
 ): Violation[] {
   const out: Violation[] = []
   const joined = segments.join('')
+  if (
+    limits.classTemplate &&
+    !matchClassTemplateWord(joined, limits.classTemplate, limits.templateInsensitive)
+  )
+    out.push({ kind: 'template', detail: limits.classTemplate.source })
   for (const ill of pt.illegal)
     if (ill && canonicalG(joined).includes(canonicalG(ill)))
       out.push({ kind: 'illegal', detail: ill })
@@ -504,6 +543,36 @@ export function syllableOnsets(lang: Language): readonly string[] {
     : lang.phonotactics.onsets
 }
 
+const classTemplates = new WeakMap<
+  Language,
+  { key: string; template: ClassSyllableTemplate | undefined }
+>()
+export function classSyllableTemplate(lang: Language): ClassSyllableTemplate | undefined {
+  if (lang.syllable.strategy !== 'template' || !/\{|[ABD-MO-UW-Z]/u.test(lang.syllable.template))
+    return undefined
+  const aliases = lang.digraphs
+    .filter((d) => d.from && d.to)
+    .map((d) => [d.from, d.to] as [string, string])
+    .sort((a, b) => b[0].length - a[0].length)
+  const classes = Object.fromEntries(
+      lang.classes.map((c) => [
+        c.name,
+        c.members.map((member) => applyReplacements(member, aliases, true))
+      ])
+    ),
+    nuclei = [...nucleusSet(lang)],
+    consonants = [...consonantSet(lang)]
+  const key = JSON.stringify([lang.syllable.template, classes, nuclei, consonants]),
+    hit = classTemplates.get(lang)
+  if (hit?.key === key) return hit.template
+  const template = compileClassSyllableTemplate(lang.syllable.template, classes, {
+    nuclei,
+    consonants
+  })
+  classTemplates.set(lang, { key, template })
+  return template
+}
+
 function syllableScheme(lang: Language, replacements: [string, string][]): SyllableScheme {
   const nuclei = nucleusSet(lang)
   const consonants = consonantSet(lang)
@@ -513,7 +582,7 @@ function syllableScheme(lang: Language, replacements: [string, string][]): Sylla
     for (const m of c.members) if (Array.from(m).length > 1) units.add(m)
   const tpl =
     lang.syllable.strategy === 'template' && lang.syllable.template
-      ? parseTemplate(lang.syllable.template)
+      ? parseTemplate(lang.syllable.template, classSyllableTemplate(lang))
       : null
   return {
     units: [...units].filter(Boolean),
@@ -525,6 +594,7 @@ function syllableScheme(lang: Language, replacements: [string, string][]): Sylla
         ? [...lang.phonotactics.codas]
         : [],
     clusterSplits: lang.syllable.strategy === 'template' ? lang.syllable.clusterSplits : undefined,
+    classTemplate: classSyllableTemplate(lang),
     maxOnset: tpl ? tpl.maxOnset : null,
     maxCoda: tpl ? tpl.maxCoda : null,
     ...(lang.syllable.strategy === 'template' ? { respectOnsetLimits: true } : {})
@@ -659,16 +729,26 @@ export function analyzeWord(
   lang: Language,
   ipa: string,
   project?: Project
-): { segments: string[]; syllables: Syllable[]; stress: number; text: string } {
+): {
+  segments: string[]
+  syllables: Syllable[]
+  stress: number
+  text: string
+  templateMatched?: boolean
+} {
   ipa = recognizeStressSymbols(ipa, stressSymbols(lang, project))
   const nuclei = nucleusSet(lang)
   const inventory = new Set([...lang.phonemes.map((p) => p.symbol), ...nuclei])
   const consonants = consonantSet(lang)
   const isN = createNucleusMatcher(nuclei, consonants).isNucleus
   const units = prepareUnitMatcher(inventory)
+  const classTemplate = lang.syllable.enabled ? classSyllableTemplate(lang) : undefined
+  let templateMatched: boolean | undefined = classTemplate
+    ? !classTemplate.issues.length
+    : undefined
   const tpl =
     lang.syllable.strategy === 'template' && lang.syllable.template
-      ? parseTemplate(lang.syllable.template)
+      ? parseTemplate(lang.syllable.template, classTemplate)
       : { maxOnset: Infinity, maxCoda: Infinity }
   const aliases = lang.digraphs
     .filter((rule) => rule.from && rule.to)
@@ -677,6 +757,7 @@ export function analyzeWord(
   const normalizeCluster = (text: string): string => applyReplacements(text, aliases, true)
   const opts = {
     nuclei,
+    classTemplate,
     matchesNucleus: prepareUnitMatcher(nuclei).has,
     onsets: syllableOnsets(lang).length
       ? new Set(syllableOnsets(lang).map(normalizeCluster))
@@ -708,15 +789,25 @@ export function analyzeWord(
   const flush = (sep: string): void => {
     const from = syllables.length
     if (segs.length) {
-      const spans = lang.syllable.enabled
+      if (classTemplate && !matchClassTemplateWord(segs.join(''), classTemplate))
+        templateMatched = false
+      const spans: SyllableSpan[] = lang.syllable.enabled
         ? syllableSpans(segs, isN, opts)
         : [{ start: 0, nucleusStart: 0, nucleusEnd: segs.length, end: segs.length }]
       for (const sp of spans)
-        syllables.push({
-          onset: segs.slice(sp.start, sp.nucleusStart),
-          nucleus: segs.slice(sp.nucleusStart, sp.nucleusEnd),
-          coda: segs.slice(sp.nucleusEnd, sp.end)
-        })
+        syllables.push(
+          sp.templateParts
+            ? {
+                onset: [...sp.templateParts.onset],
+                nucleus: [...sp.templateParts.nucleus],
+                coda: [...sp.templateParts.coda]
+              }
+            : {
+                onset: segs.slice(sp.start, sp.nucleusStart),
+                nucleus: segs.slice(sp.nucleusStart, sp.nucleusEnd),
+                coda: segs.slice(sp.nucleusEnd, sp.end)
+              }
+        )
       for (const [at, mark] of marks) {
         const k = spans.findIndex((sp) => at < sp.end)
         const idx = from + (k < 0 ? spans.length - 1 : k)
@@ -730,7 +821,7 @@ export function analyzeWord(
     segs = []
     marks = []
   }
-  for (const tk of tokenizeWord(ipa, inventory, units.has)) {
+  for (const tk of tokenizeWord(ipa, inventory, units.has, classTemplate)) {
     if (tk.kind === 'seg') segs.push(tk.text)
     else if (tk.kind === 'mark') marks.push([segs.length, tk.text])
     else if (tk.kind === 'sep' || tk.kind === 'space') flush(tk.text)
@@ -754,7 +845,13 @@ export function analyzeWord(
       return renderSyllables(syllables.slice(c.from, c.to), primary - c.from, second) + c.sep
     })
     .join('')
-  return { segments, syllables, stress: primary, text }
+  return {
+    segments,
+    syllables,
+    stress: primary,
+    text,
+    ...(templateMatched !== undefined ? { templateMatched } : {})
+  }
 }
 
 export const SYLLABLE_MARKS = 'OsKU2WC8G'

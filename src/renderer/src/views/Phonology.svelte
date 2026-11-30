@@ -37,6 +37,7 @@
   import { consonantCellPossible, emptyConsonantSymbol, consonantName } from '$lib/ipa/data'
   import {
     analyzeWord,
+    classSyllableTemplate,
     checkWord,
     languageParseOptions,
     phonemeFeatures,
@@ -607,6 +608,7 @@
   /** 划音节、标重音：选了自定义重音的先按重音规则标上（音标里已经带 ˈ 的不动） */
   const analyze = (ipa: string, word?: WordStress): string =>
     lang ? analyzeWord(lang, stressWord(lang, ipa, word, project), project).text : ipa
+  const classTemplate = $derived(lang ? classSyllableTemplate(lang) : undefined)
   const syllResults = $derived.by(() => {
     if (!lang) return []
     return syllTest
@@ -614,7 +616,8 @@
       .filter(Boolean)
       .map((w) => {
         const ipa = syllInput === 'spelling' ? spellToIpa(lang!, primaryOrtho, w) : w
-        return { w, ipa, out: analyze(ipa) }
+        const result = analyzeWord(lang!, stressWord(lang!, ipa, undefined, project), project)
+        return { w, ipa, out: result.text, templateMatched: result.templateMatched }
       })
   })
   const sampleAnalyses = $derived.by(() => {
@@ -1433,7 +1436,8 @@
             </select></label
           >
           <label class="field"
-            ><span>{t('phonology.template')}</span><input
+            ><span>{t('phonology.template')}<HelpDot tip={t('classSyllableTemplate.help')} /></span
+            ><input
               class="input mono"
               placeholder="(C)(C)V(C)"
               data-syllable-template
@@ -1443,36 +1447,58 @@
           >
         </div>
         {#if lang.syllable.strategy === 'template'}
-          <label class="row check small" data-syllable-onset-whitelist>
-            <input
-              type="checkbox"
-              checked={lang.syllable.useOnsetWhitelist === true}
+          {#if classTemplate}
+            <div class="small" data-class-syllable-template>
+              {#if classTemplate.issues.length}
+                {#each classTemplate.issues as issue (issue.code + ':' + (issue.name ?? ''))}
+                  <p class="warning" role="status">
+                    {t(`classSyllableTemplate.${issue.code}`, { name: issue.name ?? '' })}
+                  </p>
+                {/each}
+              {:else}
+                <p class="muted">
+                  {t('classSyllableTemplate.members')}: {classTemplate.slots
+                    .map(
+                      (slot) =>
+                        `${slot.name} × ${slot.members.length}${slot.required ? '' : ` (${t('classSyllableTemplate.optional')})`}`
+                    )
+                    .join(' · ')}
+                </p>
+              {/if}
+            </div>
+          {/if}
+          {#if !classTemplate}
+            <label class="row check small" data-syllable-onset-whitelist>
+              <input
+                type="checkbox"
+                checked={lang.syllable.useOnsetWhitelist === true}
+                disabled={projectState.readOnly}
+                onchange={(e) => {
+                  lang.syllable.useOnsetWhitelist = e.currentTarget.checked
+                  touch()
+                }}
+              />
+              {t('phonology.templateOnsets')}<HelpDot tip={t('phonology.templateOnsetsHint')} />
+            </label>
+            <label class="row check small"
+              ><input
+                type="checkbox"
+                data-syllable-coda-whitelist
+                checked={lang.syllable.useCodaWhitelist === true}
+                disabled={projectState.readOnly}
+                onchange={(event) => {
+                  lang!.syllable.useCodaWhitelist = event.currentTarget.checked
+                  touch()
+                }}
+              />{t('syllableClusters.codas')}</label
+            >
+            <SyllableClustersEditor
+              language={lang}
+              samples={syllResults.map((row) => row.ipa)}
               disabled={projectState.readOnly}
-              onchange={(e) => {
-                lang.syllable.useOnsetWhitelist = e.currentTarget.checked
-                touch()
-              }}
+              onchange={touch}
             />
-            {t('phonology.templateOnsets')}<HelpDot tip={t('phonology.templateOnsetsHint')} />
-          </label>
-          <label class="row check small"
-            ><input
-              type="checkbox"
-              data-syllable-coda-whitelist
-              checked={lang.syllable.useCodaWhitelist === true}
-              disabled={projectState.readOnly}
-              onchange={(event) => {
-                lang!.syllable.useCodaWhitelist = event.currentTarget.checked
-                touch()
-              }}
-            />{t('syllableClusters.codas')}</label
-          >
-          <SyllableClustersEditor
-            language={lang}
-            samples={syllResults.map((row) => row.ipa)}
-            disabled={projectState.readOnly}
-            onchange={touch}
-          />
+          {/if}
         {/if}
       </section>
       <section class="block">
@@ -1646,12 +1672,15 @@
               >{#each syllResults as r, ri (ri)}<tr
                   ><td class="data">{r.w}</td>{#if syllInput === 'spelling'}<td class="data muted"
                       >{#if r.ipa !== r.w}<StressText text={r.ipa} />{/if}</td
-                    >{/if}<td class="data out"
+                    >{/if}<td class="data out" data-syllable-output
                     ><StressText
                       text={r.out}
                       language={lang}
                       {project}
-                    />{#if lang.prosody.type === 'pitch' || lang.prosody.type === 'tone'}<PitchContour
+                    />{#if r.templateMatched === false}<span
+                        class="small warning"
+                        data-class-template-unmatched>{t('classSyllableTemplate.unmatched')}</span
+                      >{/if}{#if lang.prosody.type === 'pitch' || lang.prosody.type === 'tone'}<PitchContour
                         language={lang}
                         ipa={r.ipa}
                         {project}
@@ -1692,7 +1721,12 @@
         <div class="row">
           <h3 class="grow">
             {t('phonology.phonotactics')}
-            <HelpDot tip={t('phonology.generationModeHint') + '\n' + t('generationFold.hint')} />
+            <HelpDot
+              tip={t('phonology.generationModeHint') +
+                '\n' +
+                t('generationFold.hint') +
+                (classTemplate ? '\n' + t('classSyllableTemplate.generation') : '')}
+            />
           </h3>
           <div class="seg" data-generation-mode>
             <button
@@ -1786,7 +1820,10 @@
                 >{#each violations.slice(0, 200) as v, vi (vi)}<tr
                     ><td class="data">{v.lemma}</td><td class="data muted">{v.ipa}</td><td
                       >{#each v.v as x, i (i)}<span class="badge warn"
-                          >{t(`phonology.violation.${x.kind}`)} {x.detail}</span
+                          >{x.kind === 'template'
+                            ? t('classSyllableTemplate.violation')
+                            : t(`phonology.violation.${x.kind}`)}
+                          {x.detail}</span
                         >{/each}</td
                     ></tr
                   >{/each}</tbody
