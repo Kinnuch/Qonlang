@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.5 · unreleased
 
 - Syllable templates accept named sound classes. For example, `(I)F` matches an optional onset from I and a required rime from F, with multigraph class members matched as units.
 - Orthography-to-IPA conversion decodes internal multigraph aliases again. The word generator still applies multigraph declarations to the final spelling.
