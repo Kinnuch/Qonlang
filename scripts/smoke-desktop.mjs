@@ -94,6 +94,7 @@ async function runDesktop() {
   const errors = []
   let editing = null,
     recording = false,
+    observedIgnore = null,
     writes = 0,
     inspectState = null
   const report = {
@@ -101,7 +102,11 @@ async function runDesktop() {
     arch: process.arch,
     nativeChecks: [],
     nativeEvents: [],
+    nativeSelections: [],
     editingEvents: [],
+    captureEvents: [],
+    ignoreEvents: [],
+    inputEvents: [],
     native: null,
     startup: null
   }
@@ -129,10 +134,18 @@ async function runDesktop() {
           .then((value) => {
             if (channel === 'app:setTextEditing') {
               editing = { ...args[1] }
-              report.editingEvents.push(editing)
+              report.editingEvents.push({ at: Date.now(), phase, editing, ignore: observedIgnore })
               if (report.editingEvents.length > 100) report.editingEvents.shift()
-            } else if (channel === 'app:shortcutCapture') recording = args[1] === true
-            else if (value?.ok && args[1] === path.join(dir, 'sample.laim.json')) writes++
+            } else if (channel === 'app:shortcutCapture') {
+              recording = args[1] === true
+              report.captureEvents.push({
+                at: Date.now(),
+                phase,
+                recording,
+                ignore: observedIgnore
+              })
+              if (report.captureEvents.length > 100) report.captureEvents.shift()
+            } else if (value?.ok && args[1] === path.join(dir, 'sample.laim.json')) writes++
           })
           .catch(() => {})
       return result
@@ -169,6 +182,37 @@ async function runDesktop() {
   }
   app.on('browser-window-created', (_event, window) => {
     win = window
+    // Observe the real product setter, never set the routing policy from the test.
+    const setIgnore = win.webContents.setIgnoreMenuShortcuts.bind(win.webContents)
+    win.webContents.setIgnoreMenuShortcuts = (ignore) => {
+      const result = setIgnore(ignore)
+      observedIgnore = ignore
+      report.ignoreEvents.push({ at: Date.now(), phase, ignore, editing, recording })
+      if (report.ignoreEvents.length > 150) report.ignoreEvents.shift()
+      return result
+    }
+    win.webContents.on('before-input-event', (_event, input) => {
+      const observed = {
+        at: Date.now(),
+        phase,
+        type: input.type,
+        key: input.key,
+        code: input.code,
+        meta: input.meta,
+        control: input.control,
+        shift: input.shift,
+        alt: input.alt,
+        editing,
+        recording,
+        ignoreBefore: observedIgnore,
+        ignoreAfter: null
+      }
+      report.inputEvents.push(observed)
+      if (report.inputEvents.length > 150) report.inputEvents.shift()
+      queueMicrotask(() => {
+        observed.ignoreAfter = observedIgnore
+      })
+    })
     win.webContents.on('context-menu', (_e, p) => {
       nativeContext = {
         x: p.x,
@@ -470,6 +514,7 @@ async function runDesktop() {
         wait,
         editingState: () => editing,
         captureState: () => recording,
+        ignoreState: () => observedIgnore,
         writeState: () => writes,
         setPhase: (value) => {
           phase = value
@@ -480,6 +525,12 @@ async function runDesktop() {
         onNativeEvent: (value) => {
           report.nativeEvents.push(value)
           if (report.nativeEvents.length > 100) report.nativeEvents.shift()
+        },
+        onSelection: (value) => {
+          report.nativeSelections.push(value)
+        },
+        onFailureState: (value) => {
+          report.nativeFailure = value
         }
       })
       console.log(
@@ -502,6 +553,14 @@ async function runDesktop() {
     writeReport(false, String(error))
     console.error('Failed during ' + phase, error)
     console.error('Desktop state: ' + JSON.stringify(report.failureState))
+    if (report.nativeFailure) {
+      console.error('Native editor failure: ' + JSON.stringify(report.nativeFailure))
+      console.error('Last native key: ' + JSON.stringify(report.nativeEvents.at(-1)))
+      console.error('Recent editing IPC: ' + JSON.stringify(report.editingEvents.slice(-8)))
+      console.error('Recent capture IPC: ' + JSON.stringify(report.captureEvents.slice(-8)))
+      console.error('Recent ignore policy: ' + JSON.stringify(report.ignoreEvents.slice(-12)))
+      console.error('Recent Chromium input: ' + JSON.stringify(report.inputEvents.slice(-12)))
+    }
     if (process.env.GITHUB_ACTIONS === 'true') {
       const message = (phase + ': ' + error.message).split(/\r?\n/)[0].replaceAll('%', '%25')
       console.error('::error title=Desktop interaction check::' + message)

@@ -24,7 +24,7 @@ import { SUPPORT_PAYMENT_MODE } from '../shared/support-mode'
 import { validContextMenu } from '../shared/context-menu'
 import { installMacZoomOut } from './mac-zoom'
 import { nextZoomLevel } from '../shared/view-zoom'
-import { installShortcutRouting } from './shortcut-routing'
+import { installShortcutRouting, resetMenuShortcutState } from './shortcut-routing'
 import { applicationMenuAccelerator, setTextEditing } from './editing-shortcuts'
 import {
   nativeAccelerator,
@@ -1192,9 +1192,11 @@ function registerIpc(): void {
   })
   ipcMain.handle('app:shortcutCapture', (_e, active: unknown) => {
     shortcutRecording = active === true
+    if (mainWindow) resetMenuShortcutState(mainWindow.webContents)
   })
   ipcMain.handle('app:setTextEditing', ({ sender }, state: unknown) => {
-    if (sender === mainWindow?.webContents) setTextEditing(sender, state)
+    if (sender === mainWindow?.webContents && setTextEditing(sender, state))
+      resetMenuShortcutState(sender)
   })
   ipcMain.handle('app:viewZoom', ({ sender }, action: unknown) => {
     if (action === 'zoomIn' || action === 'zoomOut' || action === 'zoomReset')

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
-import { installShortcutRouting } from '../../src/main/shortcut-routing'
+import { installShortcutRouting, resetMenuShortcutState } from '../../src/main/shortcut-routing'
 import type { ShortcutOverrides } from '../../src/shared/shortcuts'
 function harness(
   config: ShortcutOverrides = {},
@@ -28,6 +28,14 @@ function harness(
   )
   return {
     contents,
+    capture: (active: boolean) => {
+      recording = active
+      resetMenuShortcutState(contents as unknown as WebContents)
+    },
+    focus: (state: { editable: boolean; selectedText: boolean }) => {
+      Object.assign(editing, state)
+      resetMenuShortcutState(contents as unknown as WebContents)
+    },
     input: (extra: Record<string, unknown>) => {
       const event = { preventDefault: vi.fn() }
       handle(event, {
@@ -108,5 +116,67 @@ describe('原生菜单只显示应用键，renderer唯一分派', () => {
     const windows = harness({}, false, false, { editable: true, selectedText: false })
     windows.input({ key: 'c', code: 'KeyC' })
     expect(windows.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+  })
+  it('Mac录制F6完成后立即复位，不必等待下一次before-input', () => {
+    const h = harness({ undo: ['F6'] }, false, true, { editable: true, selectedText: false })
+    h.capture(true)
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.input({ key: 'F6', code: 'F6', control: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    const calls = h.contents.setIgnoreMenuShortcuts.mock.calls.length
+    h.capture(false)
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenCalledTimes(calls + 1)
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    h.input({ key: 'a', code: 'KeyA', meta: true, control: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+  })
+  it('Mac焦点进入/离开和正文选区变化清除旧键屏蔽，下一keydown仍重新按范围分派', () => {
+    const h = harness({}, false, true)
+    const managed = () => h.input({ key: 'z', code: 'KeyZ', meta: true, control: false })
+    managed()
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.focus({ editable: true, selectedText: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    managed()
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    h.focus({ editable: false, selectedText: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    managed()
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.focus({ editable: false, selectedText: true })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    h.input({ key: 'c', code: 'KeyC', meta: true, control: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    managed()
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+  })
+  it('Mac松键清掉单键决定，录键和IME期间的场景同步仍保持屏蔽', () => {
+    const h = harness({}, false, true)
+    h.input({ key: 'z', code: 'KeyZ', meta: true, control: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.input({ type: 'keyUp', key: 'z', code: 'KeyZ', meta: true, control: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+    h.capture(true)
+    h.focus({ editable: true, selectedText: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.input({ key: 'Process', code: 'KeyA', isComposing: true })
+    h.capture(false)
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.focus({ editable: true, selectedText: true })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    h.input({ type: 'keyUp', key: 'Process', code: 'KeyA', isComposing: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
+  })
+  it('Windows/Linux不增加场景复位，也保留原keyup策略', () => {
+    const h = harness({}, false, false)
+    h.input({ key: 'z', code: 'KeyZ' })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
+    const calls = h.contents.setIgnoreMenuShortcuts.mock.calls.length
+    h.capture(true)
+    h.capture(false)
+    h.focus({ editable: true, selectedText: false })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenCalledTimes(calls)
+    h.input({ type: 'keyUp', key: 'z', code: 'KeyZ' })
+    expect(h.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(true)
   })
 })

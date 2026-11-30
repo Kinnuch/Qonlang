@@ -18,16 +18,41 @@ export async function smokeMacShortcuts({
   wait,
   editingState,
   captureState,
+  ignoreState,
   writeState,
-  setPhase,
+  setPhase: publishPhase,
   onCheck,
-  onNativeEvent
+  onNativeEvent,
+  onSelection,
+  onFailureState
 }) {
   const checks = [],
     windows = new Set()
   let keyCount = 0,
     eventCount = 0,
-    clipboardRestored = false
+    clipboardRestored = false,
+    activeEditor = null,
+    phase = 'Cocoa native keyboard'
+  const setPhase = (value) => {
+    phase = value
+    publishPhase(value)
+  }
+  // Only the isolated public fixture and QA probe editor are inspected here.
+  const editorState = async () => ({
+    at: new Date().toISOString(),
+    main: { editing: editingState(), recording: captureState(), ignore: ignoreState() },
+    renderer: await evaluate(`(()=>{
+      const e=${activeEditor ? `document.querySelector(${JSON.stringify(activeEditor)})` : 'null'},a=document.activeElement,s=window.getSelection();
+      const input=e instanceof HTMLInputElement||e instanceof HTMLTextAreaElement;
+      const value=e?(input?e.value:e.textContent):null;
+      let start=input?e.selectionStart:null,end=input?e.selectionEnd:null;
+      const inside=!!e&&!!s?.rangeCount&&e.contains(s.anchorNode)&&e.contains(s.focusNode);
+      if(!input&&inside){const r=s.getRangeAt(0),before=document.createRange();before.selectNodeContents(e);before.setEnd(r.startContainer,r.startOffset);start=before.toString().length;end=start+r.toString().length}
+      return {focused:document.hasFocus(),active:a?{tag:a.tagName,id:a.id,editable:a.isContentEditable}:null,
+        editor:e?{selector:${JSON.stringify(activeEditor)},value:value?.slice(0,2000),length:value?.length,selectionStart:start,selectionEnd:end,
+          selectionDirection:input?e.selectionDirection:null,selected:(input?e.value.slice(start,end):inside?s.toString():'').slice(0,2000),selectionInside:input?document.activeElement===e:inside}:null}
+    })()`)
+  })
   const check = (name, condition) => {
     assert.ok(condition, name)
     const result = { name, passed: true }
@@ -40,7 +65,28 @@ export async function smokeMacShortcuts({
       (modifiers.shift ? 2 : 0) |
       (modifiers.alt ? 4 : 0) |
       (modifiers.control ? 8 : 0)
+    const chord = [
+      mask & 1 && 'Cmd',
+      mask & 2 && 'Shift',
+      mask & 4 && 'Alt',
+      mask & 8 && 'Ctrl',
+      name.toUpperCase()
+    ]
+      .filter(Boolean)
+      .join('+')
+    publishPhase(phase + ' / ' + chord)
+    const event = {
+      index: keyCount + 1,
+      key: name,
+      mask,
+      chord,
+      phase,
+      before: await editorState(),
+      after: null
+    }
+    onNativeEvent?.(event)
     const evidence = native.sendKey(name, mask)
+    Object.assign(event, evidence)
     assert.ok(
       evidence.keyWindow && evidence.applicationMenu,
       'AppKit key/window/menu routing unavailable'
@@ -48,20 +94,41 @@ export async function smokeMacShortcuts({
     windows.add(evidence.windowNumber)
     keyCount++
     eventCount += evidence.eventCount
-    onNativeEvent?.({ key: name, mask, ...evidence })
-    await delay(20)
+    // Yield to Chromium without guessing when a text command completed. Every edit
+    // below waits for its actual value or selection before sending the next command.
+    await evaluate('new Promise(resolve=>requestAnimationFrame(()=>resolve(true)))')
+    event.after = await editorState()
+    return event
   }
-  const type = async (text) => {
-    for (const letter of text) await key(letter === ' ' ? 'space' : letter, { command: false })
+  const type = async (text, selector, prefix = '') => {
+    for (const letter of text) {
+      await key(letter === ' ' ? 'space' : letter, { command: false })
+      prefix += letter
+      await expectValue(selector, prefix)
+    }
   }
-  const selected = (selector) =>
-    evaluate(
-      `(()=>{const e=document.querySelector(${JSON.stringify(selector)});return e instanceof HTMLInputElement||e instanceof HTMLTextAreaElement?e.value.slice(e.selectionStart,e.selectionEnd):window.getSelection()?.toString()})()`
-    )
   const expectValue = (selector, text) =>
     until(
       `(()=>{const e=document.querySelector(${JSON.stringify(selector)});return (e instanceof HTMLInputElement||e instanceof HTMLTextAreaElement?e.value:e.textContent)===${JSON.stringify(text)}})()`
     )
+  const selectAll = async (selector, stage) => {
+    setPhase(stage + ': select all before replacement')
+    const value = await evaluate(
+      `(()=>{const e=document.querySelector(${JSON.stringify(selector)});return e instanceof HTMLInputElement||e instanceof HTMLTextAreaElement?e.value:e.textContent})()`
+    )
+    const event = await key('a')
+    await wait(async () => {
+      const state = (await editorState()).renderer.editor
+      return (
+        state?.selectionInside &&
+        state.selectionStart === 0 &&
+        state.selectionEnd === value.length &&
+        state.selected === value
+      )
+    }, 'native Cmd+A selected the complete editor value')
+    event.completed = await editorState()
+    onSelection?.({ phase, keyIndex: event.index, before: event.before, selected: event.completed })
+  }
   const context = (editable, selectedText) =>
     wait(() => {
       const state = editingState()
@@ -105,42 +172,51 @@ export async function smokeMacShortcuts({
       `(()=>{window.getSelection()?.removeAllRanges();document.querySelector('#native-key-probes')?.remove();return true})()`
     )
   const editCase = async (label, target, host = target) => {
-    setPhase('Cocoa text editing: ' + label)
+    const stage = 'Cocoa text editing: ' + label
+    activeEditor = host
+    setPhase(stage + ': focus')
     await click(target)
     await context(true)
-    await key('a')
-    await type('alpha')
-    await expectValue(host, 'alpha')
-    await key('a')
-    await wait(async () => (await selected(host)) === 'alpha', 'native select all')
+    await selectAll(host, stage + ': initial text')
+    setPhase(stage + ': type alpha')
+    await type('alpha', host)
+    await selectAll(host, stage + ': copy source')
     clipboard.writeText('native-copy-sentinel')
+    setPhase(stage + ': Cmd+C copies alpha')
     await key('c')
     await wait(() => clipboard.readText() === 'alpha', 'native system copy')
+    setPhase(stage + ': Cmd+X removes alpha')
     await key('x')
     await expectValue(host, '')
     check(
       label + ': Cmd+A/C/X use selection and the system clipboard',
       clipboard.readText() === 'alpha'
     )
+    setPhase(stage + ': Cmd+Z restores cut alpha')
     await key('z')
     await expectValue(host, 'alpha')
+    setPhase(stage + ': Cmd+Shift+Z redoes cut')
     await key('z', { shift: true })
     await expectValue(host, '')
-    await type('beta')
-    await expectValue(host, 'beta')
+    setPhase(stage + ': type beta after redo')
+    await type('beta', host)
     check(label + ': native undo/Shift-redo still accepts typing', true)
-    await key('a')
+    await selectAll(host, stage + ': paste over beta')
+    setPhase(stage + ': Cmd+V replaces beta with alpha')
     await key('v')
     await expectValue(host, 'alpha')
+    setPhase(stage + ': Cmd+Z restores pasted-over beta')
     await key('z')
     await expectValue(host, 'beta')
+    setPhase(stage + ': Cmd+Y redoes paste of alpha')
     await key('y')
     await expectValue(host, 'alpha')
-    await type('q')
-    await expectValue(host, 'alphaq')
+    setPhase(stage + ': type q after Cmd+Y')
+    await type('q', host, 'alpha')
     check(label + ': Cmd+V/Z/Y redo still accepts typing', true)
   }
   const readonlyCopy = async (selector, text) => {
+    activeEditor = selector
     await click(selector)
     await evaluate(
       `(()=>{const e=document.querySelector(${JSON.stringify(selector)}),r=document.createRange();r.selectNodeContents(e);const s=window.getSelection();s.removeAllRanges();s.addRange(r);return true})()`
@@ -153,6 +229,7 @@ export async function smokeMacShortcuts({
     await evaluate('window.getSelection()?.removeAllRanges()')
   }
   const settings = async () => {
+    activeEditor = null
     await removePanel()
     await nav('Settings')
     await until('!!document.querySelector("[data-shortcut-settings]")')
@@ -293,6 +370,9 @@ export async function smokeMacShortcuts({
     await editCase('input after record copy rebound', '#native-input')
     await removePanel()
     check('all native events stayed in one own key window', windows.size === 1)
+  } catch (error) {
+    onFailureState?.({ phase, state: await editorState().catch(() => null) })
+    throw error
   } finally {
     native.restoreClipboard()
     clipboardRestored = true
