@@ -5,18 +5,23 @@ import {
   isEditableTarget,
   matchesShortcut,
   nativeTextShortcut,
-  shortcutCapture
+  shortcutCapture,
+  shortcutMac
 } from './shortcuts.svelte'
+import { selectedTextCopy } from '$lib/ui/nativeEditing'
 import { menuActionAvailable, runMenuAction } from './menuActions'
 
 export function dispatchShortcut(event: KeyboardEvent): void {
   if (
     event.defaultPrevented ||
     event.isComposing ||
+    event.keyCode === 229 ||
     shortcutCapture.active ||
     (event.target instanceof Element && event.target.closest('[data-shortcut-recorder]'))
   )
     return
+  // 普通正文选区由原生复制；不会把它当成记录复制或用户重绑的应用动作。
+  if (selectedTextCopy(event, !!document.getSelection()?.toString(), shortcutMac())) return
   const editable = isEditableTarget(event.target)
   const preserveInput =
     editable &&

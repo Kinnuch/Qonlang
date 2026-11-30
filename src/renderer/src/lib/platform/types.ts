@@ -7,6 +7,11 @@ export type {
   SupportOrder,
   SupportCapability
 } from '../../../../shared/support'
+/** 原生编辑键的焦点上下文；不包含选区或输入内容。 */
+export interface TextEditingState {
+  editable: boolean
+  selectedText: boolean
+}
 export type {
   AccountOperation,
   AccountInput,
@@ -332,6 +337,7 @@ export interface PlatformAPI {
   /** 仅用于保护首页文件管理，不影响打开或编辑的权限。 */
   setActiveProject(target: SaveTarget | null): Promise<void>
   setShortcutCapture(active: boolean): Promise<void>
+  setTextEditing(state: TextEditingState): Promise<void>
   viewZoom(action: import('../../../../shared/view-zoom').ZoomAction): Promise<void>
 
   getPrefs(): Promise<Prefs>

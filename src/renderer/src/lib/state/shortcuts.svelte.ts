@@ -1,6 +1,7 @@
 import { ui } from './ui.svelte'
 import { t } from '$lib/i18n/index.svelte'
 import { platform } from '$lib/platform'
+export { isEditableTarget, nativeTextShortcut } from '$lib/ui/nativeEditing'
 import {
   SHORTCUT_ACTIONS,
   eventShortcut,
@@ -62,36 +63,4 @@ export function actionLabel(id: ShortcutAction): string {
 export function setShortcutCapture(active: boolean): void {
   shortcutCapture.active = active
   void platform.setShortcutCapture(active).catch(() => {})
-}
-export function isEditableTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    !!target.closest(
-      'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"]'
-    )
-  )
-}
-export function nativeTextShortcut(event: KeyboardEvent): boolean {
-  if (event.altKey && !event.ctrlKey && !event.metaKey) return true
-  const key = eventShortcut(event)?.split('+').at(-1)
-  return (
-    !!(event.ctrlKey || event.metaKey) &&
-    !!key &&
-    [
-      'A',
-      'C',
-      'X',
-      'V',
-      'Z',
-      'Y',
-      'Left',
-      'Right',
-      'Up',
-      'Down',
-      'Home',
-      'End',
-      'Backspace',
-      'Delete'
-    ].includes(key)
-  )
 }

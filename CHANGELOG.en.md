@@ -2,6 +2,7 @@
 
 ## 1.1.5 · 2026-11-30
 
+- Restore macOS text editing shortcuts for copy (⌘C), cut (⌘X), paste (⌘V), select all (⌘A), undo (⌘Z) and redo (⇧⌘Z). Record shortcuts still apply in entry lists.
 - Hover over a character in a corpus script line to see its source. Syllabic scripts show the segments used to write each glyph. The pin and close controls move with View and Fix to the side nearest the word.
 - Automatic script output omits source commas without an assigned glyph or rule. Configured comma mappings still apply.
 - Undo history records the fields an edit touches. Word generation runs in the background and can be cancelled while the interface stays available.

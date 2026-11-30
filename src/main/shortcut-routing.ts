@@ -1,12 +1,15 @@
 import type { WebContents } from 'electron'
 import { SHORTCUT_ACTIONS, matchesBinding, type ShortcutOverrides } from '../shared/shortcuts'
+import { nativeEditingShortcut, textEditing, type TextEditingState } from './editing-shortcuts'
 
 /** 应用键交给renderer按焦点/范围分派；其它系统菜单角色仍走原生。 */
 export function installShortcutRouting(
   contents: WebContents,
   config: () => ShortcutOverrides,
   recording: () => boolean,
-  development: boolean
+  development: boolean,
+  editing: () => TextEditingState = () => textEditing(contents),
+  mac = process.platform === 'darwin'
 ): void {
   contents.on('before-input-event', (event, input) => {
     const key = {
@@ -20,10 +23,10 @@ export function installShortcutRouting(
     }
     const managed = SHORTCUT_ACTIONS.some(
       (action) =>
-        matchesBinding(action.id, key, config(), process.platform === 'darwin') ||
-        matchesBinding(action.id, key, {}, process.platform === 'darwin')
+        matchesBinding(action.id, key, config(), mac) || matchesBinding(action.id, key, {}, mac)
     )
-    contents.setIgnoreMenuShortcuts(recording() || managed || input.isComposing)
+    const nativeEdit = mac && nativeEditingShortcut(key, editing())
+    contents.setIgnoreMenuShortcuts(recording() || (managed && !nativeEdit) || input.isComposing)
     if (
       !development &&
       !recording() &&

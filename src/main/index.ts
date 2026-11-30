@@ -25,6 +25,7 @@ import { validContextMenu } from '../shared/context-menu'
 import { installMacZoomOut } from './mac-zoom'
 import { nextZoomLevel } from '../shared/view-zoom'
 import { installShortcutRouting } from './shortcut-routing'
+import { applicationMenuAccelerator, setTextEditing } from './editing-shortcuts'
 import {
   nativeAccelerator,
   normalizeShortcuts,
@@ -1192,6 +1193,9 @@ function registerIpc(): void {
   ipcMain.handle('app:shortcutCapture', (_e, active: unknown) => {
     shortcutRecording = active === true
   })
+  ipcMain.handle('app:setTextEditing', ({ sender }, state: unknown) => {
+    if (sender === mainWindow?.webContents) setTextEditing(sender, state)
+  })
   ipcMain.handle('app:viewZoom', ({ sender }, action: unknown) => {
     if (action === 'zoomIn' || action === 'zoomOut' || action === 'zoomReset')
       sender.zoomLevel = nextZoomLevel(sender.zoomLevel, action)
@@ -1536,7 +1540,7 @@ function buildMenu(): void {
   const command = (id: ShortcutAction, fallback: string): MenuItemConstructorOptions => ({
     id: 'shortcut:' + id,
     label: nativeText['shortcut:' + id] ?? fallback,
-    accelerator: nativeAccelerator(id, shortcutSettings),
+    accelerator: applicationMenuAccelerator(id, shortcutSettings),
     registerAccelerator: false,
     click: () => mainWindow?.webContents.send('menu', id)
   })
@@ -1563,21 +1567,21 @@ function buildMenu(): void {
         {
           id: 'shortcut:save',
           label: N('save'),
-          accelerator: nativeAccelerator('save', shortcutSettings),
+          accelerator: applicationMenuAccelerator('save', shortcutSettings),
           registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'save')
         },
         {
           id: 'shortcut:saveAs',
           label: N('saveAs'),
-          accelerator: nativeAccelerator('saveAs', shortcutSettings),
+          accelerator: applicationMenuAccelerator('saveAs', shortcutSettings),
           registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'saveAs')
         },
         {
           id: 'shortcut:open',
           label: N('open'),
-          accelerator: nativeAccelerator('open', shortcutSettings),
+          accelerator: applicationMenuAccelerator('open', shortcutSettings),
           registerAccelerator: false,
           click: () => mainWindow?.webContents.send('menu', 'open')
         },
@@ -1595,6 +1599,18 @@ function buildMenu(): void {
       submenu: [
         { role: 'undo', label: N('menuUndo') },
         { role: 'redo', label: N('menuRedo') },
+        ...(isMac
+          ? [
+              {
+                id: 'native-redo-alternate',
+                role: 'redo' as const,
+                label: N('menuRedo'),
+                accelerator: 'Command+Y',
+                visible: false,
+                acceleratorWorksWhenHidden: true
+              }
+            ]
+          : []),
         { type: 'separator' },
         { role: 'cut', label: N('cut') },
         { role: 'copy', label: N('copy') },
@@ -1644,7 +1660,7 @@ function buildMenu(): void {
       submenu: [
         {
           label: N('guide'),
-          accelerator: nativeAccelerator('guide', shortcutSettings),
+          accelerator: applicationMenuAccelerator('guide', shortcutSettings),
           registerAccelerator: false,
           click: () => void getPrefs().then((p) => shell.openExternal(guideUrlFor(p.locale)))
         },

@@ -18,6 +18,7 @@ import { projectState } from './project.svelte'
 import { ui } from './ui.svelte'
 import { t } from '$lib/i18n/index.svelte'
 import { encodeClipboardText, decodeClipboardText } from '$lib/core/clipboardText'
+import { isEditableTarget } from '$lib/ui/nativeEditing'
 let cached = $state<unknown>(null)
 const editable = (project: Project): boolean =>
   projectState.project === project && !projectState.readOnly
@@ -26,9 +27,8 @@ export function clipboardRecordEventAllowed(event: Event): boolean {
   const el = event.target instanceof Element ? event.target : null
   return (
     !event.defaultPrevented &&
-    !el?.closest(
-      'input,textarea,select,[contenteditable]:not([contenteditable="false"]),[role="textbox"],[data-delete-ignore]'
-    ) &&
+    !isEditableTarget(event.target) &&
+    !el?.closest('[data-delete-ignore]') &&
     !window.getSelection()?.toString() &&
     !ui.confirmReq &&
     !ui.chooseReq &&

@@ -25,12 +25,15 @@
   import { dispatchShortcut } from '$lib/state/shortcutDispatcher'
   import { SHORTCUT_ACTIONS } from '../../shared/shortcuts'
   import { installCtrlHorizontalWheel } from '$lib/ui/ctrlHorizontalWheel'
+  import { installTextEditingSync } from '$lib/ui/nativeEditing'
   import { backgroundStyle } from '$lib/skin/presets'
 
   let ready = $state(false)
   let snapshot = $state<string | null>(null)
 
   onMount(() => {
+    let mounted = true
+    let stopTextEditing: (() => void) | undefined
     // 页面边界接不到的错（点按钮时的处理函数、异步任务）：也挂一条红条，不让它悄悄没了
     const shown = (e: unknown): void => {
       const msg = errorMessage(e)
@@ -59,6 +62,8 @@
       snapshot = await platform.loadSnapshot()
       // 已经有一个千语集开着：照样能用，提醒一句两个窗口别改同一个项目
       const appInfo = await platform.info()
+      if (mounted && platform.kind === 'electron' && appInfo.os?.startsWith('darwin '))
+        stopTextEditing = installTextEditingSync((state) => platform.setTextEditing(state))
       if (appInfo.secondInstance)
         void ui.choose(t('secondInstance.title'), t('secondInstance.body'), [
           { value: 'ok', label: t('common.ok'), primary: true }
@@ -86,11 +91,13 @@
     })
 
     return () => {
+      mounted = false
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)
       stopTheme()
       stopChars()
       stopWheel()
+      stopTextEditing?.()
     }
   })
 

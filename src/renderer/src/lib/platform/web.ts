@@ -437,6 +437,9 @@ export const webPlatform: PlatformAPI = {
   async setShortcutCapture() {
     // 网页没有需要在录键期间屏蔽的桌面菜单。
   },
+  async setTextEditing() {
+    // 网页版由浏览器直接处理原生文本编辑。
+  },
   async viewZoom(action) {
     viewZoomLevel = nextZoomLevel(viewZoomLevel, action)
     document.documentElement.style.zoom = viewZoomLevel ? String(1.2 ** viewZoomLevel) : ''

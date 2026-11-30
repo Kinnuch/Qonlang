@@ -7,6 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
+import { compileNativeMacKeys } from './macos-native-keys.mjs'
+import { smokeMacShortcuts } from './smoke-macos-shortcuts.mjs'
 
 const require = createRequire(import.meta.url)
 const self = fileURLToPath(import.meta.url)
@@ -17,6 +19,7 @@ function runIsolated() {
   const temporary = fs.realpathSync(os.tmpdir())
   const dir = fs.mkdtempSync(path.join(temporary, prefix))
   try {
+    const nativeAddon = compileNativeMacKeys(dir)
     fs.copyFileSync(
       path.join(repo, 'examples/Aelith.laim.json'),
       path.join(dir, 'sample.laim.json')
@@ -43,7 +46,11 @@ function runIsolated() {
         }
       ])
     )
-    const env = { ...process.env, QONLANG_SMOKE_PROFILE: dir }
+    const env = {
+      ...process.env,
+      QONLANG_SMOKE_PROFILE: dir,
+      QONLANG_SMOKE_NATIVE_ADDON: nativeAddon ?? ''
+    }
     delete env.ELECTRON_RUN_AS_NODE
     delete env.ELECTRON_RENDERER_URL
     const run = spawnSync(
@@ -59,7 +66,7 @@ function runIsolated() {
         env,
         stdio: 'inherit',
         windowsHide: true,
-        timeout: 120000
+        timeout: process.platform === 'darwin' ? 180000 : 120000
       }
     )
     if (run.error) throw run.error
@@ -73,7 +80,7 @@ function runIsolated() {
 }
 
 async function runDesktop() {
-  const { app, BrowserWindow, Menu } = require('electron')
+  const { app, BrowserWindow, Menu, ipcMain, clipboard } = require('electron')
   const dir = fs.realpathSync(process.env.QONLANG_SMOKE_PROFILE)
   assert.equal(path.dirname(dir), fs.realpathSync(os.tmpdir()))
   assert.ok(path.basename(dir).startsWith(prefix))
@@ -85,11 +92,60 @@ async function runDesktop() {
   let nativeContext = null
   let phase = 'launch'
   const errors = []
-  const timer = setTimeout(() => {
-    console.error('Desktop test timed out during ' + phase)
-    app.exit(1)
-  }, 90000)
-  // 用发布构建的主进程创建原生 Menu，再在系统弹出边界选择命令；不操作宿主桌面或剪贴板。
+  let editing = null,
+    recording = false,
+    writes = 0,
+    inspectState = null
+  const report = {
+    platform: process.platform,
+    arch: process.arch,
+    nativeChecks: [],
+    nativeEvents: [],
+    editingEvents: [],
+    native: null,
+    startup: null
+  }
+  const writeReport = (passed, failure) => {
+    const target =
+      process.env.QONLANG_SMOKE_REPORT ||
+      path.join(repo, 'dist', 'desktop-smoke-' + process.platform + '.json')
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(
+      target,
+      JSON.stringify(
+        { ...report, passed, phase, errors, failure, at: new Date().toISOString() },
+        null,
+        2
+      )
+    )
+  }
+  // Observe real product IPC completion. No editing/capture policy is set by the test.
+  const handle = ipcMain.handle.bind(ipcMain)
+  ipcMain.handle = (channel, listener) =>
+    handle(channel, (...args) => {
+      const result = listener(...args)
+      if (['app:setTextEditing', 'app:shortcutCapture', 'project:write'].includes(channel))
+        void Promise.resolve(result)
+          .then((value) => {
+            if (channel === 'app:setTextEditing') {
+              editing = { ...args[1] }
+              report.editingEvents.push(editing)
+              if (report.editingEvents.length > 100) report.editingEvents.shift()
+            } else if (channel === 'app:shortcutCapture') recording = args[1] === true
+            else if (value?.ok && args[1] === path.join(dir, 'sample.laim.json')) writes++
+          })
+          .catch(() => {})
+      return result
+    })
+  const timer = setTimeout(
+    () => {
+      console.error('Desktop test timed out during ' + phase)
+      writeReport(false, 'Overall deadline')
+      app.exit(1)
+    },
+    process.platform === 'darwin' ? 150000 : 90000
+  )
+  // 原生菜单仍在弹出边界观察；Mac另用自身AppKit事件验收编辑键并完整还原剪贴板。
   Menu.prototype.popup = function (options) {
     popup = { menu: this, options }
   }
@@ -125,10 +181,13 @@ async function runDesktop() {
       loaded = true
     })
     win.webContents.on('render-process-gone', (_event, detail) => errors.push(detail.reason))
+    win.webContents.on('did-fail-load', (_event, code, description) =>
+      errors.push({ code, description })
+    )
   })
   require(path.join(repo, 'out/main/index.js'))
-  const wait = async (condition, description) => {
-    const deadline = Date.now() + 10000
+  const wait = async (condition, description, milliseconds = 10000) => {
+    const deadline = Date.now() + milliseconds
     while (Date.now() < deadline) {
       if (await condition()) return
       await delay(40)
@@ -170,6 +229,14 @@ async function runDesktop() {
       return result.result.value
     }
     const until = (expression) => wait(() => evaluate(expression), expression)
+    inspectState = () =>
+      evaluate(`(()=>{const a=document.activeElement,visible=e=>e.getClientRects().length>0;return {
+      title:document.title,ready:document.readyState,focused:document.hasFocus(),navigation:document.querySelectorAll('.nav-btn').length,
+      recent:document.querySelectorAll('[data-recent-card]').length,recentEvents:window.__smokeRecentEvents??[],
+      active:a?{tag:a.tagName,id:a.id,role:a.getAttribute('role'),class:String(a.className).slice(0,100)}:null,
+      overlays:[...document.querySelectorAll('dialog[open],[aria-modal="true"],.dlg,.palette,.tour-box')].filter(visible).slice(0,5).map(e=>({tag:e.tagName,class:String(e.className),text:e.textContent?.slice(0,160)})),
+      crash:document.querySelector('.toast.crash')?.textContent?.slice(0,400)??''
+    }})()`)
     // 用 DOM 实际命中的可见区域定位，页签受水平滚动裁剪，悬停铅笔也会改变其宽度。
     const visiblePoint = async (selector) => {
       const el = document.querySelector(selector)
@@ -264,7 +331,38 @@ async function runDesktop() {
       )
     }
     phase = 'open a recent project'
+    if (process.platform === 'darwin') {
+      app.focus({ steal: true })
+      win.focus()
+      await wait(() => win.isVisible() && win.isFocused(), 'first QA window activation', 15000)
+      await until('document.hasFocus()')
+    }
+    await until(
+      'document.readyState==="complete"&&!!document.querySelector("[data-recent-card] .proj:not(:disabled)")'
+    )
+    await evaluate(
+      `(()=>{window.__smokeRecentEvents=[];for(const type of ['pointerdown','click'])document.addEventListener(type,e=>{if(e.target.closest?.('[data-recent-card] .proj'))window.__smokeRecentEvents.push({type,trusted:e.isTrusted,prevented:e.defaultPrevented})},{capture:true});return true})()`
+    )
     await click('[data-recent-card] .proj')
+    await delay(120)
+    // macOS may use the first click only to activate. Retry solely when no DOM click
+    // was delivered; a delivered click whose project fails to open remains a failure.
+    if (
+      process.platform === 'darwin' &&
+      (await evaluate(
+        `!document.querySelector('.nav-btn')&&!!document.querySelector('[data-recent-card]')&&!window.__smokeRecentEvents.some(e=>e.type==='click')`
+      ))
+    ) {
+      app.focus({ steal: true })
+      win.focus()
+      await click('[data-recent-card] .proj')
+    }
+    await wait(
+      () => evaluate('!!document.querySelector(".nav-btn[title=Corpus]")'),
+      'accepted recent-project navigation',
+      20000
+    )
+    report.startup = await inspectState()
     phase = 'new sentence, punctuation input and continued editing'
     await nav('Corpus')
     await click('[data-tour="corpus-add"]')
@@ -355,18 +453,52 @@ async function runDesktop() {
       'Missing native Paste in the text field'
     )
     popup.menu.closePopup(win)
+    if (process.platform === 'darwin') {
+      phase = 'load QA-only native AppKit keyboard helper'
+      const addon = fs.realpathSync(process.env.QONLANG_SMOKE_NATIVE_ADDON)
+      assert.equal(path.dirname(addon), dir)
+      report.native = await smokeMacShortcuts({
+        app,
+        win,
+        clipboard,
+        native: require(addon),
+        directory: dir,
+        click,
+        nav,
+        evaluate,
+        until,
+        wait,
+        editingState: () => editing,
+        captureState: () => recording,
+        writeState: () => writes,
+        setPhase: (value) => {
+          phase = value
+        },
+        onCheck: (value) => {
+          report.nativeChecks.push(value)
+        },
+        onNativeEvent: (value) => {
+          report.nativeEvents.push(value)
+          if (report.nativeEvents.length > 100) report.nativeEvents.shift()
+        }
+      })
+    } else report.native = { applicable: false, reason: 'macOS AppKit is tested only on macOS' }
     assert.equal(
       await evaluate('document.querySelector(".toast.crash")?.textContent ?? ""'),
       '',
       'Page recovered from an error'
     )
     assert.deepEqual(errors, [])
+    writeReport(true)
     console.log(
       'Passed: corpus punctuation and save, tags and registers, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
     )
     app.exit(0)
   } catch (error) {
+    report.failureState = await inspectState?.().catch(() => null)
+    writeReport(false, String(error))
     console.error('Failed during ' + phase, error)
+    console.error('Desktop state: ' + JSON.stringify(report.failureState))
     if (process.env.GITHUB_ACTIONS === 'true') {
       const message = (phase + ': ' + error.message).split(/\r?\n/)[0].replaceAll('%', '%25')
       console.error('::error title=Desktop interaction check::' + message)

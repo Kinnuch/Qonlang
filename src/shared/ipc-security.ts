@@ -9,6 +9,7 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'app:setDirty',
   'app:setNativeText',
   'app:setReadOnly',
+  'app:setTextEditing',
   'app:shortcutCapture',
   'app:viewZoom',
   'export:pdf',

@@ -172,6 +172,9 @@ export const electronPlatform: PlatformAPI = {
   async setShortcutCapture(active) {
     await bridge().invoke('app:shortcutCapture', active)
   },
+  async setTextEditing(state) {
+    await bridge().invoke('app:setTextEditing', state)
+  },
   async viewZoom(action) {
     await bridge().invoke('app:viewZoom', action)
   },
