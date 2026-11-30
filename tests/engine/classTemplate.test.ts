@@ -86,27 +86,26 @@ function language(template = '(I)F') {
 }
 
 describe('named syllable classes', () => {
-  it.each(['(I)F', '{I}{F}'])(
-    '%s accepts all 28 × 16 whole initial/rime combinations and connected speech',
-    (template) => {
-      const lang = language(template)
-      for (let i = 0; i < initials.length; i++)
-        for (let f = 0; f < finals.length; f++) {
-          const word = initials[i] + finals[f]
+  describe.each(['(I)F', '{I}{F}'])('%s whole initial/rime combinations', (template) => {
+    it.each(initials.map((initial, i) => [initial, initials[(i + 1) % initials.length]] as const))(
+      'matches initial %s with every rime alone and before initial %s',
+      (initial, nextInitial) => {
+        const lang = language(template)
+        for (const [f, rime] of finals.entries()) {
+          const word = initial + rime
           const result = analyzeWord(lang, word)
           expect(result.templateMatched, word).toBe(true)
-          expect(result.syllables, word).toEqual([
-            { onset: [initials[i]], nucleus: [finals[f]], coda: [] }
-          ])
-          expect(result.segments, word).toEqual([initials[i], finals[f]])
-          const next = initials[(i + 1) % initials.length] + finals[(f + 1) % finals.length]
+          expect(result.syllables, word).toEqual([{ onset: [initial], nucleus: [rime], coda: [] }])
+          expect(result.segments, word).toEqual([initial, rime])
+          const next = nextInitial + finals[(f + 1) % finals.length]
           const connected = analyzeWord(lang, word + next)
           expect(connected.templateMatched, word + next).toBe(true)
           expect(connected.syllables, word + next).toHaveLength(2)
           expect(connected.text.replaceAll('.', ''), word + next).toBe(word + next)
         }
-    }
-  )
+      }
+    )
+  })
   it('makes parentheses optional and braces required, including long class names', () => {
     expect(analyzeWord(language(), 'an').syllables).toEqual([
       { onset: [], nucleus: ['an'], coda: [] }

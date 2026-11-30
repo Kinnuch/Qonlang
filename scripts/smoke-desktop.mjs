@@ -482,6 +482,9 @@ async function runDesktop() {
           if (report.nativeEvents.length > 100) report.nativeEvents.shift()
         }
       })
+      console.log(
+        `Passed: macOS AppKit delivered ${report.native.keyCount} keys, ${report.native.checks.length} text and record checks passed.`
+      )
     } else report.native = { applicable: false, reason: 'macOS AppKit is tested only on macOS' }
     assert.equal(
       await evaluate('document.querySelector(".toast.crash")?.textContent ?? ""'),
