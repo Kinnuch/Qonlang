@@ -2,7 +2,8 @@
   /** 整库演化：选源 / 目标语言与阶段，预览全部词条的推导结果，再写入目标语言并建词源链接。 */
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
-  import { t, pickText } from '$lib/i18n/index.svelte'
+  import { t, pickText, i18n } from '$lib/i18n/index.svelte'
+  import { evolutionPosOptions } from '$lib/core/evolutionPos'
   import HelpDot from './HelpDot.svelte'
   import type { Id, Lexeme, Morpheme, RuleSet } from '$lib/core/model'
   import type { RuleProgram } from '$lib/engine/sca'
@@ -17,6 +18,13 @@
   }: { ruleSet: RuleSet; program: RuleProgram | null; onclose: () => void } = $props()
 
   const project = $derived(projectState.project!)
+  const posOptions = $derived(
+    evolutionPosOptions(
+      project.posList,
+      [i18n.locale, i18n.custom?.base ?? '', ...project.settings.glossLanguages],
+      t('evolvePosLabels.unnamed')
+    )
+  )
   const markers = $derived(program?.markers ?? [])
   const boundOf = (m: string): Id | null => ruleSet.stageLanguages[m] ?? null
 
@@ -146,9 +154,13 @@
     >
     <label class="f"
       ><span>{t('evolve.pos')}</span>
-      <select class="select" bind:value={posFilter} onchange={() => (rows = null)}
-        ><option value="">{t('lexicon.allPos')}</option>{#each project.posList as p (p.id)}<option
-            value={p.id}>{p.abbr || p.id}</option
+      <select
+        class="select"
+        data-evolve-pos-filter
+        bind:value={posFilter}
+        onchange={() => (rows = null)}
+        ><option value="">{t('lexicon.allPos')}</option>{#each posOptions as p (p.id)}<option
+            value={p.id}>{p.label}</option
           >{/each}</select
       ></label
     >

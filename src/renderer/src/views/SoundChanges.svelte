@@ -88,14 +88,14 @@
     setTimeout(() => el.classList.remove('flash-ok'), 900)
   }
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('soundChanges', {
+  $effect(() =>
+    ui.reportView('soundChanges', () => ({
       kind: 'ruleSet',
       lang: projectState.currentLanguageId,
       id: activeId,
       view
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('soundChanges')
     if (!r) return

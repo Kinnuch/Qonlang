@@ -2,7 +2,7 @@
 type Slot = { exists: boolean; value: unknown }
 type Patch = { target: object; key: PropertyKey; before: Slot; after: Slot }
 type Order = { target: object; before: PropertyKey[]; after: PropertyKey[] }
-type Step = { patches: Patch[]; orders: Order[] }
+type Step<C> = { patches: Patch[]; orders: Order[]; context?: { before: C; after: C } }
 type ReadWithoutTracking = <R>(read: () => R) => R
 const unchanged = (a: Slot, b: Slot): boolean =>
   a.exists === b.exists && (!a.exists || Object.is(a.value, b.value))
@@ -19,7 +19,7 @@ const arrayIndex = (key: PropertyKey): number | null => {
   return index < 0xffffffff ? index : null
 }
 
-export class PatchHistory<T extends object> {
+export class PatchHistory<T extends object, C = unknown> {
   private root: T
   private view: T
   get value(): T {
@@ -32,8 +32,18 @@ export class PatchHistory<T extends object> {
   private pending: Patch[] = []
   private pendingByTarget = new Map<object, Map<PropertyKey, Patch>>()
   private pendingOrders = new Map<object, PropertyKey[]>()
-  private past: Step[] = []
-  private future: Step[] = []
+  private past: Step<C>[] = []
+  private future: Step<C>[] = []
+  private pendingContext: Step<C>['context']
+  private appliedContext: Step<C>['context']
+  private sameTurn = false
+  private contextTicket = 0
+  private readonly captureContext?: () => C
+  private readonly contextKey?: (context: C) => string
+  private readonly refineContext?: (before: C, current: C) => C
+  get lastContext(): Step<C>['context'] {
+    return this.appliedContext
+  }
   private replaying = false
   private active = true
   private mutations = 0
@@ -44,9 +54,21 @@ export class PatchHistory<T extends object> {
   private readonly untrack: ReadWithoutTracking
   readonly limit: number
 
-  constructor(value: T, options: { limit?: number; untrack?: ReadWithoutTracking } = {}) {
+  constructor(
+    value: T,
+    options: {
+      limit?: number
+      untrack?: ReadWithoutTracking
+      context?: () => C
+      contextKey?: (context: C) => string
+      refineContext?: (before: C, current: C) => C
+    } = {}
+  ) {
     this.limit = Number.isFinite(options.limit) ? Math.max(1, Math.floor(options.limit!)) : 60
     this.untrack = options.untrack ?? ((read) => read())
+    this.captureContext = options.context
+    this.contextKey = options.contextKey
+    this.refineContext = options.refineContext
     this.root = value
     this.view = this.wrap(value) as T
   }
@@ -95,6 +117,38 @@ export class PatchHistory<T extends object> {
     if (!keys) this.keys.set(target, (keys = new Set(Reflect.ownKeys(target))))
     return keys
   }
+  /** 一次同步操作只读一份小视图；新事件跨对象时在写入前分步，不拆开一次 push/splice。 */
+  private beginContext(): void {
+    if (!this.active || this.replaying || !this.captureContext || this.sameTurn) return
+    const current = this.captureContext()
+    if (
+      this.pendingContext &&
+      this.contextKey &&
+      this.contextKey(this.pendingContext.after) !== this.contextKey(current)
+    )
+      this.commit()
+    this.pendingContext ??= { before: current, after: current }
+    this.sameTurn = true
+    const ticket = ++this.contextTicket
+    queueMicrotask(() => {
+      if (ticket !== this.contextTicket) return
+      this.refreshContext()
+      this.sameTurn = false
+    })
+  }
+  private refreshContext(): void {
+    if (!this.pendingContext || !this.captureContext) return
+    const current = this.captureContext()
+    if (
+      !this.sameTurn &&
+      this.contextKey &&
+      this.contextKey(this.pendingContext.after) !== this.contextKey(current)
+    )
+      return
+    this.pendingContext.after = this.refineContext
+      ? this.refineContext(this.pendingContext.after, current)
+      : current
+  }
   private slot(target: object, key: PropertyKey): Slot {
     const exists = this.ownKeys(target).has(key)
     return { exists, value: exists ? Reflect.get(target, key) : undefined }
@@ -134,6 +188,7 @@ export class PatchHistory<T extends object> {
       deleteProperty: (target, key) =>
         this.untrack(() => {
           const before = this.slot(target, key)
+          if (before.exists) this.beginContext()
           if (before.exists) this.recordOrder(target)
           const ok = Reflect.deleteProperty(target, key)
           if (ok) {
@@ -152,6 +207,7 @@ export class PatchHistory<T extends object> {
               })
             )
           const before = this.slot(target, key)
+          this.beginContext()
           if (!before.exists) this.recordOrder(target)
           const ok = Reflect.defineProperty(target, key, {
             ...descriptor,
@@ -174,6 +230,7 @@ export class PatchHistory<T extends object> {
     value: unknown,
     mutate: () => boolean = () => Reflect.set(target, key, this.unwrap(value))
   ): boolean {
+    this.beginContext()
     const before = this.slot(target, key)
     if (!before.exists) this.recordOrder(target)
     const array = Array.isArray(target),
@@ -221,7 +278,9 @@ export class PatchHistory<T extends object> {
       this.pending.push(next)
     }
   }
-  private takePending(): Step {
+  private takePending(): Step<C> {
+    this.refreshContext()
+    const context = this.pendingContext
     const patches = this.pending.filter((p) => !unchanged(p.before, p.after))
     const orders = [...this.pendingOrders]
       .map(([target, before]) => ({ target, before, after: [...this.ownKeys(target)] }))
@@ -229,7 +288,10 @@ export class PatchHistory<T extends object> {
     this.pending = []
     this.pendingByTarget.clear()
     this.pendingOrders.clear()
-    return { patches, orders }
+    this.pendingContext = undefined
+    this.sameTurn = false
+    this.contextTicket++
+    return { patches, orders, context }
   }
   commit(): boolean {
     const step = this.takePending()
@@ -239,7 +301,7 @@ export class PatchHistory<T extends object> {
     this.future = []
     return true
   }
-  private apply(step: Step, direction: 'before' | 'after'): void {
+  private apply(step: Step<C>, direction: 'before' | 'after'): void {
     this.untrack(() => {
       this.replaying = true
       try {
@@ -264,6 +326,7 @@ export class PatchHistory<T extends object> {
     const step = this.takePending()
     if (!step.patches.length && !step.orders.length) return false
     this.apply(step, 'before')
+    this.appliedContext = step.context
     return true
   }
   undo(): boolean {
@@ -271,6 +334,7 @@ export class PatchHistory<T extends object> {
     const step = this.past.pop()
     if (!step) return false
     this.apply(step, 'before')
+    this.appliedContext = step.context
     this.future.push(step)
     return true
   }
@@ -279,6 +343,7 @@ export class PatchHistory<T extends object> {
     const step = this.future.pop()
     if (!step) return false
     this.apply(step, 'after')
+    this.appliedContext = step.context
     this.past.push(step)
     return true
   }
@@ -289,6 +354,10 @@ export class PatchHistory<T extends object> {
     this.pendingOrders.clear()
     this.past = []
     this.future = []
+    this.pendingContext = undefined
+    this.appliedContext = undefined
+    this.sameTurn = false
+    this.contextTicket++
   }
   dispose(): void {
     this.reset(false)

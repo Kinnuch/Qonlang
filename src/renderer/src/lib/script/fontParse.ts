@@ -5,14 +5,23 @@
 
 export interface ParsedGlyph {
   codepoint: number
+  glyphIndex: number
   char: string
   /** post 表里的字形名；没有时为空 */
+  name: string
+}
+
+/** 按字体内部编号列出字形；同一字形的 Unicode 别名留在同一项内。 */
+export interface FontGlyphEntry {
+  glyphIndex: number
+  codepoints: number[]
   name: string
 }
 
 export interface ParsedFont {
   family: string
   glyphs: ParsedGlyph[]
+  entries: FontGlyphEntry[]
   /** 字形总数（含未映射到码位的） */
   numGlyphs: number
 }
@@ -49,16 +58,30 @@ export function parseFont(data: ArrayBuffer): ParsedFont {
     : []
   const family = tables.get('name') ? readFamily(dv, tables.get('name')!.off) : ''
   const glyphs: ParsedGlyph[] = []
+  const byGlyph = new Map<number, number[]>()
   for (const [cp, gid] of [...map.entries()].sort((a, b) => a[0] - b[0])) {
-    if (gid === 0) continue
-    glyphs.push({ codepoint: cp, char: String.fromCodePoint(cp), name: names[gid] ?? '' })
+    if (gid === 0 || gid >= numGlyphs || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)) continue
+    glyphs.push({
+      codepoint: cp,
+      glyphIndex: gid,
+      char: String.fromCodePoint(cp),
+      name: names[gid] ?? ''
+    })
+    const aliases = byGlyph.get(gid) ?? []
+    aliases.push(cp)
+    byGlyph.set(gid, aliases)
   }
-  return { family, glyphs, numGlyphs }
+  const entries = Array.from({ length: Math.max(0, numGlyphs - 1) }, (_, i) => ({
+    glyphIndex: i + 1,
+    codepoints: byGlyph.get(i + 1) ?? [],
+    name: names[i + 1] ?? ''
+  }))
+  return { family, glyphs, entries, numGlyphs }
 }
 
 function readCmap(dv: DataView, off: number): Map<number, number> {
   const n = dv.getUint16(off + 2)
-  let best: { off: number; score: number } | null = null
+  const subtables: { off: number; score: number }[] = []
   for (let i = 0; i < n; i++) {
     const rec = off + 4 + i * 8
     const pid = dv.getUint16(rec)
@@ -73,44 +96,46 @@ function readCmap(dv: DataView, off: number): Map<number, number> {
     else if (pid === 0) score += 8
     else if (pid === 3 && eid === 1) score += 6
     else if (pid === 3 && eid === 0) score += 2 // 符号字体：码位在 F0xx
-    if (!best || score > best.score) best = { off: sub, score }
+    if (pid === 0 || pid === 3) subtables.push({ off: sub, score })
   }
   const out = new Map<number, number>()
-  if (!best) return out
-  const fmt = dv.getUint16(best.off)
-  if (fmt === 4) {
-    const segX2 = dv.getUint16(best.off + 6)
-    const segs = segX2 / 2
-    const ends = best.off + 14
-    const starts = ends + segX2 + 2
-    const deltas = starts + segX2
-    const rangeOffs = deltas + segX2
-    for (let s = 0; s < segs; s++) {
-      const end = dv.getUint16(ends + s * 2)
-      const start = dv.getUint16(starts + s * 2)
-      const delta = dv.getInt16(deltas + s * 2)
-      const ro = dv.getUint16(rangeOffs + s * 2)
-      if (start === 0xffff) continue
-      for (let c = start; c <= end && c !== 0xffff; c++) {
-        let gid: number
-        if (ro === 0) gid = (c + delta) & 0xffff
-        else {
-          const addr = rangeOffs + s * 2 + ro + (c - start) * 2
-          if (addr + 2 > dv.byteLength) continue
-          gid = dv.getUint16(addr)
-          if (gid !== 0) gid = (gid + delta) & 0xffff
+  // Unicode 子表取并集；同码位冲突时仍由原来的高优先级表决定。
+  for (const best of subtables.sort((a, b) => a.score - b.score)) {
+    const fmt = dv.getUint16(best.off)
+    if (fmt === 4) {
+      const segX2 = dv.getUint16(best.off + 6)
+      const segs = segX2 / 2
+      const ends = best.off + 14
+      const starts = ends + segX2 + 2
+      const deltas = starts + segX2
+      const rangeOffs = deltas + segX2
+      for (let s = 0; s < segs; s++) {
+        const end = dv.getUint16(ends + s * 2)
+        const start = dv.getUint16(starts + s * 2)
+        const delta = dv.getInt16(deltas + s * 2)
+        const ro = dv.getUint16(rangeOffs + s * 2)
+        if (start === 0xffff) continue
+        for (let c = start; c <= end && c !== 0xffff; c++) {
+          let gid: number
+          if (ro === 0) gid = (c + delta) & 0xffff
+          else {
+            const addr = rangeOffs + s * 2 + ro + (c - start) * 2
+            if (addr + 2 > dv.byteLength) continue
+            gid = dv.getUint16(addr)
+            if (gid !== 0) gid = (gid + delta) & 0xffff
+          }
+          if (gid) out.set(c, gid)
         }
-        if (gid) out.set(c, gid)
       }
-    }
-  } else if (fmt === 12) {
-    const nGroups = dv.getUint32(best.off + 12)
-    for (let g = 0; g < nGroups; g++) {
-      const rec = best.off + 16 + g * 12
-      const start = dv.getUint32(rec)
-      const end = dv.getUint32(rec + 4)
-      const gid0 = dv.getUint32(rec + 8)
-      for (let c = start; c <= end && c - start < 0x10000; c++) out.set(c, gid0 + (c - start))
+    } else if (fmt === 12) {
+      const nGroups = dv.getUint32(best.off + 12)
+      for (let g = 0; g < nGroups; g++) {
+        const rec = best.off + 16 + g * 12
+        const start = dv.getUint32(rec)
+        const end = dv.getUint32(rec + 4)
+        const gid0 = dv.getUint32(rec + 8)
+        for (let c = start; c <= end && c - start < 0x10000; c++) out.set(c, gid0 + (c - start))
+      }
     }
   }
   return out

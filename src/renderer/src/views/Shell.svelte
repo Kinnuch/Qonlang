@@ -314,12 +314,14 @@
       <button
         class="btn ghost icon"
         title={shortcutTitle('undo', t('common.undo'))}
+        data-project-undo
         disabled={!projectState.canUndo}
         onclick={() => projectState.undo()}><Undo2 size={16} /></button
       >
       <button
         class="btn ghost icon"
         title={shortcutTitle('redo', t('common.redo'))}
+        data-project-redo
         disabled={!projectState.canRedo}
         onclick={() => projectState.redo()}><Redo2 size={16} /></button
       >

@@ -3,6 +3,37 @@ import type zh from './zh'
 type Dict = typeof zh
 
 const en: Dict = {
+  paradigmTools: {
+    deriveDone: 'Wrote {n} forms, kept {kept}, removed {removed}; affected {words} entries.',
+    preset: 'Preset',
+    custom: 'Custom',
+    assignments: 'Assigned paradigms',
+    orderHint:
+      'Drag or use the arrows to change display order without changing stored forms. Editing an inherited paradigm gives this entry its own selection.',
+    inherited: 'Part-of-speech default',
+    rowsTitle: 'Batch form rows',
+    removeTitle: 'Remove form rows',
+    removeBody:
+      'Remove {rows} kinds of form rows and their contents from {n} selected entries? Preset rows are hidden only in these entries and can be added again. Undo restores them.',
+    rowsDone: 'Adjusted {rows} rows in {n} entries.',
+    addRows: 'Add / restore rows',
+    removeRows: 'Remove rows',
+    rowsHint:
+      'Preset rows are hidden or restored only in selected entries. The paradigm stays unchanged. Custom rows use their names; existing rows are neither duplicated nor overwritten.',
+    newRows: 'New custom row names',
+    newRowsHint: 'One name per line. Choose preset paradigm rows explicitly above.',
+    allShown: 'Select shown rows',
+    deriveTitle: 'Derive into lexicon',
+    deriveBody:
+      'Derive “{name}” for {n} assigned entries. Choose how to keep previous forms. Unattributed custom forms remain unchanged.',
+    preserveAll: 'Keep all: move previous values to Other forms',
+    replaceMatching: 'Keep extras: replace only rows generated now',
+    replaceAll: 'Replace all: clear this paradigm’s old values',
+    blocked: 'There are {n} derivation messages. Inspect the relevant slots in the test bench.',
+    defaultsHint:
+      'Select multiple defaults to use them together when following a part of speech. Ordering affects display only. Legacy data keeps its original first default.',
+    default: 'Use by default'
+  },
   scriptSource: {
     label: '{name}; use arrow keys to inspect each character’s source text.',
     original: 'Original text',
@@ -335,6 +366,18 @@ const en: Dict = {
     expand: 'Show full content',
     collapse: 'Collapse long content'
   },
+  compoundWholeRules: {
+    phase: 'Sound changes after joining',
+    operation: 'Apply sound changes to the combined result',
+    hint: 'Adjust the join first, then apply a rule set to the complete current result, including its separator. New join adjustments are placed before this final phase; multiple whole-word rule sets run in order. Classes and multigraphs come from the current language and rule set. Only the new-word draft changes. Source entries stay intact, and the final spelling remains editable.',
+    ruleSet: 'Sound-change rule set',
+    none: 'Do not apply a rule set',
+    missingRuleSet: 'The selected rule set no longer exists. Choose it again.',
+    invalidSoundChange: 'The selected rule set has errors. Correct them before creating the entry.',
+    wholeBeforeBoundary:
+      'Complete the left/right join adjustments before applying whole-word sound changes.'
+  },
+  evolvePosLabels: { unnamed: 'Unnamed part of speech' },
   compoundJoin: {
     chooseType: 'Choose a step type',
     adjust: 'Custom tweak',
@@ -803,9 +846,9 @@ const en: Dict = {
     galleryNext: 'Next',
     exampleDesc: {
       aelith:
-        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source.',
+        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo.',
       tsahun:
-        'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Temporary classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Compare pitch overbars, inline contours and appended IPA tone letters for the existing five tones. Practice pinning a hover card; see Aelith for the multi-component exercise. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source.'
+        'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Temporary classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Compare pitch overbars, inline contours and appended IPA tone letters for the existing five tones. Practice pinning a hover card; see Aelith for the multi-component exercise. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo.'
     },
     coffee: 'Buy me a coffee',
     changelog: 'Changelog',
@@ -813,7 +856,7 @@ const en: Dict = {
     friends: 'Friends',
     friendBlurbs: {
       gilatod: 'Gilatod — the home site of long-time collaborators.',
-      kikomas: 'kikomas’s worldbuilding wiki for the Shohna Isles.',
+      kikomas: 'A reference for the world created by kikomas.',
       cathamos: 'Cathamos’s personal site.',
       sicusa: 'GitHub profile.'
     },
@@ -822,9 +865,11 @@ const en: Dict = {
     creditRoles: {
       logoDesign: 'Logo design',
       pixelArt: 'Pixel art',
-      sponsors: 'Sponsors',
-      testing: 'Testing & feedback',
-      other: 'Other support'
+      sponsors: 'Major sponsors',
+      testing: 'Early testing and feedback on the system',
+      other: 'Other support',
+      publicTesting: 'Public testing and feedback',
+      supporters: 'Sponsors'
     },
     scanWechat: 'Scan with WeChat. Thank you!',
     projectName: 'Project name',
@@ -2365,6 +2410,17 @@ const en: Dict = {
     fontGlyphs:
       'Read {n} glyphs from “{name}”; {skip} are already in the table and will be skipped. The font is embedded in the script as well.',
     importFontRun: 'Import glyphs',
+    fontImport: {
+      legacyMerge:
+        'Confirmation will merge {n} old default duplicate cards; custom content is preserved.',
+      changed: 'The glyph list or font changed after preview. Please import and confirm again.',
+      details:
+        'Merged {aliases} Unicode aliases; assigned private-use characters to {unencoded} unencoded glyphs.',
+      embedOnly: 'This format is embedded only. Use TTF, OTF or TTC to read its glyph list.',
+      failed: 'Could not read the font: {err}',
+      source: 'Font glyph {gid} · {codes}',
+      unencoded: 'Unencoded; mapped to a private-use character'
+    },
     addGlyph: 'Add glyph',
     autoCategorize: 'Auto-categorize',
     autoCategorized: 'Categorized: {parts}.',
@@ -3504,6 +3560,9 @@ const en: Dict = {
     importBad: 'Not an interface translation file',
     untitled: 'Untitled translation',
     groups: {
+      paradigmTools: 'Assigned paradigms',
+      compoundWholeRules: 'Whole-word sound changes',
+      evolvePosLabels: 'Part-of-speech names',
       scriptSource: 'Script source hints',
       generationBackground: 'Background word generation',
       classSyllableTemplate: 'Syllable class templates',
@@ -3616,6 +3675,8 @@ const en: Dict = {
     forSentence: 'New sentence',
     forPhrase: 'New phrase',
     addSentence: 'Add to corpus',
+    updateSentence: 'Update corpus entry',
+    updatedSentence: 'Example sentence updated',
     addPhrase: 'Add to phrasebook',
     textLabel: 'Text (drag words to reorder)',
     dropHere: 'Drag words from below into here',

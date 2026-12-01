@@ -18,6 +18,11 @@ import { isProjectCsv, projectFromCsv, projectToCsv } from '$lib/core/projectCsv
 import { platform, type RecentEntry, type SaveTarget } from '$lib/platform'
 import { t } from '$lib/i18n/index.svelte'
 import { ui } from './ui.svelte'
+import {
+  historyLocationKey,
+  refineHistoryLocation,
+  type HistoryLocation
+} from '$lib/ui/historyLocation'
 
 export type RecentExportKind = 'folder' | 'csv' | 'readOnly' | 'study'
 
@@ -40,7 +45,7 @@ export class ProjectState {
   currentLanguageId = $state<Id | null>(null)
 
   // ── 撤销 / 重做：合并400ms内的属性变更，不复制未修改的项目子树 ──
-  private history: PatchHistory<Project> | null = null
+  private history: PatchHistory<Project, HistoryLocation | null> | null = null
   private commitTimer: ReturnType<typeof setTimeout> | null = null
   private commitTicket = 0
   /** 最近一次记进撤销栈的时间：页面出错时判断是不是刚做的那一步惹的 */
@@ -49,6 +54,9 @@ export class ProjectState {
   canRedo = $state(false)
   /** 撤销次数（供界面在撤销后闪一下） */
   undoTick = $state(0)
+  /** 回放后的同一轮界面更新不重新执行自动分析；这个标志本身不触发响应式计算。 */
+  restoringHistory = false
+  private restoreTicket = 0
 
   /**
    * 整份项目的 JSON。直接对状态代理 stringify：$state.snapshot 会先把整份项目逐个值克隆一遍
@@ -73,7 +81,12 @@ export class ProjectState {
       if (p.meta.readOnly) {
         this.project = reactive
       } else {
-        this.history = new PatchHistory(reactive, { untrack })
+        this.history = new PatchHistory(reactive, {
+          untrack,
+          context: () => ui.captureHistoryLocation(),
+          contextKey: historyLocationKey,
+          refineContext: refineHistoryLocation
+        })
         this.project = this.history.value
       }
     } else {
@@ -112,16 +125,27 @@ export class ProjectState {
   private flushCommit(): void {
     if (this.commitTimer || this.history?.hasPending) this.commit()
   }
+  /** 用户确认的一整笔同步操作，和前后400ms普通编辑隔开。 */
+  transaction<T>(change: () => T): T {
+    this.flushCommit()
+    try {
+      return change()
+    } finally {
+      this.flushCommit()
+    }
+  }
   private commit(): void {
     this.cancelCommit()
     if (this.history?.commit()) this.lastCommitAt = Date.now()
     this.syncHistory()
   }
   private syncHistory(): void {
-    this.canUndo = this.history?.canUndo ?? false
-    this.canRedo = this.history?.canRedo ?? false
+    this.canUndo = !!this.history && (this.history.canUndo || this.history.hasPending)
+    this.canRedo = !!this.history?.canRedo && !this.history.hasPending
   }
   private restored(): void {
+    this.restoringHistory = true
+    const ticket = ++this.restoreTicket
     clearScriptCache()
     if (this.history) this.project = this.history.renewRoot()
     const p = this.project
@@ -133,10 +157,17 @@ export class ProjectState {
     if (!this.example) this.markDirty()
     this.undoTick++
     this.syncHistory()
+    queueMicrotask(() => {
+      if (ticket === this.restoreTicket) this.restoringHistory = false
+    })
   }
-  undo(): void {
+  undo(navigate = true): void {
     this.flushCommit()
-    if (this.history?.undo()) this.restored()
+    if (this.history?.undo()) {
+      const location = this.history.lastContext?.before
+      this.restored()
+      if (navigate && location) ui.restoreHistoryLocation(location)
+    }
   }
   /**
    * 页面出错后，把项目退回到上一次操作之前：还没记进撤销栈的改动（400ms 以内的）直接丢掉；
@@ -151,14 +182,18 @@ export class ProjectState {
       return true
     }
     if (this.history?.canUndo && Date.now() - this.lastCommitAt < 3000) {
-      this.undo()
+      this.undo(false)
       return true
     }
     return false
   }
   redo(): void {
     this.flushCommit()
-    if (this.history?.redo()) this.restored()
+    if (this.history?.redo()) {
+      const location = this.history.lastContext?.after
+      this.restored()
+      if (location) ui.restoreHistoryLocation(location)
+    }
   }
 
   get currentLanguage(): Language | null {
@@ -185,6 +220,7 @@ export class ProjectState {
     this.editRevision++
     clearScriptCache()
     this.scheduleCommit()
+    this.syncHistory()
     if (!this.example) this.markDirty()
   }
 
@@ -500,6 +536,7 @@ export class ProjectState {
     this.projectSession++
     this.editRevision++
     this.resetHistory(null)
+    ui.resetHistory()
     this.target = null
     void platform.setActiveProject(null).catch(() => {})
     this.example = false
@@ -531,6 +568,15 @@ setExportGuard((content) => {
 })
 // 「返回」要记下与恢复当前语言，还要知道记下的对象还在不在
 ui.navAccess = {
+  languageOf: (kind, id) => {
+    const p = projectState.project
+    if (!p) return null
+    if (kind === 'lexeme') return p.lexemes.find((x) => x.id === id)?.languageId ?? null
+    if (kind === 'morpheme') return p.morphemes.find((x) => x.id === id)?.languageId ?? null
+    if (kind === 'sentence') return p.sentences.find((x) => x.id === id)?.languageId ?? null
+    if (kind === 'phrase') return p.phrasebook.find((x) => x.id === id)?.languageId ?? null
+    return null
+  },
   getLanguage: () => projectState.currentLanguageId,
   setLanguage: (id) => {
     projectState.currentLanguageId = id

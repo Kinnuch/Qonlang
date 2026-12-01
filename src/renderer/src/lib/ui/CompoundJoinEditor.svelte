@@ -2,8 +2,11 @@
   import type {
     CompoundJoinResult,
     CompoundJoinState,
-    CompoundJoinStep
+    CompoundJoinStep,
+    CompoundJoinIssue
   } from '$lib/core/compoundJoin'
+  import { orderCompoundJoinSteps } from '$lib/core/compoundJoin'
+  import type { RuleSet } from '$lib/core/model'
   import { newId } from '$lib/core/factory'
   import { moveItem } from '$lib/core/move'
   import { t } from '$lib/i18n/index.svelte'
@@ -13,11 +16,17 @@
   let {
     steps = $bindable<CompoundJoinStep[]>([]),
     result,
-    readOnly = false
-  }: { steps?: CompoundJoinStep[]; result: CompoundJoinResult; readOnly?: boolean } = $props()
+    readOnly = false,
+    ruleSets = []
+  }: {
+    steps?: CompoundJoinStep[]
+    result: CompoundJoinResult
+    readOnly?: boolean
+    ruleSets?: readonly Pick<RuleSet, 'id' | 'name'>[]
+  } = $props()
   type Kind = CompoundJoinStep['kind']
-  const kinds: Kind[] = ['none', 'drop-left', 'drop-right', 'insert', 'separator', 'adjust']
-  const names: Record<Kind, string> = {
+  const kinds: Kind[] = ['none', 'drop-left', 'drop-right', 'insert', 'separator', 'adjust', 'sca']
+  const names: Record<Exclude<Kind, 'sca'>, string> = {
     none: 'chooseType',
     'drop-left': 'dropLeft',
     'drop-right': 'dropRight',
@@ -28,6 +37,8 @@
   function make(kind: Kind, previous?: CompoundJoinStep): CompoundJoinStep {
     const id = previous?.id ?? newId()
     if (kind === 'none') return { id, kind }
+    if (kind === 'sca')
+      return { id, kind, ruleSetId: previous?.kind === 'sca' ? previous.ruleSetId : null }
     if (kind === 'drop-left' || kind === 'drop-right')
       return {
         id,
@@ -51,20 +62,36 @@
     return { id, kind, text: previous && 'text' in previous ? previous.text : '' }
   }
   function add(): void {
-    if (!readOnly && steps.length < 100) steps = [...steps, make('none')]
+    if (!readOnly && steps.length < 100) steps = orderCompoundJoinSteps([...steps, make('none')])
   }
   function kindChanged(index: number, value: Kind): void {
-    if (!readOnly && kinds.includes(value))
-      steps = steps.map((step, i) => (i === index ? make(value, step) : step))
+    if (!readOnly && kinds.includes(value)) {
+      const previous = steps[index],
+        changed = make(value, previous),
+        next = steps.map((step, i) => (i === index ? changed : step))
+      // 新增空步骤显示在连接调整末尾；选为整体音变时接在已有整体阶段之后。
+      steps = orderCompoundJoinSteps(
+        value === 'sca' && previous?.kind !== 'sca'
+          ? [...next.filter((step) => step.id !== changed.id), changed]
+          : next
+      )
+    }
   }
   function move(index: number, delta: number): void {
-    if (!readOnly) moveItem(steps, index, index + delta)
+    if (!readOnly) {
+      moveItem(steps, index, index + delta)
+      steps = orderCompoundJoinSteps(steps)
+    }
   }
   function remove(index: number): void {
     if (!readOnly) steps = steps.filter((_, i) => i !== index)
   }
   const visible = (value: string): string =>
     value ? value.replace(/ /g, '␣').replace(/\t/g, '⇥').replace(/\r?\n/g, '↵') : '∅'
+  const issueText = (issue: CompoundJoinIssue): string =>
+    ['missingRuleSet', 'invalidSoundChange', 'wholeBeforeBoundary'].includes(issue)
+      ? t(`compoundWholeRules.${issue}`)
+      : t(`compoundJoin.${issue}`)
 </script>
 
 {#snippet statePreview(state: CompoundJoinState)}<span class="data piece">{state.left || '∅'}</span
@@ -97,6 +124,14 @@
     <div class="join-steps">
       {#each steps as step, i (step.id)}
         {@const trace = result.trace[i]}
+        {#if step.kind === 'sca' && steps[i - 1]?.kind !== 'sca'}<div
+            class="row join-heading"
+            data-join-whole-phase
+          >
+            <strong>{t('compoundWholeRules.phase')}</strong><HelpDot
+              tip={t('compoundWholeRules.hint')}
+            />
+          </div>{/if}
         <article class="join-step" data-join-step={step.id}>
           <div class="step-controls">
             <span class="badge number">{i + 1}</span>
@@ -108,7 +143,9 @@
               disabled={readOnly}
               onchange={(event) => kindChanged(i, event.currentTarget.value as Kind)}
               >{#each kinds as kind (kind)}<option value={kind} disabled={kind === 'none'}
-                  >{t(`compoundJoin.${names[kind]}`)}</option
+                  >{kind === 'sca'
+                    ? t('compoundWholeRules.operation')
+                    : t(`compoundJoin.${names[kind]}`)}</option
                 >{/each}</select
             >
             {#if step.kind === 'drop-left' || step.kind === 'drop-right'}
@@ -182,6 +219,19 @@
                   >{t('compoundJoin.targetRight')}</option
                 ></select
               >
+            {:else if step.kind === 'sca'}
+              <select
+                class="select step-text"
+                data-join-rules
+                aria-label={t('compoundWholeRules.ruleSet')}
+                disabled={readOnly}
+                bind:value={step.ruleSetId}
+              >
+                <option value={null}>{t('compoundWholeRules.none')}</option>
+                {#each ruleSets as ruleSet (ruleSet.id)}<option value={ruleSet.id}
+                    >{ruleSet.name}</option
+                  >{/each}
+              </select>
             {/if}
             <span class="grow"></span>
             <div class="step-buttons">
@@ -191,7 +241,9 @@
                 data-join-up
                 title={t('lexicon.moveUp')}
                 aria-label={t('lexicon.moveUp')}
-                disabled={readOnly || i === 0}
+                disabled={readOnly ||
+                  i === 0 ||
+                  (step.kind === 'sca') !== (steps[i - 1]?.kind === 'sca')}
                 onclick={() => move(i, -1)}><ChevronUp size={13} /></button
               >
               <button
@@ -200,7 +252,9 @@
                 data-join-down
                 title={t('lexicon.moveDown')}
                 aria-label={t('lexicon.moveDown')}
-                disabled={readOnly || i === steps.length - 1}
+                disabled={readOnly ||
+                  i === steps.length - 1 ||
+                  (step.kind === 'sca') !== (steps[i + 1]?.kind === 'sca')}
                 onclick={() => move(i, 1)}><ChevronDown size={13} /></button
               >
               <button
@@ -231,16 +285,18 @@
             </label>
           {/if}
           {#if trace}<div class="step-preview small" data-join-preview>
-              <span class="muted">{t('compoundJoin.preview')}</span>{@render statePreview(
-                trace.after
-              )}
+              <span class="muted">{t('compoundJoin.preview')}</span>{#if step.kind === 'sca'}<span
+                  class="data piece">{trace.before.surface || '∅'}</span
+                ><span>→</span><strong class="data piece" data-whole-rules-preview
+                  >{trace.after.surface || '∅'}</strong
+                >{:else}{@render statePreview(trace.after)}{/if}
             </div>
             {#if trace.removed.length}<span class="small muted removed"
                 >{t('compoundJoin.removed', {
                   units: trace.removed.map(visible).join(' · ')
                 })}</span
               >{/if}{#if trace.issue}<span class="small error" role="alert"
-                >{t(`compoundJoin.${trace.issue}`)}</span
+                >{issueText(trace.issue)}</span
               >{/if}
             {#each trace.diagnostics ?? [] as diagnostic, d (d)}
               <div class="small error adjustment-line" data-join-diagnostic role="alert">

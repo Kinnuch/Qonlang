@@ -29,7 +29,7 @@
 
 <div class="loc">
   {#each [...langs, ...extra] as lang (lang)}
-    <div class="row">
+    <div class="row" data-localized-language={lang}>
       <span class="lang">{lang}</span>
       {#if multiline}
         <textarea

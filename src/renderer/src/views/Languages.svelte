@@ -144,13 +144,13 @@
     if (id) pick(id)
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('languages', {
+  $effect(() =>
+    ui.reportView('languages', () => ({
       kind: 'language',
       lang: projectState.currentLanguageId,
       id: selectedId
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('languages')
     if (r?.view?.id) selectedId = r.view.id

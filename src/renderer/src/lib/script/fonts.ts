@@ -5,7 +5,7 @@ import { hasDrawingContent } from './glyphGeometry'
 import { scriptCacheStamp, scriptCacheValid } from './render'
 import { scriptFontScaleVar } from '$lib/skin/fontSizes'
 
-const registered = new Map<string, string>() // scriptId → dataUrl 已注册
+const registered = new Map<string, { url: string; face: FontFace }>()
 /** 手写字形做成的字体：scriptId → { 画的内容，已注册的 FontFace } */
 const drawnRegistered = new Map<string, { key: string; face: FontFace | null }>()
 
@@ -60,15 +60,20 @@ export function ensureScriptFont(script: Script): void {
   if (typeof document === 'undefined' || !('fonts' in document)) return
   ensureDrawnFont(script)
   const url = script.font.dataUrl
+  const previous = registered.get(script.id)
+  if (previous?.url === url) return
+  if (previous) document.fonts.delete(previous.face)
+  registered.delete(script.id)
   if (!url) return
-  if (registered.get(script.id) === url) return
   try {
     const face = new FontFace(`qy-script-${script.id}`, `url(${url})`)
     face
       .load()
-      .then((f) => document.fonts.add(f))
+      .then((f) => {
+        if (registered.get(script.id)?.face === f) document.fonts.add(f)
+      })
       .catch(() => {})
-    registered.set(script.id, url)
+    registered.set(script.id, { url, face })
   } catch {
     /* 非浏览器环境 */
   }
@@ -138,4 +143,12 @@ export function base64ToBuffer(base64: string): ArrayBuffer {
   const buf = new Uint8Array(bin.length)
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i)
   return buf.buffer
+}
+
+export function bufferToBase64(data: ArrayBuffer): string {
+  const bytes = new Uint8Array(data)
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 16384)
+    binary += String.fromCharCode(...bytes.subarray(at, at + 16384))
+  return btoa(binary)
 }

@@ -162,6 +162,7 @@
   {#if joining}<CompoundJoinEditor
       bind:steps={joinSteps}
       result={joining}
+      ruleSets={project.ruleSets}
       readOnly={!editable}
     />{/if}
   <div class="sources small" data-compound-sources>

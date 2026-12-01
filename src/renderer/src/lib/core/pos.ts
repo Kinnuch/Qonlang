@@ -132,7 +132,47 @@ export function posParadigmIds(project: PosHost, id: Id | null | undefined): Id[
 
 /** 词类绑定的默认构形：自己没绑时看组成词类，第一个绑了的算 */
 export function posParadigmId(project: PosHost, id: Id | null | undefined): Id | null {
-  return posParadigmIds(project, id)[0] ?? null
+  const defaults = new Set(posDefaultParadigmIds(project, id))
+  return posParadigmIds(project, id).find((value) => defaults.has(value)) ?? null
+}
+
+/** 默认集合的次序仅用于显示；没有新字段的旧词类仍只采用原来的首默认。 */
+export function ownDefaultParadigmIds(pos: PartOfSpeech): Id[] {
+  const bound = ownParadigmIds(pos)
+  return pos.defaultParadigmIds === undefined
+    ? bound.slice(0, 1)
+    : [...new Set(pos.defaultParadigmIds)].filter((id) => bound.includes(id))
+}
+export function posDefaultParadigmIds(project: PosHost, id: Id | null | undefined): Id[] {
+  const pos = findPos(project, id)
+  if (!pos) return []
+  if (ownParadigmIds(pos).length) return ownDefaultParadigmIds(pos)
+  for (const part of posParts(project, pos.id))
+    if (ownParadigmIds(part).length) return ownDefaultParadigmIds(part)
+  return []
+}
+export function setPosParadigmDefault(pos: PartOfSpeech, id: Id, on: boolean): void {
+  if (!ownParadigmIds(pos).includes(id)) return
+  const current = ownDefaultParadigmIds(pos)
+  pos.defaultParadigmIds = on
+    ? [...new Set([...current, id])]
+    : current.filter((value) => value !== id)
+}
+export function reorderPosDefaults(pos: PartOfSpeech, from: number, to: number): boolean {
+  const ids = ownDefaultParadigmIds(pos)
+  if (
+    !Number.isInteger(from) ||
+    !Number.isInteger(to) ||
+    from < 0 ||
+    to < 0 ||
+    from >= ids.length ||
+    to >= ids.length ||
+    from === to
+  )
+    return false
+  ids.splice(to, 0, ids.splice(from, 1)[0])
+  pos.defaultParadigmIds = ids
+  return true
 }
 
 function setOwnParadigms(p: PartOfSpeech, ids: Id[]): void {
@@ -146,6 +186,8 @@ export function bindPosParadigm(p: PartOfSpeech, paradigmId: Id, on: boolean): v
   const ids = ownParadigmIds(p)
   if (on === ids.includes(paradigmId)) return
   setOwnParadigms(p, on ? [...ids, paradigmId] : ids.filter((x) => x !== paradigmId))
+  if (!on && p.defaultParadigmIds)
+    p.defaultParadigmIds = p.defaultParadigmIds.filter((id) => id !== paradigmId)
 }
 
 /** 把词类已经绑着的某个构形设成默认（没挑构形的词条用它） */
@@ -153,6 +195,7 @@ export function setDefaultPosParadigm(p: PartOfSpeech, paradigmId: Id): void {
   const ids = ownParadigmIds(p)
   if (!ids.includes(paradigmId)) return
   setOwnParadigms(p, [paradigmId, ...ids.filter((x) => x !== paradigmId)])
+  if (p.defaultParadigmIds !== undefined) p.defaultParadigmIds = [paradigmId]
 }
 
 /** 构形删掉或改成作用于所有词时，从每个词类上解开 */

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.6 · unreleased
+
+- Font import distinguishes glyphs by glyph ID, keeps Unicode aliases together, and can preview and use unencoded ligatures and alternate glyphs.
+- Project undo and redo return to the affected module and record, restoring the field and scroll position where available.
+- Compound creation can apply sound changes to the joined form. Bulk sound-change derivation displays part-of-speech names. Relation graphs combine equivalent edges from etymology and explicit relations.
+- Update an existing example from the translation workbench. Each script line in the Leipzig plain-text preview uses its own font.
+- Bulk paradigm derivation offers three ways to retain previous forms. Selected entries support bulk inflection-row changes. Parts of speech can have multiple default paradigms, their order in an entry can be changed by dragging, and tables show the variant in the header.
+
 ## 1.1.5 · 2026-11-30
 
 - Restore macOS text editing shortcuts for copy (⌘C), cut (⌘X), paste (⌘V), select all (⌘A), undo (⌘Z) and redo (⇧⌘Z). Record shortcuts still apply in entry lists.

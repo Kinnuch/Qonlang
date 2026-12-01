@@ -432,7 +432,7 @@
   {/snippet}
 
   {#snippet blockForms()}
-    {#if filledForms.length || (controls && groups.length)}
+    {#if filledForms.length || (layout !== 'list' && groups.length)}
       <section>
         <h4>
           {t('lexicon.forms')}{#if controls}<button
@@ -465,8 +465,23 @@
             {#each groups as grp (grp.id)}
               {@const dims = paradigmDims(grp.lp.paradigm, project.categories, glossLangs)}
               {#if dims.length}
-                {#if groups.length > 1}<div class="small para-head">{grp.name}</div>{/if}
-                <FormsView {dims} slots={grp.slots} {layout} cell={formCell} />
+                {#if groups.length > 1 && layout !== 'table'}<div class="small para-head">
+                    {grp.name}
+                  </div>{/if}
+                <FormsView
+                  {dims}
+                  slots={grp.slots}
+                  {layout}
+                  cell={formCell}
+                  paradigmId={grp.lp.paradigm.id}
+                  paradigmLabel={groups.length > 1
+                    ? pickText(grp.lp.paradigm.name, glossLangs)
+                    : ''}
+                  variantLabel={grp.lp.variantId
+                    ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
+                      t('paradigms.variantBase'))
+                    : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
+                />
               {/if}
             {/each}
           {/if}

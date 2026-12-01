@@ -735,6 +735,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       )
       localizeExampleDocs(p, id, en, 'en')
       expect(p.docs.some((doc) => doc.markdown.includes('each glyph'))).toBe(true)
+      expect(p.docs.some((doc) => doc.markdown.includes('Update corpus entry'))).toBe(true)
     }
   })
 

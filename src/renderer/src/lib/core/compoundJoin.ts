@@ -1,21 +1,32 @@
 /** 复合词连接处的临时流水线。只处理草稿字串，不回写来源，也不作IPA往返转换。 */
 import type { Language, Project } from './model'
 import { canonicalG } from '$lib/ipa/equivalence'
-import { segment, spellingUnits } from '$lib/engine/phon'
+import { segment, spellingUnits, languageParseOptions } from '$lib/engine/phon'
 import { applyAdjust, makeContext, type AdjustIssue } from '$lib/engine/morph'
+import { parseRuleText, runRules, type RuleProgram } from '$lib/engine/sca'
 
 export type CompoundJoinStep =
   | { id: string; kind: 'none' }
   | { id: string; kind: 'drop-left' | 'drop-right'; count: number; times: number }
   | { id: string; kind: 'insert' | 'adjust'; side: 'left' | 'right'; text: string }
   | { id: string; kind: 'separator'; text: string }
+  | { id: string; kind: 'sca'; ruleSetId: string | null }
 export type CompoundJoinIssue =
-  'invalidCount' | 'invalidText' | 'invalidStep' | 'invalidAdjust' | 'tooMany'
+  | 'invalidCount'
+  | 'invalidText'
+  | 'invalidStep'
+  | 'invalidAdjust'
+  | 'tooMany'
+  | 'missingRuleSet'
+  | 'invalidSoundChange'
+  | 'wholeBeforeBoundary'
 export interface CompoundJoinState {
   left: string
   right: string
   separator: string
   surface: string
+  /** 已完成拼接并执行整体音变，不再猜测变音后的左右边界。 */
+  whole?: boolean
 }
 export interface CompoundJoinTrace {
   id: string
@@ -35,6 +46,14 @@ export interface CompoundJoinResult extends CompoundJoinState {
 }
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
+/** 可视编辑器自动把新的连接调整放在整体阶段前；保留每个步骤的ID与各阶段内顺序。 */
+export function orderCompoundJoinSteps(steps: readonly CompoundJoinStep[]): CompoundJoinStep[] {
+  return [
+    ...steps.filter((step) => step.kind !== 'sca'),
+    ...steps.filter((step) => step.kind === 'sca')
+  ]
+}
+
 /** 沿用构形的拼写单位，另用完整字素边界兜底未知组合，保留原始大小写和Unicode写法。 */
 export function prepareCompoundJoin(
   project: Project,
@@ -52,6 +71,18 @@ export function prepareCompoundJoin(
     ],
     known = new Set(inventory)
   const context = makeContext(project, language)
+  const programs = new Map<string, { text: string; options: string; program: RuleProgram }>()
+  const wholeProgram = (id: string): RuleProgram | null => {
+    const ruleSet = project.ruleSets.find((ruleSet) => ruleSet.id === id)
+    if (!ruleSet) return null
+    const options = languageParseOptions(language, project),
+      key = JSON.stringify(options),
+      hit = programs.get(id)
+    if (hit?.text === ruleSet.text && hit.options === key) return hit.program
+    const program = parseRuleText(ruleSet.text, options)
+    programs.set(id, { text: ruleSet.text, options: key, program })
+    return program
+  }
   function split(text: string): string[] {
     const boundaries = new Map<number, number>([[0, 0]])
     let folded = '',
@@ -126,7 +157,9 @@ export function prepareCompoundJoin(
       const adjustments: string[] = [],
         diagnostics: AdjustIssue[] = []
       let local: CompoundJoinIssue | undefined
-      if (step.kind === 'none') {
+      if (state.whole && step.kind !== 'none' && step.kind !== 'sca') {
+        local = 'wholeBeforeBoundary'
+      } else if (step.kind === 'none') {
         // 刚添加但尚未选类型的步骤不改变来源，也不打开词缀边界。
       } else if (step.kind === 'drop-left' || step.kind === 'drop-right') {
         if (
@@ -187,8 +220,37 @@ export function prepareCompoundJoin(
             opened = wasOpened
           } else state[step.side] = adjusted
         }
+      } else if (step.kind === 'sca') {
+        if (step.ruleSetId) {
+          const program = wholeProgram(step.ruleSetId)
+          if (!program) local = 'missingRuleSet'
+          else if (program.diagnostics.some((diagnostic) => diagnostic.severity === 'error')) {
+            local = 'invalidSoundChange'
+            for (const diagnostic of program.diagnostics.filter(
+              (diagnostic) => diagnostic.severity === 'error'
+            ))
+              diagnostics.push({
+                kind: 'rule',
+                line: 'L' + diagnostic.line,
+                message: diagnostic.message
+              })
+          } else {
+            try {
+              state = {
+                ...state,
+                surface: runRules(program, state.surface, { trace: false }).output,
+                whole: true
+              }
+            } catch {
+              local = 'invalidSoundChange'
+            }
+          }
+        }
       } else local = 'invalidStep'
-      state = { ...state, surface: state.left + state.separator + state.right }
+      state = {
+        ...state,
+        surface: state.whole ? state.surface : state.left + state.separator + state.right
+      }
       if (local) issue ??= local
       trace.push({
         id: step.id,

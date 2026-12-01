@@ -21,7 +21,7 @@ import { parseRuleText, runRules, stripStress, type RuleProgram, type WordStress
 import { lexemeStress, morphemeStress, posNames } from '$lib/core/stressInfo'
 import { languageParseOptions, segment, spellingUnits, syllableSpans } from '../phon'
 import { transcribe, hasOrthographyRules, orthographySignature } from '$lib/core/pronounce'
-import { posParadigmId } from '$lib/core/pos'
+import { posParadigmId, posParadigmIds, posDefaultParadigmIds } from '$lib/core/pos'
 import { activeValues, conditionVariants, resolveConditions } from './conditions'
 import { activeValueIds, alloValues, valueLabel, valueMatch } from './allomorph'
 import type { LayoutDim } from './layout'
@@ -197,6 +197,13 @@ export interface LexemeParadigm {
 
 /** 这一套（构形 + 变体）的标识：同一个构形的不同变体算两套 */
 const lpKey = (paradigmId: Id, variantId?: Id | null): string => `${paradigmId}#${variantId ?? ''}`
+export const paradigmDisplayKey = (paradigmId: Id, variantId?: Id | null): string =>
+  JSON.stringify([paradigmId, variantId ?? null])
+export const formOriginKey = (origin: {
+  paradigmId: Id
+  slotKey: string
+  variantId?: Id | null
+}): string => JSON.stringify([origin.paradigmId, origin.slotKey, origin.variantId ?? null])
 
 /** 这一套叫什么：构形名，挑了变体时后面带上变体名 */
 export function lexemeParadigmLabel(lp: LexemeParadigm, glossLangs: string[] = []): string {
@@ -218,6 +225,16 @@ export function paradigmsFor(project: Project, lexeme: Lexeme): LexemeParadigm[]
     out.push({ paradigm: first, variantId: lexeme.paradigmVariantId ?? null, primary: true })
     seen.add(lpKey(first.id, lexeme.paradigmVariantId))
   }
+  if (!lexeme.paradigmId || first?.id !== lexeme.paradigmId) {
+    const defaults = new Set(posDefaultParadigmIds(project, lexeme.posId))
+    for (const id of posParadigmIds(project, lexeme.posId)) {
+      if (!defaults.has(id)) continue
+      const p = project.paradigms.find((value) => value.id === id)
+      if (!p || p.appliesToAll || seen.has(lpKey(id, null)) || p === first) continue
+      out.push({ paradigm: p, variantId: null, primary: false })
+      seen.add(lpKey(id, null))
+    }
+  }
   for (const x of lexeme.extraParadigms ?? []) {
     const p = project.paradigms.find((y) => y.id === x.paradigmId)
     if (!p || p.appliesToAll || seen.has(lpKey(p.id, x.variantId))) continue
@@ -225,6 +242,26 @@ export function paradigmsFor(project: Project, lexeme: Lexeme): LexemeParadigm[]
     out.push({ paradigm: p, variantId: x.variantId ?? null, primary: false })
   }
   return out
+}
+
+/** 排序只影响呈现，避免拖动同名槽位时改变forms键而串用另一套的值。 */
+export function orderedLexemeParadigms(project: Project, lexeme: Lexeme): LexemeParadigm[] {
+  const list = paradigmsFor(project, lexeme)
+  const explicit = project.paradigms.some((p) => p.id === lexeme.paradigmId && !p.appliesToAll)
+  const defaults = !explicit ? posDefaultParadigmIds(project, lexeme.posId) : []
+  const inheritedOrder = defaults.map((id) => {
+    const lp = list.find((value) => value.paradigm.id === id)
+    return paradigmDisplayKey(id, lp?.variantId)
+  })
+  const order = lexeme.paradigmOrder ?? inheritedOrder
+  const ranks = new Map(order.map((id, i) => [id, i]))
+  return list
+    .map((lp, i) => ({
+      lp,
+      rank: ranks.get(paradigmDisplayKey(lp.paradigm.id, lp.variantId)) ?? order.length + i
+    }))
+    .sort((a, b) => a.rank - b.rank)
+    .map((value) => value.lp)
 }
 
 export interface LexemeSlot {
@@ -241,7 +278,8 @@ export interface LexemeSlot {
 export function lexemeSlots(
   project: Project,
   lexeme: Lexeme,
-  glossLangs: string[] = project.settings.glossLanguages
+  glossLangs: string[] = project.settings.glossLanguages,
+  includeHidden = false
 ): LexemeSlot[] {
   const out: LexemeSlot[] = []
   const used = new Set<string>()
@@ -262,7 +300,19 @@ export function lexemeSlots(
       out.push({ lp, slot, key })
     }
   }
-  return out
+  const hidden = new Set((lexeme.hiddenFormSlots ?? []).map(formOriginKey))
+  return includeHidden
+    ? out
+    : out.filter(
+        (value) =>
+          !hidden.has(
+            formOriginKey({
+              paradigmId: value.lp.paradigm.id,
+              slotKey: value.slot.key,
+              variantId: value.lp.variantId
+            })
+          )
+      )
 }
 
 /** 词条的槽位按「这一套」（构形 + 变体）分组 */
@@ -287,7 +337,10 @@ export function lexemeSlotGroups(
     if (!g) out.push((g = { id, name: lexemeParadigmLabel(s.lp, glossLangs), lp: s.lp, slots: [] }))
     g.slots.push(s)
   }
-  return out
+  const order = new Map(
+    orderedLexemeParadigms(project, lexeme).map((lp, i) => [lpKey(lp.paradigm.id, lp.variantId), i])
+  )
+  return out.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
 }
 
 /** 一个构形的维度，名字都取好了，给表格 / 树形图排布用（见 layout.ts） */
@@ -318,7 +371,7 @@ export function formKeyOf(
   slot: SlotDef,
   variantId?: Id | null
 ): string {
-  const slots = lexemeSlots(project, lexeme).filter(
+  const slots = lexemeSlots(project, lexeme, project.settings.glossLanguages, true).filter(
     (s) => s.lp.paradigm.id === paradigmId && s.slot.key === slot.key
   )
   const hit =
@@ -1416,6 +1469,7 @@ export function deriveForms(
     ).map((slot) => slot.key)
   )
   const defs = slots ? slots.filter((slot) => allowed.has(slot.key)) : current
+  const hidden = new Set((lexeme.hiddenFormSlots ?? []).map(formOriginKey))
   const keys = new Map(
     lexemeSlots(ctx.project, lexeme)
       .filter((s) => s.lp.paradigm.id === paradigm.id && (s.lp.variantId ?? null) === (vid ?? null))
@@ -1425,6 +1479,8 @@ export function deriveForms(
     pruneObsoleteDerivedForms(ctx.project, lexeme, paradigm, vid) +
     alignDerivedFormKeys(ctx.project, lexeme)
   for (const s of defs) {
+    if (hidden.has(formOriginKey({ paradigmId: paradigm.id, slotKey: s.key, variantId: vid })))
+      continue
     const key = keys.get(s.key) ?? s.label
     const cur = lexeme.forms[key]
     if (cur && (!cur.derived || cur.override)) continue

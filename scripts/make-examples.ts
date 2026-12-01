@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'fs'
 import { addEditorExamples } from './exampleDrawingTools'
 import { addSharedWorkspaceExample } from './exampleSharedWorkspace'
 import { addSyllablePitchExamples } from './exampleSyllablePitch'
+import { addEditingHints } from './exampleEditingHints'
 import { addHoverHints } from './exampleHoverHints'
 import { addClassSyllableHints } from './exampleClassSyllables'
 import { join } from 'path'
@@ -164,6 +165,7 @@ function save(name: string, p: Project): void {
   addSyllablePitchExamples(p)
   addHoverHints(p)
   addClassSyllableHints(p)
+  addEditingHints(p)
   canonicalizeSlotKeys(p)
   const file = join(outDir, name)
   writeFileSync(file, serializeProject(p), 'utf8')

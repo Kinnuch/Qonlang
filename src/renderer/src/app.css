@@ -2,6 +2,13 @@
 /* 字体库的预览字形（每款只含预览那一行的字，随软件带着） */
 @import './assets/fonts/preview.css';
 
+/* 撤销定位只短暂标记字段，不抢输入焦点；没有移动或缩放动画。 */
+[data-history-highlight] {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
 :root {
   --bg: #fafaf7;
   --bg-elev: #ffffff;

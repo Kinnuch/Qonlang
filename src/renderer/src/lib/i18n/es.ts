@@ -1,4 +1,36 @@
 export default {
+  paradigmTools: {
+    deriveDone:
+      '{n} formas escritas, {kept} conservadas, {removed} eliminadas; {words} entradas modificadas.',
+    preset: 'Predefinida',
+    custom: 'Propia',
+    assignments: 'Paradigmas asignados',
+    orderHint:
+      'Arrastre o use las flechas para cambiar el orden sin modificar las formas guardadas. Editar un paradigma heredado crea una selección propia de esta entrada.',
+    inherited: 'Predeterminado de la categoría',
+    rowsTitle: 'Filas de formas en lote',
+    removeTitle: 'Eliminar filas',
+    removeBody:
+      '¿Eliminar {rows} tipos de filas y su contenido en {n} entradas? Las filas predefinidas se ocultan solo en esas entradas y pueden añadirse de nuevo. Deshacer las restaura.',
+    rowsDone: 'Se ajustaron {rows} filas en {n} entradas.',
+    addRows: 'Añadir / restaurar',
+    removeRows: 'Eliminar filas',
+    rowsHint:
+      'Las filas predefinidas solo se ocultan o restauran en las entradas elegidas; el paradigma no cambia. Las filas propias usan sus nombres, sin duplicar ni sobrescribir.',
+    newRows: 'Nombres de nuevas filas',
+    newRowsHint: 'Un nombre por línea. Elija arriba las filas predefinidas explícitamente.',
+    allShown: 'Seleccionar filas visibles',
+    deriveTitle: 'Derivar al léxico',
+    deriveBody:
+      'Derivar «{name}» para {n} entradas vinculadas. Elija cómo conservar las formas anteriores. Las formas propias sin atribución no cambian.',
+    preserveAll: 'Conservar todo: mover a Otras formas',
+    replaceMatching: 'Conservar sobrantes: reemplazar lo generado',
+    replaceAll: 'Reemplazar todo: borrar los valores anteriores',
+    blocked: 'Hay {n} avisos de derivación. Consulte las casillas en el banco de pruebas.',
+    defaultsHint:
+      'Elija varios paradigmas predeterminados para usarlos juntos según la categoría. El orden solo cambia la presentación. Los datos antiguos conservan su primer valor predeterminado.',
+    default: 'Usar por defecto'
+  },
   scriptSource: {
     label: '{name}; use las flechas para consultar el texto original de cada carácter.',
     original: 'Texto original',
@@ -329,6 +361,18 @@ export default {
     expand: 'Mostrar todo el contenido',
     collapse: 'Contraer el contenido largo'
   },
+  compoundWholeRules: {
+    phase: 'Cambios después de combinar',
+    operation: 'Aplicar cambios al resultado compuesto',
+    hint: 'Ajuste primero la unión y aplique después un conjunto de reglas al resultado completo, incluido el separador. Los ajustes nuevos se sitúan antes de esta fase final; los cambios de palabra completa siguen su orden. Las clases y multígrafos proceden del idioma y del conjunto actuales. Solo cambia el borrador: las entradas de origen se conservan y la escritura final sigue siendo editable.',
+    ruleSet: 'Conjunto de cambios fonéticos',
+    none: 'No aplicar un conjunto de reglas',
+    missingRuleSet: 'El conjunto seleccionado ya no existe. Vuelva a seleccionarlo.',
+    invalidSoundChange: 'El conjunto contiene errores. Corríjalos antes de crear la entrada.',
+    wholeBeforeBoundary:
+      'Complete los ajustes izquierdo/derecho antes de los cambios de palabra completa.'
+  },
+  evolvePosLabels: { unnamed: 'Clase de palabra sin nombre' },
   compoundJoin: {
     chooseType: 'Elegir tipo de paso',
     adjust: 'Ajuste personalizado',
@@ -806,9 +850,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen.'
+        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -817,7 +861,7 @@ export default {
     friendBlurbs: {
       gilatod:
         'Gilatod: el sitio principal de unos amigos con los que colaboramos desde hace tiempo.',
-      kikomas: 'La wiki del mundo de las islas Shohna, de kikomas.',
+      kikomas: 'Base de datos del mundo creado por kikomas.',
       cathamos: 'El sitio personal de Cathamos.',
       sicusa: 'Página de GitHub.'
     },
@@ -826,9 +870,11 @@ export default {
     creditRoles: {
       logoDesign: 'Diseño del logo',
       pixelArt: 'Pixel art',
-      sponsors: 'Patrocinio',
-      testing: 'Pruebas y comentarios',
-      other: 'Otros apoyos'
+      sponsors: 'Patrocinadores principales',
+      testing: 'Pruebas iniciales y comentarios sobre el sistema',
+      other: 'Otros apoyos',
+      publicTesting: 'Pruebas públicas y comentarios',
+      supporters: 'Patrocinadores'
     },
     scanWechat: 'Basta con escanear el código con WeChat. ¡Gracias por el apoyo!',
     projectName: 'Nombre del proyecto',
@@ -2387,6 +2433,18 @@ export default {
     fontGlyphs:
       'Se han leído {n} glifos de la fuente «{name}»; {skip} de ellos ya existen (se omitirán). Al importar, esta fuente también se incrusta en la escritura.',
     importFontRun: 'Importar glifos',
+    fontImport: {
+      legacyMerge:
+        'Al confirmar se unirán {n} tarjetas duplicadas antiguas sin modificar; el contenido personalizado se conserva.',
+      changed:
+        'La lista de glifos o la fuente cambió después de la vista previa. Importe y confirme de nuevo.',
+      details:
+        'Se agruparon {aliases} alias Unicode y se asignaron caracteres de uso privado a {unencoded} glifos sin codificar.',
+      embedOnly: 'Este formato solo se incrusta. Use TTF, OTF o TTC para leer la lista de glifos.',
+      failed: 'No se pudo leer la fuente: {err}',
+      source: 'Glifo de fuente {gid} · {codes}',
+      unencoded: 'Sin codificación Unicode; asignado a un carácter de uso privado'
+    },
     addGlyph: 'Añadir glifo',
     autoCategorize: 'Clasificar automáticamente',
     autoCategorized: 'Ya se han clasificado automáticamente: {parts}.',
@@ -3540,6 +3598,9 @@ export default {
     importBad: 'Esto no es un archivo de traducción de la interfaz',
     untitled: 'Traducción sin título',
     groups: {
+      paradigmTools: 'Paradigmas asignados',
+      compoundWholeRules: 'Cambios de palabra completa',
+      evolvePosLabels: 'Nombres de las clases de palabra',
       scriptSource: 'Origen de los caracteres',
       generationBackground: 'Generación en segundo plano',
       classSyllableTemplate: 'Plantillas silábicas con clases',
@@ -3652,6 +3713,8 @@ export default {
     forSentence: 'Oración nueva',
     forPhrase: 'Frase nueva',
     addSentence: 'Añadir al corpus',
+    updateSentence: 'Actualizar el ejemplo',
+    updatedSentence: 'Ejemplo actualizado',
     addPhrase: 'Añadir a las frases',
     textLabel: 'Texto (arrastre las palabras para cambiar el orden)',
     dropHere: 'Arrastre aquí las palabras de abajo',

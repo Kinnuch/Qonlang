@@ -79,7 +79,8 @@
   import { dedupeSentences } from '$lib/state/dedupe'
   import StatsPanel from '$lib/ui/StatsPanel.svelte'
   import { corpusStatsFull } from '$lib/engine/stats'
-  import { fontCss, mixedFontCss } from '$lib/script/fonts'
+  import { fontCss } from '$lib/script/fonts'
+  import ScriptExportPreview from '$lib/ui/ScriptExportPreview.svelte'
   import {
     Plus,
     Trash2,
@@ -387,8 +388,8 @@
     if (id) reveal(id)
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('corpus', {
+  $effect(() =>
+    ui.reportView('corpus', () => ({
       kind: 'sentence',
       lang: projectState.currentLanguageId,
       id: selectedId,
@@ -397,19 +398,31 @@
       folders: folderView ? '1' : '',
       root: directoryRoot ? '1' : '',
       bench: bench ? '1' : '',
+      browse: browseMode,
+      editor: explicitEditorId,
       collapsed: collapsedId && collapsedId === selectedId ? '1' : ''
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('corpus')
     if (!r) return
     const v: PageView = r.view ?? {}
     selectedId = v.id ?? null
-    collapsedId = v.collapsed === '1' ? selectedId : null
+    if (r.history) {
+      multiIds = []
+      selectionAnchor = null
+    }
     folderId = v.folder ?? ''
     folderView = v.folders === '1'
     directoryRoot = v.root === '1'
     mode = v.mode === 'stats' || v.mode === 'abbr' ? v.mode : 'entries'
+    if (
+      v.browse !== browseMode &&
+      (v.browse === 'list' || v.browse === 'gallery' || v.browse === 'masonry')
+    )
+      setBrowseMode(v.browse)
+    collapsedId = v.collapsed === '1' ? selectedId : null
+    explicitEditorId = v.editor === selectedId ? selectedId : null
     bench =
       v.bench === '1' && memo.bench
         ? { targetId: memo.bench.targetId, initial: memo.bench.initial }
@@ -482,7 +495,12 @@
   // 选中尚未分析的句子时自动分析
   $effect(() => {
     const sentence = selected
-    if (!projectState.readOnly && sentence && needsInitialAnalysis(project, sentence)) {
+    if (
+      !projectState.restoringHistory &&
+      !projectState.readOnly &&
+      sentence &&
+      needsInitialAnalysis(project, sentence)
+    ) {
       // 分析和touch都会读写项目状态；它们不是此effect的触发条件。
       untrack(() => {
         analyzeSentence(project, sentence)
@@ -608,34 +626,39 @@
     }
     mode = 'entries'
   }
-  function benchDone(r: BenchResult): void {
-    if (
-      !langId ||
-      !bench ||
-      !r.text.trim() ||
-      projectState.readOnly ||
-      (benchSource && benchSource.languageId !== langId)
-    )
-      return
-    let s = bench?.targetId ? project.sentences.find((x) => x.id === bench!.targetId) : undefined
-    if (!s || s.text.trim()) {
-      project.sentences.unshift(createSentence(langId))
-      s = project.sentences[0]
-      if (folderId) s.folderId = folderId
-    }
-    s.text = r.text
-    if (r.translation) s.translation[benchGloss] = r.translation
-    s.tokens = []
-    analyzeSentence(project, s)
-    pinChoices(s.tokens, r.words, (w) => {
+  function benchDone(r: BenchResult, update = false): void {
+    if (!langId || !bench || !r.text.trim() || projectState.readOnly) return
+    const source = bench.targetId
+      ? project.sentences.find((s) => s.id === bench!.targetId)
+      : undefined
+    if ((update && !source) || (source && source.languageId !== langId)) return
+    const existing = source && (update || !source.text.trim()) ? source : undefined
+    // 先在临时对象上分析，再写入；保留原例句的身份、其他译文和附加资料。
+    const translation = { ...existing?.translation }
+    if (r.translation || update) translation[benchGloss] = r.translation
+    const { tokens } = analyzeSentence(project, {
+      languageId: langId,
+      text: r.text,
+      translation,
+      tokens: [] as Token[]
+    })
+    pinChoices(tokens, r.words, (w) => {
       const l = w.lexemeId ? project.lexemes.find((x) => x.id === w.lexemeId) : undefined
       return l ? lexemeGloss(l, glossLangs) : ''
     })
+    const sentence = existing ?? createSentence(langId)
+    sentence.text = r.text
+    sentence.translation = translation
+    sentence.tokens = tokens
+    if (!existing) {
+      if (folderId) sentence.folderId = folderId
+      project.sentences.unshift(sentence)
+    }
     closeBench()
     collapsedId = null
-    selectedId = s.id
+    selectedId = sentence.id
     touch()
-    ui.toast(t('bench.added'))
+    ui.toast(t(update ? 'bench.updatedSentence' : 'bench.added'))
   }
   function add(): void {
     if (!langId) return
@@ -1179,9 +1202,12 @@
     touch()
   }
 
+  const exportInterlinear = $derived(
+    selected ? interlinear(project, selected, i18n.locale, scriptScope) : undefined
+  )
   const exportText = $derived.by(() => {
-    if (!selected) return ''
-    const il = interlinear(project, selected, i18n.locale, scriptScope)
+    const il = exportInterlinear
+    if (!selected || !il) return ''
     switch (exportFormat) {
       case 'leipzig':
         return toLeipzig(il)
@@ -1403,6 +1429,7 @@
             saved={memo.bench?.saved ?? null}
             onsave={(s) => memo.bench && (memo.bench.saved = s)}
             ondone={benchDone}
+            onupdate={benchSource ? (r) => benchDone(r, true) : undefined}
             oncancel={closeBench}
           />{/key}
       {:else if !language}
@@ -1945,6 +1972,7 @@
           class="btn ghost sm"
           class:active={bench?.targetId === s.id}
           title={t('bench.openHint')}
+          data-open-sentence-workbench
           onclick={() => openBench(s)}><PencilRuler size={13} />{t('bench.open')}</button
         >
       </div>
@@ -2093,7 +2121,11 @@
           ><Check size={14} />{t('corpus.saveTemplate')}</button
         >
       {/if}
-      <pre class="out" style={mixedFontCss(language?.scripts ?? [])}>{exportText}</pre>
+      <ScriptExportPreview
+        text={exportText}
+        scripts={language?.scripts ?? []}
+        interlinear={exportFormat === 'leipzig' ? exportInterlinear : undefined}
+      />
     </div>
     <button class="btn sm danger" onclick={() => remove(s)}
       ><Trash2 size={14} />{t('common.delete')}</button
@@ -2448,18 +2480,6 @@
     width: 150px;
     padding-top: 3px;
     padding-bottom: 3px;
-  }
-  .out {
-    margin: 6px 0 0;
-    padding: 8px 10px;
-    background: var(--bg-sunken);
-    border-radius: var(--radius-sm);
-    font-family: var(--font-mono);
-    font-size: 12px;
-    white-space: pre-wrap;
-    word-break: break-all;
-    max-height: 220px;
-    overflow: auto;
   }
   .self-start {
     align-self: flex-start;

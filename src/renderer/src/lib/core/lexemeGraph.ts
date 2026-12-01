@@ -299,7 +299,14 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
   }
   for (const l of project.lexemes) {
     const from = `l:${l.id}`
+    // 旧词源编辑器曾将“本词来自来源”再写成一条同名反向关系。它与当前真实来源是同一事实，
+    // 图中以来源→本词的一条来源边表示；其它标注、反向事实及项目原始数据都保留。
+    const sourceIds = new Set(
+      l.etymology.sources.filter((source) => source.kind === 'lexeme').map((source) => source.id)
+    )
+    const mirroredKind = l.etymology.type || 'unknown'
     for (const r of l.relations) {
+      if (r.kind === mirroredKind && sourceIds.has(r.lexemeId)) continue
       const to = `l:${r.lexemeId}`
       addEdge({
         key: tuple('relation', from, to, r.kind),

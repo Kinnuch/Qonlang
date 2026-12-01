@@ -18,10 +18,19 @@
   import {
     bindPosParadigm,
     ownParadigmIds,
-    posParadigmIds,
-    setDefaultPosParadigm,
+    ownDefaultParadigmIds,
+    setPosParadigmDefault,
+    reorderPosDefaults,
+    posParts,
     unbindParadigm
   } from '$lib/core/pos'
+  import {
+    planParadigmDerivation,
+    applyFormPlans,
+    preserveFormAssociations,
+    type DeriveRetention,
+    type FormPlan
+  } from '$lib/core/paradigmForms'
   import type {
     CategoryValue,
     GrammaticalCategory,
@@ -88,7 +97,8 @@
     ClipboardPaste,
     MoveRight,
     Lock,
-    LockOpen
+    LockOpen,
+    GripVertical
   } from '@lucide/svelte'
   import { morphClip } from '$lib/state/morphClip.svelte'
   import { pastedGenerator } from '$lib/core/pasteGenerator'
@@ -157,14 +167,14 @@
     }
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('paradigms', {
+  $effect(() =>
+    ui.reportView('paradigms', () => ({
       kind: 'paradigm',
       lang: projectState.currentLanguageId,
       id: activeId,
       view
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('paradigms')
     if (!r) return
@@ -315,17 +325,14 @@
   const paradigmName = (id: Id): string =>
     pickText(project.paradigms.find((x) => x.id === id)?.name ?? {}, glossLangs) ||
     t('paradigms.untitled')
-  /** 绑定词类的全部词位；当前语言的排在前面 */
+  /** 实际使用本构形的词位；可选但非默认的绑定不算，当前语言排前面。 */
   const boundLexemes = $derived(
     project.lexemes
       // 作用于所有词的构形：测试台列出当前语言的全部词
       .filter((l) =>
         active?.appliesToAll
           ? !language || l.languageId === language.id
-          : // 用着这个构形的词，加上词类绑了它、可以改用它的（复合词类没绑时跟着组成词类走）
-            !!active &&
-            (paradigmsFor(project, l).some((x) => x.paradigm.id === active.id) ||
-              posParadigmIds(project, l.posId).includes(active.id))
+          : !!active && paradigmsFor(project, l).some((x) => x.paradigm.id === active.id)
       )
       .sort(
         (a, b) =>
@@ -1033,9 +1040,34 @@
   }
   function bindPos(posId: Id, on: boolean): void {
     const pos = project.posList.find((p) => p.id === posId)
-    if (!pos || !active) return
-    bindPosParadigm(pos, active.id, on)
+    if (!pos || !active || projectState.readOnly) return
+    const paradigmId = active.id
+    preserveFormAssociations(project, defaultWords(posId), () =>
+      bindPosParadigm(pos, paradigmId, on)
+    )
     touch()
+  }
+  function defaultWords(posId: Id): Lexeme[] {
+    const explicit = new Set(project.paradigms.filter((p) => !p.appliesToAll).map((p) => p.id))
+    return project.lexemes.filter(
+      (l) =>
+        !explicit.has(l.paradigmId ?? '') &&
+        (l.posId === posId || posParts(project, l.posId).some((p) => p.id === posId))
+    )
+  }
+  function setDefault(posId: Id, on: boolean): void {
+    const pos = project.posList.find((value) => value.id === posId)
+    if (!pos || !active || projectState.readOnly) return
+    const paradigmId = active.id
+    preserveFormAssociations(project, defaultWords(posId), () =>
+      setPosParadigmDefault(pos, paradigmId, on)
+    )
+    touch()
+  }
+  function orderDefaults(posId: Id, from: number, to: number): void {
+    const pos = project.posList.find((value) => value.id === posId)
+    if (!pos || projectState.readOnly) return
+    if (reorderPosDefaults(pos, from, to)) touch()
   }
   function deriveOne(): void {
     if (!active || !testLexeme) return
@@ -1053,15 +1085,64 @@
     ui.toast(t('paradigms.derivedCount', { n, words: 1 }))
   }
   async function deriveAllBound(): Promise<void> {
-    if (!active) return
-    const para = active
-    let n = 0
-    await ui.runProgress(t('paradigms.deriveProgress'), boundLexemes, (l) => {
+    if (!active || projectState.readOnly) return
+    const owner = project,
+      para = active,
+      targets = [...boundLexemes]
+    const retention = await ui.choose(
+      t('paradigmTools.deriveTitle'),
+      t('paradigmTools.deriveBody', { name: paradigmName(para.id), n: targets.length }),
+      [
+        { value: 'cancel', label: t('common.cancel') },
+        { value: 'preserve-all', label: t('paradigmTools.preserveAll') },
+        { value: 'replace-matching', label: t('paradigmTools.replaceMatching') },
+        { value: 'replace-all', label: t('paradigmTools.replaceAll'), danger: true }
+      ]
+    )
+    if (
+      !['preserve-all', 'replace-matching', 'replace-all'].includes(retention ?? '') ||
+      projectState.project !== owner ||
+      active !== para ||
+      projectState.readOnly
+    )
+      return
+    const revision = projectState.revision,
+      plans: FormPlan[] = []
+    let invalid = false
+    await ui.runProgress(t('paradigms.deriveProgress'), targets, (l) => {
+      if (
+        projectState.project !== owner ||
+        projectState.revision !== revision ||
+        projectState.readOnly
+      ) {
+        invalid = true
+        return
+      }
       const ctx = ctxFor(l.languageId)
-      if (ctx) n += deriveForms(ctx, l, para, undefined, lexemeVariantFor(l, project, para.id))
+      if (ctx) {
+        const plan = planParadigmDerivation(ctx, l, para, retention as DeriveRetention)
+        if (plan) plans.push(plan)
+      }
     })
-    touch()
-    ui.toast(t('paradigms.derivedCount', { n, words: boundLexemes.length }))
+    if (
+      invalid ||
+      projectState.project !== owner ||
+      projectState.revision !== revision ||
+      projectState.readOnly
+    )
+      return
+    const changed = applyFormPlans(owner, plans)
+    if (changed) touch()
+    ui.toast(
+      t('paradigmTools.deriveDone', {
+        n: plans.reduce((n, p) => n + p.generated, 0),
+        kept: plans.reduce((n, p) => n + p.preserved, 0),
+        removed: plans.reduce((n, p) => n + p.removed, 0),
+        words: changed
+      })
+    )
+    const messages = plans.reduce((n, p) => n + p.diagnostics.length, 0)
+    if (messages) ui.toast(t('paradigmTools.blocked', { n: messages }))
   }
   async function runReport(): Promise<void> {
     if (!active) return
@@ -1843,7 +1924,9 @@
     </div>
     {#if !p.appliesToAll}
       <div class="field">
-        <span class="small muted">{t('paradigms.bindPos')}</span>
+        <span class="small muted"
+          >{t('paradigms.bindPos')}<HelpDot tip={t('paradigmTools.defaultsHint')} /></span
+        >
         {#each project.posList as pos (pos.id)}
           {@const ids = ownParadigmIds(pos)}
           {@const others = ids.filter((x) => x !== p.id)}
@@ -1856,18 +1939,16 @@
               />{pickText(pos.name, glossLangs) || pos.abbr}</label
             >
             <!-- 一个词类绑了几个构形（变位法一、二……）：没挑构形的词条用默认的那个 -->
-            {#if ids.includes(p.id) && ids.length > 1}
-              {#if pos.paradigmId === p.id}
-                <span class="badge">{t('paradigms.defaultForPos')}</span>
-              {:else}
-                <button
-                  class="btn ghost sm"
-                  onclick={() => {
-                    setDefaultPosParadigm(pos, p.id)
-                    touch()
-                  }}>{t('paradigms.makeDefault')}</button
-                >
-              {/if}
+            {#if ids.includes(p.id)}
+              <label class="row check small"
+                ><input
+                  type="checkbox"
+                  data-pos-default={pos.id}
+                  disabled={projectState.readOnly}
+                  checked={ownDefaultParadigmIds(pos).includes(p.id)}
+                  onchange={(e) => setDefault(pos.id, e.currentTarget.checked)}
+                />{t('paradigmTools.default')}</label
+              >
             {/if}
             {#if others.length}
               <span class="small muted"
@@ -1877,6 +1958,37 @@
               >
             {/if}
           </div>
+          {#if ids.includes(p.id) && ownDefaultParadigmIds(pos).length > 1}
+            <div class="default-order" data-default-order={pos.id}>
+              {#each ownDefaultParadigmIds(pos) as id, i (id)}
+                <span
+                  class="row default-item"
+                  {...sortable('pos-defaults:' + pos.id, i, (from, to) =>
+                    orderDefaults(pos.id, from, to)
+                  )}
+                >
+                  <GripVertical size={12} /><span class="default-name" title={paradigmName(id)}
+                    >{paradigmName(id)}</span
+                  >
+                  <button
+                    class="btn ghost icon sm"
+                    data-default-up
+                    disabled={projectState.readOnly || i === 0}
+                    aria-label={t('lexicon.moveUp')}
+                    onclick={() => orderDefaults(pos.id, i, i - 1)}><ChevronUp size={11} /></button
+                  >
+                  <button
+                    class="btn ghost icon sm"
+                    data-default-down
+                    disabled={projectState.readOnly || i === ownDefaultParadigmIds(pos).length - 1}
+                    aria-label={t('lexicon.moveDown')}
+                    onclick={() => orderDefaults(pos.id, i, i + 1)}
+                    ><ChevronDown size={11} /></button
+                  >
+                </span>
+              {/each}
+            </div>
+          {/if}
         {/each}
         {#if project.posList.length === 0}<span class="small muted">{t('taxonomy.pos')}: 0</span
           >{/if}
@@ -2755,5 +2867,24 @@
   .bind {
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .default-order {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 3px 0 8px;
+  }
+  .default-item {
+    gap: 2px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding-inline-start: 4px;
+    min-width: 0;
+  }
+  .default-name {
+    max-width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 </style>

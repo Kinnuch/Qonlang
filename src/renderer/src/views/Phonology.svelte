@@ -147,15 +147,15 @@
   const sameLang = memo.lang === projectState.currentLanguageId
   let tab = $state<Tab>(memo.tab ?? 'phonemes')
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('phonology', {
+  $effect(() =>
+    ui.reportView('phonology', () => ({
       kind: 'phonology',
       lang: projectState.currentLanguageId,
       tab,
       phoneme: selectedPhoneme,
       ortho: selectedOrtho
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('phonology')
     if (!r) return

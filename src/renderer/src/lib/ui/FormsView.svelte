@@ -19,7 +19,10 @@
     dims,
     slots,
     layout,
-    cell
+    cell,
+    paradigmLabel = '',
+    variantLabel = '',
+    paradigmId = ''
   }: {
     dims: LayoutDim[]
     /** 这一套构形在这个词条里的全部槽位 */
@@ -27,6 +30,9 @@
     layout: 'table' | 'tree'
     /** 一格：没有对应槽位（被屏蔽了）时给 null */
     cell: Snippet<[LexemeSlot | null]>
+    paradigmLabel?: string
+    variantLabel?: string
+    paradigmId?: string
   } = $props()
 
   const byKey = $derived(new Map(slots.map((s) => [s.slot.key, s])))
@@ -100,18 +106,49 @@
       <div>
         {#if tb.caption}<div class="ftable-cap small">{tb.caption}</div>{/if}
         <div class="table-wrap">
-          <table class="ftable">
+          <table class="ftable" data-form-table data-form-paradigm={paradigmId}>
             <thead>
+              {#if dims[1]}
+                <tr class="form-title">
+                  <th
+                    ><div class="heading-space">
+                      <span class="heading-label" title={paradigmLabel || dims[0].name}
+                        >{paradigmLabel || dims[0].name}</span
+                      >
+                    </div></th
+                  >
+                  <th colspan={tb.cols.length}
+                    ><div class="heading-space">
+                      <span data-form-variant class="heading-label" title={variantLabel}
+                        >{variantLabel}</span
+                      >
+                    </div></th
+                  >
+                </tr>
+              {/if}
               <tr>
                 <th class="corner"
-                  >{dims[0].name}{#if dims[1]}
-                    ＼ {dims[1].name}{/if}</th
+                  >{#if dims[1]}{dims[0].name} ＼ {dims[1].name}{:else}<div class="heading-space">
+                      <span
+                        class="heading-label"
+                        title={[paradigmLabel, dims[0].name].filter(Boolean).join(' · ')}
+                        >{paradigmLabel && paradigmLabel !== dims[0].name
+                          ? paradigmLabel + ' · '
+                          : ''}{dims[0].name}</span
+                      >
+                    </div>{/if}</th
                 >
                 {#if dims[1]}
                   {#each tb.cols as c (c.id)}<th class:mono={!!c.abbr} title={c.name}>{short(c)}</th
                     >{/each}
                 {:else}
-                  <th></th>
+                  <th
+                    ><div class="heading-space">
+                      <span data-form-variant class="heading-label" title={variantLabel}
+                        >{variantLabel}</span
+                      >
+                    </div></th
+                  >
                 {/if}
               </tr>
             </thead>
@@ -169,6 +206,19 @@
     white-space: nowrap;
   }
   /* gloss 缩写：跟语料 gloss 行同一种字体 */
+  /* 标题不参与固有宽度计算，只能占用下方内容已经需要的列宽。 */
+  .heading-space {
+    position: relative;
+    height: 1.5em;
+    min-width: 0;
+  }
+  .heading-label {
+    position: absolute;
+    inset-inline: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   .mono {
     font-family: var(--font-gloss);
     letter-spacing: 0.02em;

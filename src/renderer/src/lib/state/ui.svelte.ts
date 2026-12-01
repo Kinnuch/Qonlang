@@ -7,6 +7,11 @@ import { DEFAULT_SKIN, EMPTY_FONTS } from '$lib/skin/presets'
 import { cardHiddenBlocks, sizesFromScales } from '$lib/ui/cardBlocks'
 import { corpusTextSize } from '$lib/ui/corpusTextSize'
 import { fontSizeMap } from '$lib/skin/fontSizes'
+import {
+  captureHistoryLocation,
+  restoreHistoryField,
+  type HistoryLocation
+} from '$lib/ui/historyLocation'
 
 /** ui.choose 的一个选项：danger 画成红色按钮，primary 画成主按钮 */
 export interface ChoiceOption {
@@ -107,6 +112,9 @@ class UiState {
   canBack = $derived(this.navHistory.length > 0)
   /** 各页面最近报上来的位置与滚动（不需要响应式） */
   private views: Partial<Record<Section, PageView>> = {}
+  private viewReaders: Partial<Record<Section, () => PageView>> = {}
+  private viewGeneration = $state(0)
+  private historyRestoreGeneration = 0
   private scrolls: Partial<Record<Section, number>> = {}
   /** 跳转、返回之后这一小会儿里，页面自己调整位置（选中目标、切语言）不另记一步 */
   private quietUntil = 0
@@ -115,9 +123,15 @@ class UiState {
     getLanguage: () => string | null
     setLanguage: (id: string | null) => void
     exists: (kind: string, id: string) => boolean
+    languageOf?: (kind: string, id: string) => string | null
   } | null = null
   /** 「返回」时交给页面恢复的位置 */
-  restoreReq = $state<{ section: Section; view: PageView | null; scroll: number } | null>(null)
+  restoreReq = $state<{
+    section: Section
+    view: PageView | null
+    scroll: number
+    history?: boolean
+  } | null>(null)
   /**
    * 页面状态记忆：离开页面时的筛选、排序、子页、选中项、测试台输入……回到这一页接着用。
    * 只在内存里，关项目清空；「返回」时 takeRestore 给的位置再盖上去。
@@ -155,6 +169,12 @@ class UiState {
     this.navHistory = []
     this.previousSection = null
     this.views = {}
+    this.viewReaders = {}
+    this.viewGeneration++
+    this.historyRestoreGeneration++
+    this.restoreReq = null
+    for (const section of Object.keys(this.scrollGen) as Section[])
+      this.cancelScrollRestore(section)
     this.scrolls = {}
     this.memory = {}
   }
@@ -164,7 +184,7 @@ class UiState {
   private snapshot(): NavEntry {
     return {
       section: this.section,
-      view: this.views[this.section] ?? null,
+      view: this.currentView(this.section),
       scroll: this.scrolls[this.section] ?? 0,
       search: this.search
     }
@@ -178,12 +198,22 @@ class UiState {
    * 页面报位置：选中了别的对象、切了子页、打开了关系图、换了语言……跟上一次不一样，就把上一次记成一步。
    * 跳转、返回之后页面自己调整的那一下不记。
    */
-  reportView(section: Section, view: PageView): void {
+  reportView(section: Section, source: PageView | (() => PageView)): (() => void) | undefined {
+    void this.viewGeneration
+    const reader = typeof source === 'function' ? source : null
+    const view = reader ? reader() : (source as PageView)
+    if (reader) this.viewReaders[section] = reader
+    const cleanup = reader
+      ? () => {
+          if (this.viewReaders[section] === reader) delete this.viewReaders[section]
+        }
+      : undefined
     const prev = this.views[section]
     this.views[section] = view
-    if (section !== this.section || !prev || sameView(prev, view)) return
-    if (performance.now() < this.quietUntil) return
+    if (section !== this.section || !prev || sameView(prev, view)) return cleanup
+    if (performance.now() < this.quietUntil) return cleanup
     this.push({ section, view: prev, scroll: this.scrolls[section] ?? 0, search: this.search })
+    return cleanup
   }
   /** 主列表滚到哪（navScroll 动作报上来） */
   noteScroll(section: Section, top: number): void {
@@ -215,7 +245,9 @@ class UiState {
       return
     }
   }
-  takeRestore(section: Section): { view: PageView | null; scroll: number } | null {
+  takeRestore(
+    section: Section
+  ): { view: PageView | null; scroll: number; history?: boolean } | null {
     const r = this.restoreReq
     if (!r || r.section !== section) return null
     this.restoreReq = null
@@ -289,7 +321,42 @@ class UiState {
   }
   /** 这一页眼下报上来的位置（引导记下来，讲完照原样切回去） */
   currentView(section: Section): PageView | null {
-    return this.views[section] ?? null
+    return this.viewReaders[section]?.() ?? this.views[section] ?? null
+  }
+  captureHistoryLocation(): HistoryLocation {
+    return captureHistoryLocation(
+      this.snapshot(),
+      this.navAccess?.getLanguage() ?? null,
+      this.inspectorOpen
+    )
+  }
+  restoreHistoryLocation(location: HistoryLocation): void {
+    this.push(this.snapshot())
+    this.quiet()
+    this.pluginPage = null
+    const view = location.view ? { ...location.view } : null
+    if (view?.kind && view.id && this.navAccess && !this.navAccess.exists(view.kind, view.id))
+      view.id = null
+    const ownerLanguage =
+      view?.kind && view.id ? this.navAccess?.languageOf?.(view.kind, view.id) : null
+    const language =
+      location.languageId !== null && ownerLanguage ? ownerLanguage : location.languageId
+    if (this.navAccess && (language === null || this.navAccess.exists('language', language)))
+      this.navAccess.setLanguage(language)
+    if (view && 'lang' in view) view.lang = language
+    this.search = location.search
+    this.inspectorOpen = location.inspectorOpen || !!location.field
+    this.syntaxOpen = false
+    this.restoreReq = { section: location.section, view, scroll: location.scroll, history: true }
+    if (this.section !== location.section) {
+      this.previousSection = this.section
+      this.section = location.section
+    }
+    const generation = ++this.historyRestoreGeneration
+    restoreHistoryField(
+      { ...location, view },
+      () => generation === this.historyRestoreGeneration && this.section === location.section
+    )
   }
   /** 新建项目后要自动打开的导入向导 */
   pendingImport = $state<'csv' | null>(null)

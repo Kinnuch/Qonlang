@@ -5,6 +5,7 @@ import { compileModule } from 'svelte/compiler'
 import type { ProjectState } from '$lib/state/project.svelte'
 import type { Project } from '$lib/core/model'
 import type { SaveTarget } from '$lib/platform'
+import type { HistoryLocation } from '$lib/ui/historyLocation'
 
 export interface StateHarness {
   ProjectState: new () => ProjectState
@@ -21,7 +22,12 @@ export interface StateHarness {
     setDirty: (dirty: boolean) => void
   }
   diskControl: { run: ((text: string) => Promise<string>) | null }
-  ui: { choose: (...args: unknown[]) => Promise<string>; messages: unknown[] }
+  ui: {
+    choose: (...args: unknown[]) => Promise<string>
+    messages: unknown[]
+    historyLocation: HistoryLocation | null
+    restores: HistoryLocation[]
+  }
   createProject: (options: {
     name: string
     template: 'blank'
@@ -44,7 +50,7 @@ export function projectStateHarness(): Promise<StateHarness> {
         'export const diskControl={run:null};export const diskTextFromJson=async text=>diskControl.run?diskControl.run(text):text',
       '$lib/i18n/index.svelte': 'export const t=(key)=>key',
       './ui.svelte':
-        'export const ui={messages:[],toast(...args){this.messages.push(args)},error(...args){this.messages.push(args)},resetHistory(){},section:"languages",navAccess:null,choose:async()=>"cancel"}'
+        'export const ui={messages:[],historyLocation:null,restores:[],captureHistoryLocation(){return this.historyLocation},restoreHistoryLocation(location){this.restores.push(location)},toast(...args){this.messages.push(args)},error(...args){this.messages.push(args)},resetHistory(){this.historyLocation=null;this.restores=[]},section:"languages",navAccess:null,choose:async()=>"cancel"}'
     }
     const bundled = await build({
       stdin: {

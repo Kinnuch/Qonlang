@@ -19,6 +19,7 @@
   import type {
     Glyph,
     GlyphDrawing,
+    Project,
     Script,
     ScriptPacking,
     ScriptType,
@@ -34,6 +35,14 @@
   import { hasDrawingContent } from '$lib/script/glyphGeometry'
   import { parseFont } from '$lib/script/fontParse'
   import {
+    aliasFontGlyphs,
+    fontFingerprint,
+    planFontImport,
+    applyFontImportMerges,
+    resolveFontGlyphId,
+    type FontImportPlan
+  } from '$lib/script/fontImport'
+  import {
     BUILTIN_GLYPH_CATEGORIES as BUILTIN_CATS,
     glyphCategorizer
   } from '$lib/script/categorize'
@@ -44,6 +53,7 @@
     fontCss,
     fontDataUrl,
     base64ToBuffer,
+    bufferToBase64,
     fontFamilyCss
   } from '$lib/script/fonts'
   import { autoMappingRows, expandRules, lexemeScript, scriptSourceText } from '$lib/script/render'
@@ -138,15 +148,15 @@
     selectedScript = id
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('script', {
+  $effect(() =>
+    ui.reportView('script', () => ({
       kind: 'script',
       lang: projectState.currentLanguageId,
       id: selectedScript,
       tab,
       glyph: selectedGlyph
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('script')
     if (!r) return
@@ -159,6 +169,9 @@
   /** Ctrl / Shift 多选出来的字形 */
   let multiGlyphs = $state<string[]>([])
   onDestroy(() => {
+    alive = false
+    importGeneration++
+    clearFontPending()
     if (multiGlyphs.length > 1) ui.clearViewSelection('script', 'glyph', 'selectedGlyph')
   })
   function clearBulkGlyphs(): void {
@@ -188,8 +201,18 @@
     family: string
     /** 样例里临时用来显示这个字体的 font-family */
     previewFamily: string
-    glyphs: { char: string; name: string; value: string }[]
+    face: FontFace
+    owner: Project
+    script: Script
+    plan: FontImportPlan
+    sourceFontUrl: string | null
   } | null>(null)
+  let alive = true
+  let importGeneration = 0
+  function clearFontPending(): void {
+    if (fontPending) document.fonts.delete(fontPending.face)
+    fontPending = null
+  }
   let testText = $state(memo.testText ?? '')
   let importedFlash = $state(0)
   $effect(() => {
@@ -209,6 +232,15 @@
   const script = $derived(
     lang?.scripts.find((s) => s.id === selectedScript) ?? lang?.scripts[0] ?? null
   )
+  $effect(() => {
+    if (!script || !selectedGlyph) return
+    const resolved = resolveFontGlyphId(script, selectedGlyph)
+    if (resolved && resolved !== selectedGlyph) selectedGlyph = resolved
+  })
+  $effect(() => {
+    if (fontPending && (fontPending.owner !== project || fontPending.script !== script))
+      clearFontPending()
+  })
   $effect(() => {
     // 范围选择的起点属于当前文字，切换后从新字形表重新选择。
     void script
@@ -720,49 +752,78 @@
     return n
   }
   async function importFont(readGlyphs: boolean): Promise<void> {
-    if (!script) return
+    if (!script || projectState.readOnly) return
+    const owner = project,
+      target = script,
+      generation = ++importGeneration
+    const valid = (): boolean =>
+      alive &&
+      generation === importGeneration &&
+      projectState.project === owner &&
+      script === target &&
+      !projectState.readOnly
     const files = await platform.readBinaryFiles({
       multiple: false,
       extensions: ['ttf', 'otf', 'ttc', 'woff', 'woff2']
     })
     const f = files[0]
-    if (!f) return
+    if (!f || !valid()) return
     const ext = f.name.toLowerCase().split('.').pop() ?? ''
     const dataUrl = fontDataUrl(f.name, f.base64)
     // 只内嵌字体、或者读不了字形表的格式：直接换上
     if (!readGlyphs || !['ttf', 'otf', 'ttc'].includes(ext)) {
+      clearFontPending()
       embedFont(f.name, dataUrl)
+      if (readGlyphs) ui.toast(t('script.fontImport.embedOnly'))
       return
     }
     try {
-      const parsed = parseFont(base64ToBuffer(f.base64))
-      const previewFamily = `qy-font-preview-${Date.now()}`
-      try {
-        const face = new FontFace(previewFamily, `url(${dataUrl})`)
-        void face
-          .load()
-          .then((ff) => document.fonts.add(ff))
-          .catch(() => {})
-      } catch {
-        /* 非浏览器环境 */
+      const original = base64ToBuffer(f.base64)
+      const parsed = parseFont(original)
+      const fingerprint = await fontFingerprint(original)
+      const sourceFontUrl = target.font.dataUrl
+      let sameSourceBytes = false
+      if (sourceFontUrl) {
+        try {
+          sameSourceBytes = (await fontFingerprint(dataUrlToBuffer(sourceFontUrl))) === fingerprint
+        } catch {
+          /* 来源无法确认时只导入，不清理旧行 */
+        }
       }
+      if (!valid()) return
+      const plan = planFontImport(
+        parsed,
+        target,
+        fingerprint,
+        owner.languages.flatMap((l) => l.scripts.flatMap((s) => s.glyphs.map((g) => g.char))),
+        { sameSourceBytes, category: glyphCategorizer(lang, target) }
+      )
+      const aliased = aliasFontGlyphs(original, plan.aliases)
+      const importedUrl = fontDataUrl(f.name, bufferToBase64(aliased))
+      const previewFamily = `qy-font-preview-${Date.now()}`
+      const face = new FontFace(previewFamily, aliased)
+      await face.load()
+      if (!valid()) return
+      clearFontPending()
+      document.fonts.add(face)
       pasteOpen = false
       fontPending = {
         name: f.name,
-        dataUrl,
+        dataUrl: importedUrl,
         family: parsed.family || '',
         previewFamily,
-        glyphs: parsed.glyphs
-          .filter((g) => g.codepoint > 0x20 && !(g.codepoint >= 0x7f && g.codepoint <= 0xa0))
-          .map((g) => ({
-            char: g.char,
-            name: g.name,
-            value: /^[A-Za-z0-9]$/.test(g.char) ? g.char : ''
-          }))
+        face,
+        owner,
+        script: target,
+        plan,
+        sourceFontUrl
       }
     } catch (e) {
-      embedFont(f.name, dataUrl)
-      ui.toast(String(e), { kind: 'error' })
+      if (valid())
+        ui.toast(
+          t('script.fontImport.failed', { err: e instanceof Error ? e.message : String(e) }),
+          { kind: 'error' }
+        )
     }
   }
   function embedFont(fileName: string, dataUrl: string, family = ''): void {
@@ -773,21 +834,63 @@
   }
   function applyFontPending(): void {
     const p = fontPending
-    if (!p || !script) return
-    embedFont(p.name, p.dataUrl, p.family)
-    mergeGlyphs(p.glyphs)
-    fontPending = null
+    if (!p || !script || p.owner !== project || p.script !== script || projectState.readOnly) return
+    if (script.font.dataUrl !== p.sourceFontUrl) {
+      ui.toast(t('script.fontImport.changed'), { kind: 'error' })
+      clearFontPending()
+      return
+    }
+    projectState.transaction(() => {
+      const remap = applyFontImportMerges(script!, p.plan)
+      if (!remap) {
+        ui.toast(t('script.fontImport.changed'), { kind: 'error' })
+        clearFontPending()
+        return
+      }
+      const categorize = glyphCategorizer(lang, script)
+      embedFont(p.name, p.dataUrl, p.family)
+      let added = 0
+      const have = new Set(script.glyphs.map((g) => g.char))
+      for (const g of p.plan.glyphs) {
+        if (g.skip || have.has(g.char)) continue
+        have.add(g.char)
+        script.glyphs.push({
+          id: newId(),
+          char: g.char,
+          name: g.name,
+          value: g.value,
+          category: categorize(g),
+          notes: '',
+          fontSource: g.fontSource
+        })
+        added++
+      }
+      if (added || remap.size) {
+        touch()
+        importedFlash++
+      }
+      if (selectedGlyph) selectedGlyph = remap.get(selectedGlyph) ?? selectedGlyph
+      multiGlyphs = [...new Set(multiGlyphs.map((id) => remap.get(id) ?? id))]
+      if (anchorGlyph) anchorGlyph = remap.get(anchorGlyph) ?? anchorGlyph
+      ui.toast(t('script.imported', { n: added }))
+      clearFontPending()
+    })
   }
   /** 字形导入样例（粘贴的或从字体读的）：前 60 个，已经有的标出来 */
   const glyphSample = $derived.by(() => {
     if (!script || tab !== 'glyphs') return null
-    const items = fontPending ? fontPending.glyphs : pasteOpen ? pasteItems : null
+    const items = fontPending ? fontPending.plan.glyphs : pasteOpen ? pasteItems : null
     if (!items) return null
     const have = new Set(script.glyphs.map((g) => canonicalG(g.char)))
     return {
       total: items.length,
-      skip: items.filter((g) => have.has(canonicalG(g.char))).length,
-      glyphs: items.slice(0, 60).map((g) => ({ ...g, skip: have.has(canonicalG(g.char)) }))
+      skip: items.filter((g) =>
+        fontPending ? 'skip' in g && g.skip === true : have.has(canonicalG(g.char))
+      ).length,
+      glyphs: items.slice(0, 60).map((g) => ({
+        ...g,
+        skip: fontPending ? 'skip' in g && g.skip === true : have.has(canonicalG(g.char))
+      }))
     }
   })
   /** 测试台：敲的几行按同一套拆法认，已经有的照样标出来 */
@@ -903,7 +1006,11 @@
   {:else if tab === 'glyphs'}
     <div class="scroll" use:navScroll={'script'}>
       <div class="row wrap tools" data-tour="script-glyph-tools">
-        <button class="btn sm" disabled={componentMode} onclick={() => importFont(true)}
+        <button
+          class="btn sm"
+          data-font-import-open
+          disabled={componentMode || projectState.readOnly}
+          onclick={() => importFont(true)}
           ><FileType size={14} />{t('script.importFromFont')}</button
         >
         <button
@@ -911,7 +1018,7 @@
           disabled={componentMode}
           onclick={() => {
             pasteOpen = !pasteOpen
-            fontPending = null
+            clearFontPending()
           }}><ClipboardPaste size={14} />{t('script.importText')}</button
         >
         <button class="btn ghost sm" disabled={componentMode} onclick={autoCategorize}
@@ -1016,15 +1123,23 @@
             <p class="small">
               {t('script.fontGlyphs', {
                 name: fontPending.name,
-                n: fontPending.glyphs.length,
+                n: fontPending.plan.glyphs.length,
                 skip: glyphSample?.skip ?? 0
               })}
             </p>
+            {#if fontPending.plan.mergeCount}<p class="small muted" data-font-import-merge>
+                {t('script.fontImport.legacyMerge', { n: fontPending.plan.mergeCount })}
+              </p>{/if}
+            <p class="small muted" data-font-import-details>
+              {t('script.fontImport.details', {
+                aliases: fontPending.plan.aliasCount,
+                unencoded: fontPending.plan.unencodedCount
+              })}
+            </p>
             <div class="row">
-              <span class="grow"></span><button
-                class="btn ghost sm"
-                onclick={() => (fontPending = null)}>{t('common.cancel')}</button
-              ><button class="btn primary sm" onclick={applyFontPending}
+              <span class="grow"></span><button class="btn ghost sm" onclick={clearFontPending}
+                >{t('common.cancel')}</button
+              ><button class="btn primary sm" data-font-import-confirm onclick={applyFontPending}
                 >{t('script.importFontRun')}</button
               >
             </div>
@@ -1065,6 +1180,7 @@
             {#each shownGlyphs.slice(0, lzG.shown) as g, gi (g.id)}
               <button
                 class="gcard"
+                data-glyph-id={g.id}
                 class:sel={selectedGlyph === g.id || multiGlyphs.includes(g.id)}
                 use:deletable={{
                   identity: g.id,
@@ -1345,6 +1461,16 @@
           placeholder={t('script.valueHint')}
         />
       </div>
+      {#if g.fontSource}<p class="small muted" data-font-source>
+          {t('script.fontImport.source', {
+            gid: g.fontSource.glyphIndex,
+            codes: g.fontSource.codepoints.length
+              ? g.fontSource.codepoints
+                  .map((cp) => 'U+' + cp.toString(16).toUpperCase().padStart(4, '0'))
+                  .join(', ')
+              : t('script.fontImport.unencoded')
+          })}
+        </p>{/if}
       <div class="field">
         <label for="g-name">{t('script.name')}</label><input
           id="g-name"

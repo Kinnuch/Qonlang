@@ -1,4 +1,36 @@
 export default {
+  paradigmTools: {
+    deriveDone:
+      '{n} formes écrites, {kept} conservées, {removed} supprimées ; {words} entrées modifiées.',
+    preset: 'Prédéfinie',
+    custom: 'Personnalisée',
+    assignments: 'Paradigmes utilisés',
+    orderHint:
+      'Glissez ou utilisez les flèches pour changer l’ordre d’affichage sans modifier les formes. Modifier un paradigme hérité crée une sélection propre à cette entrée.',
+    inherited: 'Par défaut de la catégorie',
+    rowsTitle: 'Lignes de formes en lot',
+    removeTitle: 'Supprimer des lignes',
+    removeBody:
+      'Supprimer {rows} types de lignes et leur contenu dans {n} entrées ? Les lignes prédéfinies sont masquées uniquement dans ces entrées et peuvent être rétablies. Annuler les restaure.',
+    rowsDone: '{rows} lignes ajustées dans {n} entrées.',
+    addRows: 'Ajouter / rétablir',
+    removeRows: 'Supprimer des lignes',
+    rowsHint:
+      'Les lignes prédéfinies sont masquées ou rétablies dans les entrées choisies sans modifier le paradigme. Les lignes personnalisées utilisent leur nom, sans doublon ni écrasement.',
+    newRows: 'Nouveaux noms de lignes',
+    newRowsHint: 'Un nom par ligne. Choisissez les lignes prédéfinies explicitement ci-dessus.',
+    allShown: 'Sélectionner les lignes visibles',
+    deriveTitle: 'Dériver dans le lexique',
+    deriveBody:
+      'Dériver « {name} » pour {n} entrées liées. Choisissez le traitement des anciennes formes. Les formes personnalisées sans attribution restent intactes.',
+    preserveAll: 'Tout garder : déplacer vers Autres formes',
+    replaceMatching: 'Garder le reste : remplacer les lignes générées',
+    replaceAll: 'Tout remplacer : effacer les anciennes valeurs',
+    blocked: '{n} messages de dérivation. Consultez les cases dans le banc d’essai.',
+    defaultsHint:
+      'Choisissez plusieurs paradigmes par défaut pour les utiliser ensemble selon la catégorie. L’ordre change seulement l’affichage. Les anciennes données gardent leur premier défaut.',
+    default: 'Utiliser par défaut'
+  },
   scriptSource: {
     label: '{name} ; utilisez les flèches pour consulter le texte source de chaque caractère.',
     original: 'Texte source',
@@ -330,6 +362,18 @@ export default {
     expand: 'Afficher tout le contenu',
     collapse: 'Replier le contenu long'
   },
+  compoundWholeRules: {
+    phase: 'Changements après assemblage',
+    operation: 'Appliquer des changements au résultat composé',
+    hint: 'Ajustez d’abord la jonction, puis appliquez un jeu de règles au résultat complet, séparateur compris. Les nouveaux ajustements se placent avant cette phase finale ; les jeux appliqués au mot entier suivent leur ordre. Classes et multigraphes viennent de la langue et du jeu actuels. Seul le brouillon change : les entrées sources restent intactes et la graphie finale reste modifiable.',
+    ruleSet: 'Jeu de règles phonétiques',
+    none: 'Ne pas appliquer de jeu de règles',
+    missingRuleSet: 'Le jeu sélectionné n’existe plus. Sélectionnez-le à nouveau.',
+    invalidSoundChange: 'Le jeu contient des erreurs. Corrigez-les avant de créer l’entrée.',
+    wholeBeforeBoundary:
+      'Terminez les ajustements gauche/droite avant les changements du mot entier.'
+  },
+  evolvePosLabels: { unnamed: 'Catégorie grammaticale sans nom' },
   compoundJoin: {
     chooseType: 'Choisir un type d’étape',
     adjust: 'Ajustement personnalisé',
@@ -812,9 +856,9 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler.',
       tsahun:
-        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant.'
+        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler.'
     },
     coffee: 'Offrez-moi un café',
     changelog: 'Journal des modifications',
@@ -822,7 +866,7 @@ export default {
     friends: 'Liens amis',
     friendBlurbs: {
       gilatod: 'Gilatod : le site principal d’amis avec qui nous collaborons depuis longtemps.',
-      kikomas: 'Le wiki de l’univers des îles Shohna, par kikomas.',
+      kikomas: 'Base documentaire sur l’univers de kikomas.',
       cathamos: 'Le site personnel de Cathamos.',
       sicusa: 'Page GitHub.'
     },
@@ -831,9 +875,11 @@ export default {
     creditRoles: {
       logoDesign: 'Création du logo',
       pixelArt: 'Pixel art',
-      sponsors: 'Mécénat',
-      testing: 'Tests et retours',
-      other: 'Autres soutiens'
+      sponsors: 'Principaux mécènes',
+      testing: 'Premiers tests et retours sur le système',
+      other: 'Autres soutiens',
+      publicTesting: 'Tests publics et retours',
+      supporters: 'Mécènes'
     },
     scanWechat: 'Scannez le code avec WeChat. Merci de votre soutien !',
     projectName: 'Nom du projet',
@@ -2391,6 +2437,19 @@ export default {
     fontGlyphs:
       '{n} glyphes lus dans la police « {name} », dont {skip} déjà présents (qui seront ignorés). À l’import, cette police est également intégrée à l’écriture.',
     importFontRun: 'Importer les glyphes',
+    fontImport: {
+      legacyMerge:
+        'La confirmation regroupera {n} anciennes cartes identiques par défaut ; le contenu personnalisé sera conservé.',
+      changed:
+        'La liste des glyphes ou la police a changé après l’aperçu. Veuillez importer et confirmer à nouveau.',
+      details:
+        '{aliases} alias Unicode regroupés ; caractères privés attribués à {unencoded} glyphes non encodés.',
+      embedOnly:
+        'Ce format est seulement incorporé. Utilisez TTF, OTF ou TTC pour lire la liste des glyphes.',
+      failed: 'Impossible de lire la police : {err}',
+      source: 'Glyphe de police {gid} · {codes}',
+      unencoded: 'Sans encodage Unicode ; associé à un caractère privé'
+    },
     addGlyph: 'Ajouter un glyphe',
     autoCategorize: 'Classer automatiquement',
     autoCategorized: 'Classement automatique : {parts}.',
@@ -3551,6 +3610,9 @@ export default {
     importBad: 'Ce n’est pas un fichier de traduction de l’interface',
     untitled: 'Traduction sans titre',
     groups: {
+      paradigmTools: 'Paradigmes utilisés',
+      compoundWholeRules: 'Changements du mot entier',
+      evolvePosLabels: 'Noms des catégories grammaticales',
       scriptSource: 'Origine des caractères',
       generationBackground: 'Génération en arrière-plan',
       classSyllableTemplate: 'Gabarits syllabiques par classes',
@@ -3662,6 +3724,8 @@ export default {
     forSentence: 'Nouvelle phrase',
     forPhrase: 'Nouvelle expression',
     addSentence: 'Ajouter au corpus',
+    updateSentence: 'Mettre à jour l’exemple',
+    updatedSentence: 'Phrase mise à jour',
     addPhrase: 'Ajouter aux expressions',
     textLabel: 'Texte (glissez les mots pour changer l’ordre)',
     dropHere: 'Glissez ici les mots d’en dessous',

@@ -181,8 +181,8 @@
     })
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('docs', {
+  $effect(() =>
+    ui.reportView('docs', () => ({
       kind: 'doc',
       lang: projectState.currentLanguageId,
       id: selectedId,
@@ -190,8 +190,8 @@
       docFolder: folderId,
       root: directoryRoot ? '1' : '',
       folders: folderView ? '1' : ''
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('docs')
     if (!r) return

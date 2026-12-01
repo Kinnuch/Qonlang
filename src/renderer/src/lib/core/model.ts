@@ -218,6 +218,13 @@ export interface Glyph {
   notes: string
   /** 手写板上画的字：有它时软件把它做成字体挂在这套文字最前面，字符没填时自动分一个私用区码位 */
   drawing?: GlyphDrawing
+  /** 字体导入的来源编号；仅用于再次导入时识别同一字形，不参与转写。 */
+  fontSource?: {
+    fingerprint: string
+    glyphIndex: number
+    codepoints: number[]
+    legacyIds?: string[]
+  }
 }
 
 /**
@@ -529,6 +536,8 @@ export interface PartOfSpeech {
   paradigmId: Id | null
   /** 这个词类另外可选的构形（变位法二、三……）；词条在录入模式里挑，没挑的用 paradigmId */
   extraParadigmIds?: Id[]
+  /** 同时默认使用的构形及显示顺序；缺省兼容旧版唯一默认，空数组表示无默认。 */
+  defaultParadigmIds?: Id[]
   /**
    * 这个词类的词干槽（比如强形 / 中形 / 弱形）：构形流水线的「词干」从这里挑，
    * 词条录入时逐个填；没填的词条回落到词头。
@@ -629,6 +638,10 @@ export interface Lexeme {
    * 槽位名跟前面的构形撞了的，键前面加「构形名·」
    */
   extraParadigms?: { paradigmId: Id; variantId?: Id | null }[]
+  /** 仅显示顺序，条目为JSON编码的[构形ID,变体ID]；不改变形式的存储键。 */
+  paradigmOrder?: string[]
+  /** 仅在此词条中隐藏的预设形式行，重新添加可恢复，不影响其它词条。 */
+  hiddenFormSlots?: FormOrigin[]
   /** 合并同形词条后叠加的其他词类 */
   extraPosIds?: Id[]
   /** 名词类别、动词类别等任意维度：categoryId → valueId */
@@ -757,10 +770,18 @@ export type EtymologySource =
   | { kind: 'lexeme'; id: Id; formKey?: string; form?: string }
   | { kind: 'external'; language: string; form: string; meaning: string }
 
+export interface FormOrigin {
+  paradigmId: Id
+  slotKey: string
+  variantId?: Id | null
+}
+
 export interface InflectedForm {
   surface: string
   /** 自动推导的稳定来源；旧工程无此字段时只清理可由现有槽位证明过时的缓存。 */
   generatedBy?: { paradigmId: Id; slotKey: string; variantId?: Id | null }
+  /** 批量推导时保留到「其他形式」的旧值归属，仍可编辑，不参与自动缓存清理。 */
+  retainedFrom?: FormOrigin
   /** 构形里勾了「影响发音」的槽位推出来的发音（基于正字法的 IPA 再经那一格的发音流水线） */
   ipa?: string
   /** 是否由范式推导；false 表示手填 */

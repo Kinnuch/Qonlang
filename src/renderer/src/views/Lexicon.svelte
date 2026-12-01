@@ -57,7 +57,6 @@
     ensureCompoundPos,
     findPos,
     lexemePosIds,
-    posParadigmIds,
     posParts,
     posStemSlotList
   } from '$lib/core/pos'
@@ -72,7 +71,6 @@
   import { lexemeScript, scriptSourceText } from '$lib/script/render'
   import { fontCss } from '$lib/script/fonts'
   import {
-    paradigmFor,
     paradigmsFor,
     lexemeSlots,
     lexemeSlotGroups,
@@ -82,6 +80,9 @@
     type LexemeSlot
   } from '$lib/engine/morph'
   import FormsView from '$lib/ui/FormsView.svelte'
+  import LexemeParadigmRows from '$lib/ui/LexemeParadigmRows.svelte'
+  import BulkFormRows from '$lib/ui/BulkFormRows.svelte'
+  import { preserveFormAssociations } from '$lib/core/paradigmForms'
   import { sectionCollapsed, toggleSection } from '$lib/ui/section.svelte'
   import type { FormsLayout } from '$lib/platform/types'
   import { newLexeme } from '$lib/state/newLexeme.svelte'
@@ -90,7 +91,6 @@
     type CustomFieldPosition,
     type Id,
     type Lexeme,
-    type Paradigm,
     type Project,
     type PartOfSpeech,
     type Script
@@ -417,16 +417,16 @@
     }
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('lexicon', {
+  $effect(() =>
+    ui.reportView('lexicon', () => ({
       kind: 'lexeme',
       lang: projectState.currentLanguageId,
       id: selectedId,
       mode,
       main: mainView,
       edit: editMode ? '1' : ''
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('lexicon')
     if (!r) return
@@ -435,7 +435,18 @@
     if (v.mode === 'entries' || v.mode === 'taxonomy' || v.mode === 'stats') mode = v.mode
     mainView = v.main === 'graph' ? 'graph' : 'list'
     editMode = v.edit === '1'
-    if (mainView === 'list' && sameGraphOrigin(graphListReturn)) {
+    if (r.history) {
+      multiIds = []
+      if (selectedId && !list.some((item) => item.id === selectedId)) {
+        ui.search = ''
+        colFilters = {}
+        endingFilter = null
+        favOnly = false
+        markedOnly = false
+      }
+      if (selectedId) flash(selectedId)
+    }
+    if (!r.history && mainView === 'list' && sameGraphOrigin(graphListReturn)) {
       ui.cancelScrollRestore('lexicon')
       listReturnRequest = { ...graphListReturn }
     } else ui.restoreScroll('lexicon', r.scroll)
@@ -1115,12 +1126,10 @@
     })
   }
 
-  const paradigmOf = (l: Lexeme): Paradigm | null => paradigmFor(project, l)
   const paraName = (id: string): string =>
     pickText(project.paradigms.find((x) => x.id === id)?.name ?? {}, glossLangs) ||
     t('paradigms.untitled')
   /** 词类绑的构形（第一个是默认的）：绑了几个时在下拉里单独列一组 */
-  const posParas = (l: Lexeme): string[] => posParadigmIds(project, l.posId)
   /** 词条用的全部构形的槽位（第一个构形在前，另外加的依次在后），以及每一格存在哪个键下 */
   const slotsOf = (l: Lexeme): LexemeSlot[] => lexemeSlots(project, l, glossLangs)
   /** 按构形分组：录入里每一套（构形 + 变体）一组，组名是构形名，挑了变体时带上变体名 */
@@ -1172,7 +1181,9 @@
   function addExtraParadigm(l: Lexeme): void {
     const next = freeParadigm(l)
     if (!next) return
-    l.extraParadigms = [...(l.extraParadigms ?? []), next]
+    preserveFormAssociations(project, [l], () => {
+      l.extraParadigms = [...(l.extraParadigms ?? []), next]
+    })
     rederive(l)
   }
   /** 录入里某一格推出来的形式：生成成一个新词条（弹出表单，词源和关系按构形填好） */
@@ -1189,7 +1200,6 @@
   }
   /** 换构形或变体后，推导出来的形式要重算；手填的不动 */
   function rederive(l: Lexeme): void {
-    for (const [k, f] of Object.entries(l.forms)) if (!f.override) delete l.forms[k]
     deriveNow(l)
   }
 
@@ -1447,6 +1457,15 @@
   }
   // ── 批量标签：选中几条之后一起加、一起去掉、一起改名 ──
   let tagBoxOpen = $state(false)
+  let bulkForms = $state.raw<{ project: Project; words: Lexeme[] } | null>(null)
+  function openBulkForms(): void {
+    if (projectState.readOnly) return
+    const ids = new Set(multiIds)
+    bulkForms = { project, words: list.filter((l) => ids.has(l.id)) }
+  }
+  $effect(() => {
+    if (bulkForms && projectState.project !== bulkForms.project) bulkForms = null
+  })
   let newTagColor = $state<string | undefined>(undefined)
   function clearBulkSelection(): void {
     multiIds = []
@@ -1463,6 +1482,7 @@
         queueMicrotask(() => document.querySelector<HTMLInputElement>('.tagbox input')?.focus())
       }
     },
+    { label: t('paradigmTools.rowsTitle'), disabled: projectState.readOnly, run: openBulkForms },
     { label: t('lexicon.clearSel'), run: clearBulkSelection }
   ])
   let newTag = $state('')
@@ -1945,6 +1965,12 @@
           ><Tags size={14} />{t('lexicon.bulkTag')}</button
         >
 
+        <button
+          class="btn ghost sm"
+          data-bulk-forms
+          disabled={projectState.readOnly}
+          onclick={openBulkForms}><Table size={14} />{t('paradigmTools.rowsTitle')}</button
+        >
         <button class="btn ghost sm" onclick={clearBulkSelection}>{t('lexicon.clearSel')}</button>
 
         <button class="btn ghost sm danger" onclick={removeSelected}
@@ -2402,7 +2428,10 @@
           class="select"
           value={l.posId ?? ''}
           onchange={(e) => {
-            l.posId = (e.currentTarget as HTMLSelectElement).value || null
+            const posId = (e.currentTarget as HTMLSelectElement).value || null
+            preserveFormAssociations(project, [l], () => {
+              l.posId = posId
+            })
             touch(l)
           }}
         >
@@ -2879,97 +2908,12 @@
     {/if}
 
     <div class="field">
-      <div class="row two">
-        <select
-          class="select"
-          value={l.paradigmId ?? ''}
-          onchange={(e) => {
-            const v = (e.currentTarget as HTMLSelectElement).value
-            l.paradigmId = v || null
-            l.paradigmVariantId = null
-            rederive(l)
-          }}
-        >
-          <option value=""
-            >{posParas(l)[0]
-              ? t('lexicon.paradigmByPosNamed', { name: paraName(posParas(l)[0]) })
-              : t('lexicon.paradigmByPos')}</option
-          >
-          {#if posParas(l).length > 1}
-            <optgroup label={t('lexicon.paradigmsOfPos')}>
-              {#each posParas(l) as id (id)}<option value={id}>{paraName(id)}</option>{/each}
-            </optgroup>
-            <optgroup label={t('lexicon.paradigmsOther')}>
-              {#each project.paradigms.filter((pa) => !pa.appliesToAll && !posParas(l).includes(pa.id)) as pa (pa.id)}<option
-                  value={pa.id}>{paraName(pa.id)}</option
-                >{/each}
-            </optgroup>
-          {:else}
-            {#each project.paradigms.filter((pa) => !pa.appliesToAll) as pa (pa.id)}<option
-                value={pa.id}>{paraName(pa.id)}</option
-              >{/each}
-          {/if}
-        </select>
-        {#if (paradigmOf(l)?.variants.length ?? 0) > 0}
-          <select
-            class="select"
-            value={l.paradigmVariantId ?? ''}
-            onchange={(e) => {
-              l.paradigmVariantId = (e.currentTarget as HTMLSelectElement).value || null
-              rederive(l)
-            }}
-          >
-            <option value=""
-              >{paradigmOf(l)?.baseVariantName?.trim() || t('paradigms.variantBase')}</option
-            >
-            {#each paradigmOf(l)?.variants ?? [] as v (v.id)}<option value={v.id}>{v.name}</option
-              >{/each}
-          </select>
-        {/if}
-      </div>
-      <!-- 另外还用的构形（名词兼动词：一个变格、一个变位） -->
-      {#each l.extraParadigms ?? [] as ep, ei (ei)}
-        {@const epara = project.paradigms.find((pa) => pa.id === ep.paradigmId)}
-        <div class="row two extra-para">
-          <select
-            class="select"
-            value={ep.paradigmId}
-            onchange={(e) => {
-              ep.paradigmId = (e.currentTarget as HTMLSelectElement).value
-              ep.variantId = null
-              rederive(l)
-            }}
-          >
-            {#each project.paradigms.filter((pa) => !pa.appliesToAll) as pa (pa.id)}<option
-                value={pa.id}>{paraName(pa.id)}</option
-              >{/each}
-          </select>
-          {#if (epara?.variants.length ?? 0) > 0}
-            <select
-              class="select"
-              value={ep.variantId ?? ''}
-              onchange={(e) => {
-                ep.variantId = (e.currentTarget as HTMLSelectElement).value || null
-                rederive(l)
-              }}
-            >
-              <option value=""
-                >{epara?.baseVariantName?.trim() || t('paradigms.variantBase')}</option
-              >
-              {#each epara?.variants ?? [] as v (v.id)}<option value={v.id}>{v.name}</option>{/each}
-            </select>
-          {/if}
-          <button
-            class="btn ghost icon sm"
-            title={t('lexicon.removeParadigm')}
-            onclick={() => {
-              l.extraParadigms?.splice(ei, 1)
-              if (!l.extraParadigms?.length) delete l.extraParadigms
-              rederive(l)
-            }}><X size={14} /></button
-          >
-        </div>
-      {/each}
+      <LexemeParadigmRows
+        {project}
+        word={l}
+        onchange={() => touch(l)}
+        onbindings={() => rederive(l)}
+      />
       <div class="row forms-head">
         <span class="small muted nowrap">{t('lexicon.forms')}</span><HelpDot key="forms" /><button
           class="fold-btn"
@@ -3026,9 +2970,21 @@
             formsLayout === 'list'
               ? []
               : paradigmDims(grp.lp.paradigm, project.categories, glossLangs)}
-          {#if groups.length > 1}<div class="small para-head">{grp.name}</div>{/if}
+          {#if groups.length > 1 && formsLayout !== 'table'}<div class="small para-head">
+              {grp.name}
+            </div>{/if}
           {#if dims.length}
-            <FormsView {dims} slots={grp.slots} layout={formsLayout as 'table' | 'tree'}>
+            <FormsView
+              {dims}
+              slots={grp.slots}
+              layout={formsLayout as 'table' | 'tree'}
+              paradigmId={grp.lp.paradigm.id}
+              paradigmLabel={groups.length > 1 ? paraName(grp.lp.paradigm.id) : ''}
+              variantLabel={grp.lp.variantId
+                ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
+                  t('paradigms.variantBase'))
+                : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
+            >
               {#snippet cell(s: LexemeSlot | null)}
                 {#if s}
                   {@const f = l.forms[s.key]}
@@ -3193,7 +3149,7 @@
       <button class="btn sm" onclick={() => duplicate(l)}
         ><Copy size={14} />{t('soundChanges.duplicate')}</button
       >
-      <button class="btn sm danger" onclick={() => remove(l)}
+      <button class="btn sm danger" data-delete-lexeme onclick={() => remove(l)}
         ><Trash2 size={14} />{t('common.delete')}</button
       >
     </div>
@@ -3213,6 +3169,14 @@
       cropReq?.resolve(null)
       cropReq = null
     }}
+  />
+{/if}
+
+{#if bulkForms && projectState.project === bulkForms.project}
+  <BulkFormRows
+    project={bulkForms.project}
+    words={bulkForms.words}
+    onclose={() => (bulkForms = null)}
   />
 {/if}
 

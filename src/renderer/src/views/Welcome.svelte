@@ -75,8 +75,8 @@
       blurb: 'gilatod'
     },
     {
-      name: '蓝地群岛 Wiki',
-      url: 'https://shohna.fandom.com/zh/wiki/%E8%93%9D%E5%9C%B0%E7%BE%A4%E5%B2%9B_Wiki',
+      name: '泛系与四星wiki',
+      url: 'https://pgqs.miraheze.org/wiki/%E9%A6%96%E9%A1%B5',
       icon: iconKikomas,
       blurb: 'kikomas'
     },
@@ -90,7 +90,8 @@
   ]
   /** 致谢：名字原样写，不跟着界面语言翻译 */
   const CREDITS: {
-    role: 'logoDesign' | 'pixelArt' | 'sponsors' | 'testing' | 'other'
+    role:
+      'logoDesign' | 'pixelArt' | 'sponsors' | 'testing' | 'other' | 'publicTesting' | 'supporters'
     /** art：作品图怎么放——像素画按整数倍放大，logo 是矢量图 */
     names: { name: string; icon?: string; art?: 'pixel' | 'logo' }[]
   }[] = [
@@ -114,7 +115,9 @@
         { name: 'Ethan Delanche' }
       ]
     },
-    { role: 'other', names: [{ name: '老婆大人' }] }
+    { role: 'other', names: [{ name: '老婆大人' }] },
+    { role: 'publicTesting', names: [{ name: 'Qonlang交流群所有群友' }] },
+    { role: 'supporters', names: [{ name: 'Argon' }, { name: 'saıчıru' }, { name: '纳普斯特' }] }
   ]
   // 第一次打开软件：在开始页先把最基本的几处讲一遍（讲过一次就不再自动弹）
   onMount(() => {

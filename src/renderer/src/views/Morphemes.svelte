@@ -338,15 +338,15 @@
     if (id) reveal(id)
   })
   // 「返回」用：报上当前位置，返回时原样恢复
-  $effect(() => {
-    ui.reportView('morphemes', {
+  $effect(() =>
+    ui.reportView('morphemes', () => ({
       kind: 'morpheme',
       lang: projectState.currentLanguageId,
       id: selectedId,
       mode,
       edit: editMode ? '1' : ''
-    })
-  })
+    }))
+  )
   $effect(() => {
     const r = ui.takeRestore('morphemes')
     if (!r) return

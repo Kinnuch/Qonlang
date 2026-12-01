@@ -132,6 +132,7 @@
     saved = null,
     onsave,
     ondone,
+    onupdate,
     oncancel
   }: {
     languageId: string
@@ -147,6 +148,7 @@
     /** 每改一下都报上来，页面记住（见 ui.memo） */
     onsave?: (s: BenchSaved) => void
     ondone: (r: BenchResult) => void
+    onupdate?: (r: BenchResult) => void
     oncancel: () => void
   } = $props()
 
@@ -855,7 +857,8 @@
     return `--dy:${dy}px;--dur:${dur}s;--delay:${delay}s`
   }
 
-  async function done(): Promise<void> {
+  async function done(update = false): Promise<void> {
+    if (update && !onupdate) return
     if (
       !text.trim() ||
       !words.length ||
@@ -919,7 +922,8 @@
       )
         return
     }
-    ondone(result)
+    if (update) onupdate?.(result)
+    else ondone(result)
   }
   const glossOf = (c: ComposeCandidate): string => c.matched
 </script>
@@ -933,11 +937,20 @@
     <button
       class="btn sm primary"
       disabled={!text.trim() || !words.length || !validOutput || projectState.readOnly}
-      onclick={done}
+      data-bench-add
+      onclick={() => done()}
       ><Check size={13} />{kind === 'sentence'
         ? t('bench.addSentence')
         : t('bench.addPhrase')}</button
     >
+    {#if onupdate}
+      <button
+        class="btn sm"
+        data-bench-update
+        disabled={!text.trim() || !words.length || !validOutput || projectState.readOnly}
+        onclick={() => done(true)}><Check size={13} />{t('bench.updateSentence')}</button
+      >
+    {/if}
   </div>
 
   <!-- 上：拼出来的原文；每个词一块，上面写法、下面 gloss，附加的几段按组上色 -->
