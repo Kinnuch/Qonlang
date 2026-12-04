@@ -768,7 +768,10 @@
     )
   }
   const runningAnalysis = new WeakMap<Sentence, AbortController>()
-  function sourceEditor(node: HTMLTextAreaElement, sentence: Sentence) {
+  function sourceEditor(
+    node: HTMLTextAreaElement,
+    sentence: Sentence
+  ): { update(next: Sentence): void; destroy(): void } {
     let owner = project
     let originalText = sentence.text
     let originalTokens = sentence.tokens
