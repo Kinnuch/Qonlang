@@ -1,3 +1,4 @@
+import { flushSentenceEdits } from '$lib/core/sentenceEdits'
 import { platform, type AppInfo } from '$lib/platform'
 import { ui, type Section, SECTIONS } from './ui.svelte'
 import type { ProjectState, ProjectCoordinator } from './project.svelte'
@@ -329,6 +330,10 @@ class ModuleWindows {
     return this.connected && !this.conflict && !this.queue.length
   }
   async flushLocal(): Promise<boolean> {
+    const owner = this.state?.project
+    const analyses = flushSentenceEdits(owner ?? null)
+    if (analyses) await analyses
+    if (this.state?.project !== owner) return false
     this.sync?.flush()
     if (this.conflict || !this.connected) return false
     this.startDrain()

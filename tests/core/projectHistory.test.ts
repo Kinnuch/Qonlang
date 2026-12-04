@@ -270,6 +270,30 @@ describe('actual Svelte project state incremental history', () => {
     state.undo()
     expect(word.lemma).toBe('saved-version')
   })
+  it('saves the latest revision when a second manual save is requested during the first write', async () => {
+    const { state, word } = fixture()
+    let release!: () => void
+    api.diskControl.run = (text) =>
+      new Promise<string>((resolve) => {
+        release = () => resolve(text)
+      })
+    word.lemma = 'first'
+    state.touch()
+    const first = state.save()
+    word.lemma = 'second'
+    state.touch()
+    const second = state.save()
+    api.diskControl.run = null
+    release()
+    expect(await first).toBe(false)
+    expect(await second).toBe(true)
+    expect(
+      vi
+        .mocked(api.platform.saveProject)
+        .mock.calls.map((call) => parseProject(call[1]).lexemes[0].lemma)
+    ).toEqual(['first', 'second'])
+    expect(state.dirty).toBe(false)
+  })
   it('detects bound writes without touch even if another snapshot already committed their patches', async () => {
     const { state, word } = fixture()
     let finish!: (text: string) => void,

@@ -28,6 +28,21 @@ async function fixture(): Promise<{
   await fs.writeFile(file, 'original')
   return { root, file, backupDirectory: join(root, 'Backups'), lockDirectory: join(root, 'locks') }
 }
+async function directoryAlias(target: string): Promise<string> {
+  const root = await fs.mkdtemp(join(tmpdir(), 'qonlang-files-'))
+  temporary.push(root)
+  // 联接和目标分开，避免把临时目录链接回自身形成循环。
+  for (let attempt = 0; ; attempt++) {
+    const alias = join(root, 'alias-' + attempt)
+    try {
+      await fs.symlink(target, alias, 'junction')
+      return alias
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EBUSY' || attempt >= 4) throw error
+      await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)))
+    }
+  }
+}
 async function backups(root: string): Promise<string[]> {
   const groups = await fs.readdir(root)
   return (
@@ -47,8 +62,7 @@ describe('project files across instances', () => {
     async () => {
       const f = await fixture()
       const file = join(f.root, '新工程.laim.json')
-      const alias = join(f.root, 'alias')
-      await fs.symlink(f.root, alias, 'junction')
+      const alias = await directoryAlias(f.root)
       const options = { ...f, backupCount: 2 }
       vi.spyOn(fs, 'realpath').mockRejectedValue(
         Object.assign(Error('realpath'), { code: 'UNKNOWN' })
@@ -234,8 +248,7 @@ describe('project files across instances', () => {
 
   it('uses the same save lock and backup group through a directory junction alias', async () => {
     const f = await fixture(),
-      alias = join(f.root, 'alias')
-    await fs.symlink(f.root, alias, 'junction')
+      alias = await directoryAlias(f.root)
     expect(
       await writeProjectFile(join(alias, 'project.laim.json'), 'alias saved', {
         ...f,

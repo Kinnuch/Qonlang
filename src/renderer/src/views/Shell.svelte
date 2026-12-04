@@ -490,7 +490,7 @@
             class="btn icon"
             title={shortcutTitle('save', t('topbar.saveShortcut'))}
             data-save-project
-            disabled={projectState.saving}
+            aria-busy={projectState.saving}
             onclick={() => projectState.save()}
           >
             <Save size={16} />

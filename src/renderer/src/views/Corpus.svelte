@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { deferSentenceEdit, trackSentenceAnalysis } from '$lib/core/sentenceEdits'
   import {
     analyzeSentenceAdaptive,
     analyzeSentenceBatchAdaptive
@@ -762,7 +763,11 @@
     )
   }
   const runningAnalysis = new WeakMap<Sentence, AbortController>()
-  async function analyze(force = false, sentence = selected): Promise<void> {
+  function analyze(force = false, sentence = selected): Promise<void> {
+    if (!sentence || projectState.readOnly) return Promise.resolve()
+    return trackSentenceAnalysis(project, sentence, () => analyzeNow(force, sentence))
+  }
+  async function analyzeNow(force: boolean, sentence: Sentence): Promise<void> {
     if (!sentence || projectState.readOnly) return
     runningAnalysis.get(sentence)?.abort()
     const controller = new AbortController()
@@ -2052,6 +2057,10 @@
         rows="2"
         readonly={projectState.readOnly}
         bind:value={s.text}
+        oninput={() =>
+          deferSentenceEdit(project, s, () => {
+            void analyze(false, s)
+          })}
         onpaste={(event) => void pasteSentenceText(event, s)}
         onchange={() => {
           touch()

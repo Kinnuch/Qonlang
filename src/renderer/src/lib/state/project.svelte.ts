@@ -1,3 +1,4 @@
+import { flushSentenceEdits } from '$lib/core/sentenceEdits'
 import type { Id, Language, Project } from '$lib/core/model'
 import { untrack } from 'svelte'
 import { PatchHistory, type HistoryObserver } from '$lib/core/patchHistory'
@@ -393,13 +394,36 @@ export class ProjectState {
   conflictPaused = $state(false)
   /** 正在问「文件在别处被改过」时又来的保存（Ctrl+S、关窗保存）等同一个回答，不再叠一个对话框 */
   private conflictAsk: Promise<boolean> | null = null
+  private saveTask: Promise<boolean> | null = null
 
   /**
    * 保存。auto：自动保存（暂停着就不存）。文件在别处被改过时先问：覆盖、另存为，或者先不保存
    */
   async save(saveAs = false, opts: { auto?: boolean } = {}): Promise<boolean> {
+    const session = this.projectSession
+    while (this.saveTask) {
+      if (opts.auto) return false
+      if (this.conflictAsk) return this.conflictAsk
+      // 手动再次保存可能包含刚输入的新内容，等前一次写盘结束再取最新快照。
+      await this.saveTask
+      if (session !== this.projectSession) return false
+    }
+    const task = this.performSave(saveAs, opts)
+    this.saveTask = task
+    try {
+      return await task
+    } finally {
+      if (this.saveTask === task) this.saveTask = null
+    }
+  }
+
+  private async performSave(saveAs: boolean, opts: { auto?: boolean }): Promise<boolean> {
     if (this.coordinator?.replica) return opts.auto ? false : this.coordinator.save(saveAs)
+    const owner = this.project
     if (this.coordinator && !(await this.coordinator.beforeSave())) return false
+    const analyses = flushSentenceEdits(owner)
+    if (analyses) await analyses
+    if (this.project !== owner) return false
     if (this.conflictAsk) return this.conflictAsk
     if (opts.auto && this.conflictPaused) return false
     const r = await this.saveOnce(saveAs, false)
