@@ -26,7 +26,6 @@ export async function smokeMacShortcuts({
   onSelection,
   onFailureState
 }) {
-  const historyDelivery = []
   const checks = [],
     windows = new Set()
   let keyCount = 0,
@@ -321,61 +320,17 @@ export async function smokeMacShortcuts({
     await delay(650)
     await click('.page-head h1')
     await context(false, false)
+    setPhase('old project undo key after rebinding')
     await key('z')
     await delay(150)
     await save(customBefore + 2)
     check('old non-input Cmd+Z no longer runs rebound project undo', true)
-    // QA只观察真正的 AppKit 按键、已发送的 IPC、renderer 执行次数与落盘结果。
-    // 收集详细证据放在按键与保存均已结束后，以免给产品额外的等待时间。
-    const transport = win.webContents.debugger
-    const forwarded = []
-    const originalSend = win.webContents.send
-    win.webContents.send = function (channel, ...args) {
-      if (channel === 'app:historyFunctionKey') forwarded.push(args[0]?.action)
-      return originalSend.call(this, channel, ...args)
-    }
-    const diagnostics = async (label, name, modifiers, expected) => {
-      setPhase(label)
-      const from = forwarded.length
-      await transport.sendCommand('Profiler.takePreciseCoverage')
-      try {
-        await key(name, modifiers)
-        await save(expected)
-      } finally {
-        const coverage = (await transport.sendCommand('Profiler.takePreciseCoverage')).result
-        const entries = coverage.flatMap((script) => script.functions)
-        const calls = (symbol) =>
-          entries
-            .filter((f) => f.functionName === symbol)
-            .reduce((n, f) => n + (f.ranges[0]?.count ?? 0), 0)
-        historyDelivery.push({
-          label,
-          mainForwarded: forwarded.slice(from),
-          rendererReceived: calls('dispatchHistoryFunctionKey'),
-          undoDispatched: calls('undoLocal'),
-          redoDispatched: calls('redoLocal'),
-          renderer: await evaluate(
-            `(()=>{const el=document.activeElement;return{focus:el?.outerHTML?.slice(0,200),count:document.querySelector('[data-analysis-search-count]')?.textContent,saveBusy:document.querySelector('[data-save-project]')?.getAttribute('aria-busy')}})()`
-          ),
-          saved: countEntries(),
-          expected,
-          completedWrites: writeState()
-        })
-      }
-    }
-    try {
-      await transport.sendCommand('Profiler.enable')
-      await transport.sendCommand('Profiler.startPreciseCoverage', {
-        callCount: true,
-        detailed: false
-      })
-      await diagnostics('rebound project undo', 'f6', { command: false }, customBefore + 1)
-      await diagnostics('project redo after rebound undo', 'y', {}, customBefore + 2)
-    } finally {
-      win.webContents.send = originalSend
-      await transport.sendCommand('Profiler.stopPreciseCoverage').catch(() => {})
-      await transport.sendCommand('Profiler.disable').catch(() => {})
-    }
+    setPhase('rebound F6 project undo')
+    await key('f6', { command: false })
+    await save(customBefore + 1)
+    setPhase('Cmd+Y project redo after rebound undo')
+    await key('y')
+    await save(customBefore + 2)
     check('native F6 and project Cmd+Y undo/redo exactly once', true)
     await settings()
     await shortcut('undo', 'clear')
@@ -419,7 +374,7 @@ export async function smokeMacShortcuts({
     await removePanel()
     check('all native events stayed in one own key window', windows.size === 1)
   } catch (error) {
-    onFailureState?.({ phase, historyDelivery, state: await editorState().catch(() => null) })
+    onFailureState?.({ phase, state: await editorState().catch(() => null) })
     throw error
   } finally {
     native.restoreClipboard()
@@ -428,7 +383,6 @@ export async function smokeMacShortcuts({
   }
   return {
     driver: 'NSApplication.sendEvent NSEvent',
-    historyDelivery,
     keyCount,
     eventCount,
     clipboardRestored,

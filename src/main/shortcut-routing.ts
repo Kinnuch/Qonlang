@@ -1,12 +1,5 @@
 import type { WebContents } from 'electron'
-import {
-  SHORTCUT_ACTIONS,
-  eventShortcut,
-  matchesBinding,
-  shortcutConflicts,
-  type NativeHistoryKey,
-  type ShortcutOverrides
-} from '../shared/shortcuts'
+import { SHORTCUT_ACTIONS, matchesBinding, type ShortcutOverrides } from '../shared/shortcuts'
 import { nativeEditingShortcut, textEditing, type TextEditingState } from './editing-shortcuts'
 
 const routingStates = new WeakMap<
@@ -43,35 +36,13 @@ export function installShortcutRouting(
       shiftKey: input.shift,
       isComposing: input.isComposing
     }
-    const bindings = config()
     const managed = SHORTCUT_ACTIONS.some(
       (action) =>
-        matchesBinding(action.id, key, bindings, mac) || matchesBinding(action.id, key, {}, mac)
+        matchesBinding(action.id, key, config(), mac) || matchesBinding(action.id, key, {}, mac)
     )
-    const context = editing()
-    const nativeEdit = mac && nativeEditingShortcut(key, context)
+    const nativeEdit = mac && nativeEditingShortcut(key, editing())
     const managedKey = managed && (!mac || input.type === 'keyDown')
     contents.setIgnoreMenuShortcuts(recording() || (managedKey && !nativeEdit) || input.isComposing)
-    // macOS 的功能键可能在 Chromium 分发 DOM keydown 前就用于切换焦点。
-    // 只接管用户绑定给项目历史的功能键，由原窗口按当前页面及弹窗状态执行一次。
-    if (
-      mac &&
-      input.type === 'keyDown' &&
-      !recording() &&
-      !state.composing &&
-      !context.editable &&
-      /^F(?:[1-9]|1[0-9]|2[0-4])$/i.test(key.key)
-    ) {
-      const action = (['undo', 'redo'] as const).find((id) =>
-        matchesBinding(id, key, bindings, mac)
-      )
-      const chord = eventShortcut(key)
-      if (action && chord && !shortcutConflicts(action, chord, bindings, mac).length) {
-        event.preventDefault()
-        contents.send('app:historyFunctionKey', { action, event: key } satisfies NativeHistoryKey)
-        return
-      }
-    }
     if (
       !development &&
       !recording() &&

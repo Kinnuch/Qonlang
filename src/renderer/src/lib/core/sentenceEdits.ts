@@ -22,6 +22,19 @@ export function deferSentenceEdit(project: Project, sentence: Sentence, commit: 
   editsFor(project).input.set(sentence, commit)
 }
 
+export function discardSentenceEdit(project: Project, sentence: Sentence): void {
+  byProject.get(project)?.input.delete(sentence)
+}
+
+/** 切换例句或离开模块可能直接卸载原文框，不一定产生原生 change。 */
+export function commitSentenceEdit(project: Project, sentence: Sentence): void {
+  const edits = byProject.get(project)
+  const commit = edits?.input.get(sentence)
+  if (!edits || !commit) return
+  edits.input.delete(sentence)
+  if (project.sentences.includes(sentence)) commit()
+}
+
 export function trackSentenceAnalysis(
   project: Project,
   sentence: Sentence,
@@ -45,10 +58,7 @@ export function flushSentenceEdits(project: Project | null): Promise<void> | und
   if (!edits || !(edits.input.size || edits.running.size)) return
   return (async () => {
     while (edits.input.size || edits.running.size) {
-      for (const [sentence, commit] of edits.input) {
-        edits.input.delete(sentence)
-        if (project.sentences.includes(sentence)) commit()
-      }
+      for (const sentence of edits.input.keys()) commitSentenceEdit(project, sentence)
       if (edits.running.size) await Promise.allSettled([...edits.running])
     }
   })()

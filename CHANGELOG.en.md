@@ -3,7 +3,7 @@
 ## 1.2.0 · 2026-12-04
 
 - On desktop, drag a module out of the sidebar or use its context menu to open a separate window with search and editing controls. Dock it to return directly to that module in the main window. Switching modules and reopening a project restore your working position, including the document caret, selection and scroll. If two windows have different translation drafts, you can keep or replace the main draft.
-- Project Undo and Redo navigate to the affected module and record, restoring the edited field and position where possible. On macOS, rebinding project undo or redo to a function key such as F6 works outside text editors.
+- Project Undo and Redo navigate to the affected module and record, restoring the edited field and position where possible. Leaving a sentence editor commits its edit so that an earlier sentence does not insert a late undo step at save time.
 - Font import now identifies glyphs by ID and keeps alternate Unicode encodings as aliases. OpenType ligatures and alternate glyphs without their own code points can be previewed and selected.
 - In Phonology, General classes holds the language’s shared classes and features. In Orthography and Sound changes, Add temporary class or feature opens a type chooser for the current rule panel. Use `V[+back]` to take the intersection of a class and a feature, or list an inline class directly as `[ptk]`.
 - A multigraph can have an empty spelling. For example, `|ts` treats the internal sequence `ts` as one sound-change unit and restores its spelling in the output. Drag rules, simultaneous groups and interlinear comments to reorder them. Drop before a group, into an empty group or at the end of a group. Dragging near an edge scrolls the list.

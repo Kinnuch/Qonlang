@@ -22,7 +22,7 @@
   // 确认框挂在最外层：开始页上也要能弹（第二个千语集的提醒、开始页里的确认）
   import ConfirmDialog from '$lib/ui/ConfirmDialog.svelte'
   import PromptDialog from '$lib/ui/PromptDialog.svelte'
-  import { dispatchShortcut, dispatchHistoryFunctionKey } from '$lib/state/shortcutDispatcher'
+  import { dispatchShortcut } from '$lib/state/shortcutDispatcher'
   import { SHORTCUT_ACTIONS } from '../../shared/shortcuts'
   import { installCtrlHorizontalWheel } from '$lib/ui/ctrlHorizontalWheel'
   import { installTextEditingSync } from '$lib/ui/nativeEditing'
@@ -67,9 +67,6 @@
     document.addEventListener('focusout', workBlur, true)
     document.addEventListener('selectionchange', workSelection)
     document.addEventListener('scroll', workSelection, { capture: true, passive: true })
-    platform.onHistoryFunctionKey?.((key) => {
-      if (!moduleWindows.blocked) dispatchHistoryFunctionKey(key)
-    })
     platform.onMenu((action) => {
       if (!moduleWindows.blocked || ['zoomIn', 'zoomOut', 'zoomReset'].includes(action))
         runMenuAction(action)

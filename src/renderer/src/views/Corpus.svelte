@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { deferSentenceEdit, trackSentenceAnalysis } from '$lib/core/sentenceEdits'
+  import {
+    commitSentenceEdit,
+    deferSentenceEdit,
+    discardSentenceEdit,
+    trackSentenceAnalysis
+  } from '$lib/core/sentenceEdits'
   import {
     analyzeSentenceAdaptive,
     analyzeSentenceBatchAdaptive
@@ -763,6 +768,51 @@
     )
   }
   const runningAnalysis = new WeakMap<Sentence, AbortController>()
+  function sourceEditor(node: HTMLTextAreaElement, sentence: Sentence) {
+    let owner = project
+    let originalText = sentence.text
+    let originalTokens = sentence.tokens
+    const remember = (): void => {
+      originalText = sentence.text
+      originalTokens = sentence.tokens
+    }
+    const input = (): void => {
+      const edited = sentence,
+        projectAtInput = owner
+      // Cocoa 可能在不触发 change 的情况下移除文本框。输入后又恢复原文不构成新分析。
+      if (node.value === originalText && edited.tokens === originalTokens) {
+        discardSentenceEdit(projectAtInput, edited)
+        return
+      }
+      deferSentenceEdit(projectAtInput, edited, () => {
+        if (projectAtInput !== projectState.project) return
+        touch()
+        void analyze(false, edited)
+      })
+    }
+    const commit = (): void => {
+      if (owner === projectState.project) commitSentenceEdit(owner, sentence)
+    }
+    node.addEventListener('focus', remember)
+    node.addEventListener('input', input)
+    node.addEventListener('change', commit)
+    return {
+      update(next: Sentence) {
+        if (sentence !== next || owner !== project) {
+          commit()
+          sentence = next
+          owner = project
+          remember()
+        }
+      },
+      destroy() {
+        node.removeEventListener('focus', remember)
+        node.removeEventListener('input', input)
+        node.removeEventListener('change', commit)
+        commit()
+      }
+    }
+  }
   function analyze(force = false, sentence = selected): Promise<void> {
     if (!sentence || projectState.readOnly) return Promise.resolve()
     return trackSentenceAnalysis(project, sentence, () => analyzeNow(force, sentence))
@@ -2053,19 +2103,12 @@
       </div>
       <textarea
         id="st-text"
+        use:sourceEditor={s}
         class="textarea data"
         rows="2"
         readonly={projectState.readOnly}
         bind:value={s.text}
-        oninput={() =>
-          deferSentenceEdit(project, s, () => {
-            void analyze(false, s)
-          })}
         onpaste={(event) => void pasteSentenceText(event, s)}
-        onchange={() => {
-          touch()
-          void analyze(false, s)
-        }}
       ></textarea>
     </div>
     {#if language && language.orthographies.length > 1}
