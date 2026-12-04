@@ -233,11 +233,13 @@
   const gaps = $derived(query === translation ? suggestions.gaps : [])
   /** 没对上的那一段：跳到词库新建一个词条，释义先填好；工作台的样子页面记着，「返回上一页」回来接着拼 */
   function createFor(text: string): void {
+    const section = ui.section
     ui.lexemeDraft = { definition: { [glossLang]: text } }
     ui.jump('lexicon', 'new', 'lexeme', languageId)
-    ui.toast(t('bench.gapCreated', { text }), {
-      action: { label: t('bench.backToBench'), run: () => ui.back() }
-    })
+    if (ui.section !== section)
+      ui.toast(t('bench.gapCreated', { text }), {
+        action: { label: t('bench.backToBench'), run: () => ui.back() }
+      })
   }
   const partition = $derived(partitionComposeTray(candidates, tray))
   const floating = $derived(partition.floating)

@@ -23,6 +23,7 @@ export interface HoverChoice {
 
 /** 语料里悬浮时带上：没找到的整个词（index 为 null）或切分里的第 index 段可以手动指定 */
 export interface HoverAssign {
+  lookupSurface?: string
   languageId: Id
   /** 这个词在原文里的写法：卡片上点铅笔改成别的词时，搜索框先填它 */
   surface?: string

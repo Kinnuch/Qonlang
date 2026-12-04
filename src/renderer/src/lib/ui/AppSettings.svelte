@@ -7,14 +7,26 @@
   import { Eye, Palette, RefreshCw, Save } from '@lucide/svelte'
   import HelpDot from '$lib/ui/HelpDot.svelte'
   import AccountPanel from '$lib/ui/AccountPanel.svelte'
+  // 暂时隐藏账号入口，保留完整登录面板以便后续启用。
+  const showAccountSettings = false
+  import { platform } from '$lib/platform'
   import { filterRows } from '$lib/ui/filterRows'
   import { cardBlockVisible, setCardBlockVisible } from '$lib/ui/cardBlocks'
-  import ShortcutSettings from './ShortcutSettings.svelte'
+  async function chooseDirectory(): Promise<void> {
+    const folder = await platform.chooseProjectDirectory?.()
+    if (folder) {
+      ui.prefs.defaultProjectDirectory = folder
+      await ui.savePrefs()
+    }
+  }
+  async function clearDirectory(): Promise<void> {
+    ui.prefs.defaultProjectDirectory = ''
+    await ui.savePrefs()
+  }
 </script>
 
 <div class="groups" data-tour="settings-app">
-  <AccountPanel />
-  <ShortcutSettings />
+  {#if showAccountSettings}<AccountPanel />{/if}
   <section class="card group" use:filterRows={{ q: ui.search, sel: ':scope > .grid > *' }}>
     <h3><Palette size={15} />{t('settings.groups.ui')}</h3>
     <div class="grid">
@@ -122,6 +134,25 @@
           onchange={() => ui.savePrefs()}
         />
       </div>
+      {#if platform.chooseProjectDirectory}
+        <div class="field save-directory" data-default-project-directory>
+          <label for="s-project-directory">{t('settingsSections.directory')}</label>
+          <div class="row">
+            <input
+              id="s-project-directory"
+              class="input grow"
+              readonly
+              value={ui.prefs.defaultProjectDirectory ?? ''}
+              placeholder={t('settingsSections.documents')}
+            />
+            <button class="btn sm" onclick={chooseDirectory}>{t('settingsSections.choose')}</button>
+            {#if ui.prefs.defaultProjectDirectory}<button
+                class="btn ghost sm"
+                onclick={clearDirectory}>{t('settingsSections.resetDirectory')}</button
+              >{/if}
+          </div>
+        </div>
+      {/if}
       <label class="row check">
         <input type="checkbox" bind:checked={ui.prefs.reopenLast} onchange={() => ui.savePrefs()} />
         {t('settings.reopenLast')}
@@ -242,6 +273,12 @@
 </div>
 
 <style>
+  .save-directory {
+    grid-column: 1 / -1;
+  }
+  .save-directory input {
+    min-width: 0;
+  }
   .groups {
     display: flex;
     flex-direction: column;

@@ -4,6 +4,18 @@ type Patch = { target: object; key: PropertyKey; before: Slot; after: Slot }
 type Order = { target: object; before: PropertyKey[]; after: PropertyKey[] }
 type Step<C> = { patches: Patch[]; orders: Order[]; context?: { before: C; after: C } }
 type ReadWithoutTracking = <R>(read: () => R) => R
+export type HistoryObserver = {
+  onRead?: (parent: object, key: PropertyKey, child: unknown) => void
+  onMutation?: (change: {
+    target: object
+    key: PropertyKey
+    before: Slot
+    after: Slot
+    replay: boolean
+  }) => void
+  onOrder?: (target: object, keys: PropertyKey[]) => void
+  observeEnabled?: () => boolean
+}
 const unchanged = (a: Slot, b: Slot): boolean =>
   a.exists === b.exists && (!a.exists || Object.is(a.value, b.value))
 const sameKeys = (a: readonly PropertyKey[], b: readonly PropertyKey[]): boolean =>
@@ -52,6 +64,8 @@ export class PatchHistory<T extends object, C = unknown> {
     return this.mutations
   }
   private readonly untrack: ReadWithoutTracking
+  private readonly observer: HistoryObserver
+  private observedOrders = new WeakSet<object>()
   readonly limit: number
 
   constructor(
@@ -62,10 +76,11 @@ export class PatchHistory<T extends object, C = unknown> {
       context?: () => C
       contextKey?: (context: C) => string
       refineContext?: (before: C, current: C) => C
-    } = {}
+    } & HistoryObserver = {}
   ) {
     this.limit = Number.isFinite(options.limit) ? Math.max(1, Math.floor(options.limit!)) : 60
     this.untrack = options.untrack ?? ((read) => read())
+    this.observer = options
     this.captureContext = options.context
     this.contextKey = options.contextKey
     this.refineContext = options.refineContext
@@ -79,8 +94,8 @@ export class PatchHistory<T extends object, C = unknown> {
     return this.view
   }
   /** 全量写盘边界：未修改的子树直接读底层响应式值，不为它们建立第二层观察代理。 */
-  serialize(): string {
-    return JSON.stringify(this.root, (_key, value: unknown) => {
+  serialize(value: unknown = this.root): string {
+    return JSON.stringify(value, (_key, value: unknown) => {
       if (!value || typeof value !== 'object') return value
       const target = this.targets.get(value) ?? value
       return !Array.isArray(target) && this.keys.has(target)
@@ -157,16 +172,32 @@ export class PatchHistory<T extends object, C = unknown> {
     return value && typeof value === 'object' ? (this.targets.get(value) ?? value) : value
   }
   private recordOrder(target: object): void {
+    this.observeOrder(target)
     if (!this.active || this.replaying || Array.isArray(target) || this.pendingOrders.has(target))
       return
     this.pendingOrders.set(target, [...this.ownKeys(target)])
+  }
+  private observeOrder(target: object, force = false): void {
+    if (
+      !this.observer.onOrder ||
+      this.observer.observeEnabled?.() === false ||
+      (!force && this.observedOrders.has(target))
+    )
+      return
+    this.observedOrders.add(target)
+    queueMicrotask(() => this.observedOrders.delete(target))
+    this.observer.onOrder(target, [...this.ownKeys(target)])
   }
   private wrap(value: unknown): unknown {
     if (!plain(value) || this.targets.has(value)) return value
     const cached = this.proxies.get(value)
     if (cached) return cached
     const proxy = new Proxy(value, {
-      get: (target, key, receiver) => this.wrap(Reflect.get(target, key, receiver)),
+      get: (target, key, receiver) => {
+        const value = Reflect.get(target, key, receiver)
+        this.observer.onRead?.(target, key, this.unwrap(value))
+        return this.wrap(value)
+      },
       ownKeys: (target) => {
         // 仍读取底层键以建立Svelte依赖；仅恢复被增删对象自己的属性顺序。
         const actual = Reflect.ownKeys(target),
@@ -267,6 +298,8 @@ export class PatchHistory<T extends object, C = unknown> {
   }
   private record(target: object, key: PropertyKey, before: Slot, after: Slot): void {
     if (!this.active || this.replaying || unchanged(before, after)) return
+    if (this.observer.observeEnabled?.() !== false)
+      this.observer.onMutation?.({ target, key, before, after, replay: false })
     this.mutations++
     let properties = this.pendingByTarget.get(target)
     if (!properties) this.pendingByTarget.set(target, (properties = new Map()))
@@ -305,9 +338,27 @@ export class PatchHistory<T extends object, C = unknown> {
     this.untrack(() => {
       this.replaying = true
       try {
+        for (const order of step.orders) this.observeOrder(order.target, true)
         const patches = direction === 'before' ? [...step.patches].reverse() : step.patches
         for (const patch of patches) {
           const slot = patch[direction]
+          const before = this.slot(patch.target, patch.key)
+          const arrayLength = Array.isArray(patch.target) ? patch.target.length : null
+          const truncated: { key: PropertyKey; before: Slot }[] = []
+          if (
+            this.observer.observeEnabled?.() !== false &&
+            Array.isArray(patch.target) &&
+            patch.key === 'length' &&
+            slot.exists &&
+            typeof slot.value === 'number' &&
+            slot.value < patch.target.length
+          ) {
+            for (const key of this.ownKeys(patch.target)) {
+              const index = arrayIndex(key)
+              if (index !== null && index >= slot.value)
+                truncated.push({ key, before: this.slot(patch.target, key) })
+            }
+          }
           if (slot.exists) {
             Reflect.set(patch.target, patch.key, slot.value)
             this.ownKeys(patch.target).add(patch.key)
@@ -315,8 +366,40 @@ export class PatchHistory<T extends object, C = unknown> {
             Reflect.deleteProperty(patch.target, patch.key)
             this.ownKeys(patch.target).delete(patch.key)
           }
+          for (const item of truncated)
+            this.observer.onMutation?.({
+              target: patch.target,
+              key: item.key,
+              before: item.before,
+              after: { exists: false, value: undefined },
+              replay: true
+            })
+          if (this.observer.observeEnabled?.() !== false && !unchanged(before, slot))
+            this.observer.onMutation?.({
+              target: patch.target,
+              key: patch.key,
+              before,
+              after: slot,
+              replay: true
+            })
+          if (
+            this.observer.observeEnabled?.() !== false &&
+            arrayLength !== null &&
+            patch.key !== 'length' &&
+            Array.isArray(patch.target) &&
+            patch.target.length !== arrayLength
+          )
+            this.observer.onMutation?.({
+              target: patch.target,
+              key: 'length',
+              before: { exists: true, value: arrayLength },
+              after: { exists: true, value: patch.target.length },
+              replay: true
+            })
         }
-        for (const order of step.orders) this.keys.set(order.target, new Set(order[direction]))
+        for (const order of step.orders) {
+          this.keys.set(order.target, new Set(order[direction]))
+        }
       } finally {
         this.replaying = false
       }

@@ -327,6 +327,7 @@ export function generationInput(
         notes: ''
       })),
       classes: lang.classes,
+      features: lang.features,
       digraphs: lang.digraphs,
       orthographies: lang.orthographies,
       syllable: lang.syllable,

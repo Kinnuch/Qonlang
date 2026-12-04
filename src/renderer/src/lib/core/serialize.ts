@@ -15,6 +15,7 @@ import {
 import { createDoc, createEtymology, createProject, newId } from './factory'
 import { splitRegisters } from './register'
 import { normalizeDisplayLanguages } from './displayLanguages'
+import { normalizeSoundFeatures } from './soundFeatures'
 import {
   normalizeBadgeColor,
   normalizeLexiconTagColors,
@@ -213,6 +214,8 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
     if (sentence.hiddenScriptIds !== undefined)
       sentence.hiddenScriptIds = normalizeScriptIds(sentence.hiddenScriptIds).filter(Boolean)
   for (const l of merged.lexemes) {
+    if (l.hiddenPronunciationIds !== undefined)
+      l.hiddenPronunciationIds = normalizeScriptIds(l.hiddenPronunciationIds).filter(Boolean)
     if (!Array.isArray(l.relations)) l.relations = []
     if (!l.scriptForms || typeof l.scriptForms !== 'object') l.scriptForms = {}
     if (!Array.isArray(l.images)) l.images = []
@@ -239,6 +242,7 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
     if (!lang.prosody.stressPosition) lang.prosody.stressPosition = 'initial'
     if (!Array.isArray(lang.phonemes)) lang.phonemes = []
     if (!Array.isArray(lang.classes)) lang.classes = []
+    if (lang.features !== undefined) lang.features = normalizeSoundFeatures(lang.features)
     if (!Array.isArray(lang.digraphs)) lang.digraphs = []
     if (!Array.isArray(lang.scripts)) lang.scripts = []
     for (const script of lang.scripts)

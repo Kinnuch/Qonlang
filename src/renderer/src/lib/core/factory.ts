@@ -94,6 +94,7 @@ export function createLanguage(init: Partial<Language> & { name: string }): Lang
     notes: '',
     phonemes: [],
     classes: [],
+    features: [],
     digraphs: [],
     orthographies: [createOrthography(primaryOrthoName, true)],
     syllable: { enabled: false, template: '', strategy: 'maximal-onset' },

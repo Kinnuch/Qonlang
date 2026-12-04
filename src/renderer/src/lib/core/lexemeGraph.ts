@@ -170,6 +170,7 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
   const adjacency = new Map<string, GraphEdge[]>()
   const edges = new Map<string, GraphEdge>()
   const semantics = new Map<string, GraphLabel>()
+  const sourceFacts = new Set<string>()
   const addEdge = (edge: GraphEdge): void => {
     if (!nodes.has(edge.from) || !nodes.has(edge.to) || edges.has(edge.key)) return
     edges.set(edge.key, edge)
@@ -187,6 +188,7 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
     part?: number,
     parts?: number
   ): void => {
+    sourceFacts.add(tuple(from, to, ety.type || 'unknown'))
     addEdge({
       key: tuple('source', from, to),
       from,
@@ -308,6 +310,8 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
     for (const r of l.relations) {
       if (r.kind === mirroredKind && sourceIds.has(r.lexemeId)) continue
       const to = `l:${r.lexemeId}`
+      // 来源方也可能保存“派生到本词”的显式关系；同方向、同类别仍是同一事实。
+      if (sourceFacts.has(tuple(from, to, r.kind))) continue
       addEdge({
         key: tuple('relation', from, to, r.kind),
         from,

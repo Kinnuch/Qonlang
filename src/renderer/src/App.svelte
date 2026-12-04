@@ -26,12 +26,15 @@
   import { SHORTCUT_ACTIONS } from '../../shared/shortcuts'
   import { installCtrlHorizontalWheel } from '$lib/ui/ctrlHorizontalWheel'
   import { installTextEditingSync } from '$lib/ui/nativeEditing'
+  import { moduleWindows } from '$lib/state/moduleWindows.svelte'
+  import ModuleWindowNotice from '$lib/ui/ModuleWindowNotice.svelte'
   import { backgroundStyle } from '$lib/skin/presets'
 
   let ready = $state(false)
   let snapshot = $state<string | null>(null)
 
   onMount(() => {
+    moduleWindows.install(projectState)
     let mounted = true
     let stopTextEditing: (() => void) | undefined
     // 页面边界接不到的错（点按钮时的处理函数、异步任务）：也挂一条红条，不让它悄悄没了
@@ -48,22 +51,61 @@
     const stopTheme = ui.watchSystemTheme()
     const stopChars = chars.install()
     const stopWheel = installCtrlHorizontalWheel(document)
-    platform.onMenu(runMenuAction)
+    const workInteraction = (): void => ui.markWorkingInteraction()
+    const workFocus = (event: FocusEvent): void => {
+      if (event.target instanceof Element) ui.markWorkingFocus(event.target)
+    }
+    const workBlur = (event: FocusEvent): void => {
+      if (event.target instanceof Element) ui.rememberWorkingEditor(event.target)
+    }
+    const workSelection = (): void => {
+      if (document.activeElement) ui.rememberWorkingEditor(document.activeElement)
+    }
+    for (const type of ['pointerdown', 'keydown', 'input', 'change'])
+      document.addEventListener(type, workInteraction, { capture: true, passive: true })
+    document.addEventListener('focusin', workFocus, true)
+    document.addEventListener('focusout', workBlur, true)
+    document.addEventListener('selectionchange', workSelection)
+    document.addEventListener('scroll', workSelection, { capture: true, passive: true })
+    platform.onMenu((action) => {
+      if (!moduleWindows.blocked || ['zoomIn', 'zoomOut', 'zoomReset'].includes(action))
+        runMenuAction(action)
+    })
+    const blockedKeys = (event: KeyboardEvent): void => {
+      if (
+        !moduleWindows.blocked ||
+        event.key === 'Tab' ||
+        (event.key === 'Escape' && !!(ui.chooseReq || ui.confirmReq || ui.promptReq)) ||
+        (event.target instanceof Element &&
+          event.target.closest('[aria-modal="true"],.module-notice'))
+      )
+        return
+      event.preventDefault()
+      event.stopImmediatePropagation()
+    }
+    window.addEventListener('keydown', blockedKeys, true)
     void (async () => {
       await ui.loadPrefs()
       fontLibrary.onProgress()
       void fontLibrary.refresh()
       // 插件：设置读出来之后再载（要看 disabledPlugins），失败不挡启动
       void pluginHost.loadAll().catch(() => {})
-      // MCP：接上主进程转来的请求；设置里开着就把服务起起来
+      const appInfo = await platform.info()
+      moduleWindows.configure(appInfo)
+      if (appInfo.initialSection && SECTIONS.includes(appInfo.initialSection as Section))
+        ui.nextWorkingSection = appInfo.initialSection as Section
+      if (mounted && platform.kind === 'electron' && appInfo.os?.startsWith('darwin '))
+        stopTextEditing = installTextEditingSync((state) => platform.setTextEditing(state))
+      if (moduleWindows.isClient) {
+        await moduleWindows.attach()
+        ready = true
+        return
+      }
+      // 子窗口不独立读盘，也不启动第二份 MCP 或崩溃恢复写入。
       wireMcp()
       if (ui.prefs.mcpEnabled && ui.prefs.mcpToken)
         void platform.mcpStart(ui.prefs.mcpPort ?? 7421, ui.prefs.mcpToken)
       snapshot = await platform.loadSnapshot()
-      // 已经有一个千语集开着：照样能用，提醒一句两个窗口别改同一个项目
-      const appInfo = await platform.info()
-      if (mounted && platform.kind === 'electron' && appInfo.os?.startsWith('darwin '))
-        stopTextEditing = installTextEditingSync((state) => platform.setTextEditing(state))
       if (appInfo.secondInstance)
         void ui.choose(t('secondInstance.title'), t('secondInstance.body'), [
           { value: 'ok', label: t('common.ok'), primary: true }
@@ -87,16 +129,26 @@
     })()
 
     platform.onSaveAndClose(async () => {
+      await ui.flushWorkingState()
       if (await projectState.save()) platform.closeNow()
+      else await platform.moduleRequest({ operation: 'control', command: 'cancel-close' })
     })
 
     return () => {
       mounted = false
+      window.removeEventListener('keydown', blockedKeys, true)
       window.removeEventListener('error', onError)
       window.removeEventListener('unhandledrejection', onRejection)
       stopTheme()
       stopChars()
       stopWheel()
+      for (const type of ['pointerdown', 'keydown', 'input', 'change'])
+        document.removeEventListener(type, workInteraction, true)
+      document.removeEventListener('focusin', workFocus, true)
+      document.removeEventListener('focusout', workBlur, true)
+      document.removeEventListener('selectionchange', workSelection)
+      document.removeEventListener('scroll', workSelection, true)
+      if (!moduleWindows.closing) void ui.flushWorkingState()
       stopTextEditing?.()
     }
   })
@@ -121,6 +173,17 @@
     )
   })
 
+  $effect(() => {
+    void projectState.dirty
+    void projectState.saving
+    void projectState.canUndo
+    void projectState.canRedo
+    void projectState.lastSavedAt
+    void projectState.target
+    void projectState.example
+    moduleWindows.publishStatus()
+  })
+
   // 标题栏
   $effect(() => {
     const name = projectState.project?.meta.name || ''
@@ -130,7 +193,7 @@
   // 自动保存
   $effect(() => {
     const secs = ui.prefs.autosaveSeconds
-    if (!secs || secs <= 0) return
+    if (moduleWindows.isClient || !secs || secs <= 0) return
     const id = setInterval(() => {
       if (projectState.dirty && projectState.target && !projectState.saving)
         void projectState.save(false, { auto: true })
@@ -140,7 +203,7 @@
 
   // 崩溃恢复快照：脏了 5 秒后写一份
   $effect(() => {
-    if (!projectState.dirty) return
+    if (moduleWindows.isClient || !projectState.dirty) return
     const id = setTimeout(() => void projectState.snapshot(), 5000)
     return () => clearTimeout(id)
   })
@@ -151,9 +214,15 @@
 {#if !ready}
   <div class="boot muted">{t('common.loading')}</div>
 {:else if projectState.project}
-  <div class="workspace" hidden={ui.supportOpen} inert={ui.supportOpen}><Shell /></div>
+  <div class="workspace" hidden={ui.supportOpen} inert={ui.supportOpen || moduleWindows.blocked}>
+    <Shell />
+  </div>
+{:else if moduleWindows.isClient}
+  <div class="boot muted">
+    {t(moduleWindows.connected ? 'common.loading' : 'moduleWindows.disconnected')}
+  </div>
 {:else}
-  <div class="workspace" hidden={ui.supportOpen} inert={ui.supportOpen}>
+  <div class="workspace" hidden={ui.supportOpen} inert={ui.supportOpen || moduleWindows.blocked}>
     <svelte:boundary
       onerror={(e, reset) => {
         console.error(e)
@@ -179,11 +248,12 @@
 {#if ui.prefs.skin?.background?.image}
   <div class="skin-bg" aria-hidden="true" style={backgroundStyle(ui.prefs.skin.background)}></div>
 {/if}
+<ModuleWindowNotice />
 <Toasts />
 <ConfirmDialog />
 <PromptDialog />
 <ProgressOverlay />
-<UpdateNotice />
+{#if !moduleWindows.isClient}<UpdateNotice />{/if}
 
 <style>
   .workspace {

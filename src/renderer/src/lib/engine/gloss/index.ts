@@ -1,3 +1,4 @@
+import type { SpanMask } from './spanScreen'
 /**
  * 自动 gloss：分词 → 反向索引查询（已确认分析 / 词头 / 词干 / 屈折形 / 语素）→ 词缀剥离 → 候选排序。
  * 只出草稿，用户逐词确认；确认过的分析成为最高优先级候选。
@@ -12,6 +13,7 @@ import type {
   Sentence,
   Token
 } from '$lib/core/model'
+import { analysisLimits, analysisBudgetRevision } from '$lib/core/analysisBudget'
 import {
   generateForm,
   lexemeSlots,
@@ -73,6 +75,7 @@ export interface GlossIndex {
 import { clearDiscontinuousCache, discontinuousEntries, matchDiscontinuous } from './discontinuous'
 import { tokenize } from './tokens'
 import { canonicalG } from '$lib/ipa/equivalence'
+import { spellingConverter } from '$lib/core/sourceOrthography'
 export { tokenize, type TokenizeOptions } from './tokens'
 
 const strip = (s: string): string => s.replace(/^[-=]+|[-=]+$/g, '')
@@ -83,7 +86,7 @@ export const foldDiacritics = (s: string): string =>
     .replace(/\p{M}+/gu, '')
     .normalize('NFC')
 /** 索引键：去首尾边界符、NFC、小写 */
-const surfaceNorm = (s: string): string => strip(s).normalize('NFC').toLowerCase()
+export const surfaceNorm = (s: string): string => strip(s).normalize('NFC').toLowerCase()
 const norm = (s: string): string => canonicalG(surfaceNorm(s))
 
 /** 释义截成简短 gloss 的切点：分号、逗号、句号、冒号、括号（省略号里的点不算） */
@@ -230,6 +233,7 @@ export function buildIndex(
   let mutations: MutationTable[] | null = null
   let lexemeById: Map<Id, Lexeme> | null = null
   let virtual: GlossIndex['virtual'] | null = null
+  let virtualBudgetRevision = analysisBudgetRevision()
   let source: SegmentSource | null = null
   let morphCtx: MorphContext | null = null
   const ctxOf = (): MorphContext | null => {
@@ -261,6 +265,11 @@ export function buildIndex(
       return lexemeById
     },
     get virtual() {
+      const current = analysisBudgetRevision()
+      if (current !== virtualBudgetRevision) {
+        virtual = null
+        virtualBudgetRevision = current
+      }
       virtual ??= virtualForms(project, languageId, ctxOf)
       return virtual
     },
@@ -325,13 +334,24 @@ export function buildIndex(
   // 长词缀优先
   idx.suffixes.sort((a, b) => b.form.length - a.form.length)
   idx.prefixes.sort((a, b) => b.form.length - a.form.length)
+  const converters = new Map<Id, (word: string) => string>()
   for (const s of project.sentences) {
     if (s.languageId !== languageId || s.id === opts.excludeSentenceId) continue
     for (const tk of s.tokens) {
       if (!tk.confirmed) continue
       const a = tk.analyses[tk.chosen]
       if (!a) continue
-      push(idx.confirmed, tk.surface, a)
+      let spelling = tk.surface
+      if (s.sourceOrthographyId) {
+        const id = s.sourceOrthographyId
+        let convert = converters.get(id)
+        if (!convert) {
+          convert = spellingConverter(language, id, false, (word) => hasStoredSpelling(idx, word))
+          converters.set(id, convert)
+        }
+        spelling = spelling.split(' ').map(convert).join(' ')
+      }
+      push(idx.confirmed, spelling, a)
       learnFrom(idx.learn, a)
     }
   }
@@ -388,7 +408,6 @@ function learnFrom(learn: LearnStats, a: Analysis): void {
 }
 
 /** 构形里只加词缀、重叠这类不跑音变的槽位，现推出没存进词条的形式（最多推这么多格，免得大项目卡住） */
-const VIRTUAL_CAP = 60000
 const CHEAP_STEPS = new Set(['prefix', 'suffix', 'circumfix', 'infix', 'reduplication'])
 
 function virtualForms(
@@ -400,10 +419,11 @@ function virtualForms(
   const ctx = ctxOf()
   if (!ctx || !project.paradigms.length) return out
   const boundaries = project.settings.morphemeBoundaries
-  let budget = VIRTUAL_CAP
+  let budget = analysisLimits().virtualForms
   const slotsOf = slotsMemo(project, project.settings.glossLanguages)
   for (const l of project.lexemes) {
-    if (l.languageId !== languageId || budget <= 0) continue
+    if (budget <= 0) break
+    if (l.languageId !== languageId) continue
     for (const s of slotsOf(l)) {
       if (l.forms[s.key]?.surface.trim()) continue
       const g = resolveGenerator(
@@ -418,7 +438,8 @@ function virtualForms(
         g.kind === 'reduplication' ||
         (g.kind === 'pipeline' && g.steps.every((st) => CHEAP_STEPS.has(st.kind)))
       if (!cheap) continue
-      if (--budget <= 0) break
+      if (budget <= 0) break
+      budget--
       let surface = ''
       try {
         surface = generateForm(ctx, l, s.lp.paradigm, s.slot, s.lp.variantId)?.surface ?? ''
@@ -589,6 +610,7 @@ function segmentSource(idx: GlossIndex, ctxOf: () => MorphContext | null): Segme
 let indexCache = new WeakMap<Project, Map<Id, { stamp: string; idx: GlossIndex }>>()
 export function glossIndexFor(project: Project, languageId: Id): GlossIndex {
   const stamp = [
+    analysisBudgetRevision(),
     project.meta.updatedAt,
     project.lexemes.length,
     project.morphemes.length,
@@ -735,7 +757,6 @@ function elided(idx: GlossIndex, part: string, side: 'final' | 'initial'): Analy
 
 /** 每段最多留几个候选；最多拼出几种整词分析 */
 const PIECE_CHOICES = 3
-const MAX_SPLITS = 6
 
 /**
  * 按边界符切开，每段各自找候选；紧挨着缩略撇号的段先按缩略补元音找（t' → ta），再照常找。
@@ -743,6 +764,7 @@ const MAX_SPLITS = 6
  * 整词对应的词条取最长的那段（介词缩略 + 名词时是名词）。
  */
 function splitAt(idx: GlossIndex, surface: string, seps: string[], hint?: string[]): Analysis[] {
+  const MAX_SPLITS = Math.max(1, Math.floor(analysisLimits().candidates / 2))
   const re = new RegExp(`([${seps.map((b) => b.replace(/[\\\]^-]/g, '\\$&')).join('')}])`)
   const pieces = surface.split(re)
   const slots: { piece: string; sep: string; cands: Analysis[] }[] = []
@@ -812,7 +834,8 @@ export function analyzeToken(
   idx: GlossIndex,
   surface: string,
   boundaries: string[],
-  hint?: string[]
+  hint?: string[],
+  mask?: SpanMask
 ): Analysis[] {
   const out: Analysis[] = []
   const seen = new Set<string>()
@@ -830,7 +853,9 @@ export function analyzeToken(
   if (bset.some((b) => surface.includes(b)))
     for (const a of splitAt(idx, surface, bset, hint)) add(a)
   const plain = surfaceNorm(surface)
-  for (const seg of segmentWord(idx.source, plain, { requireStem: true, hint }))
+  // 确切词头/词干/已存屈折形与语素不是预算内猜测，不能因束宽较小而挤掉同形词。
+  if (!bset.some((b) => surface.includes(b))) for (const a of wholeWord(idx, plain)) add(a)
+  for (const seg of segmentWord(idx.source, plain, { requireStem: true, hint, mask }))
     add(toAnalysis(seg))
   // 一个词条几个义项：整词对上它时每个义项各给一条候选，语料里挑得出是哪个意思。
   // 紧挨着它自己那条排——排在最后的话，切分候选一多就会被条数上限挤掉（Cathine 的 leka 第三个义项）
@@ -874,7 +899,8 @@ export function analyzeToken(
 export function mergePhrases(
   idx: GlossIndex,
   words: string[],
-  isConfirmed: (word: string) => boolean = () => false
+  isConfirmed: (word: string) => boolean = () => false,
+  lookup: (word: string) => string = (word) => word
 ): string[] {
   if (idx.maxPhrase < 2) return words
   const out: string[] = []
@@ -883,7 +909,7 @@ export function mergePhrases(
     for (let n = Math.min(idx.maxPhrase, words.length - i); n >= 2; n--) {
       const span = words.slice(i, i + n)
       if (span.some(isConfirmed)) continue
-      const k = norm(span.join(' '))
+      const k = norm(span.map(lookup).join(' '))
       if (idx.phrases.has(k) || idx.phrases.has(foldDiacritics(k))) {
         take = n
         break
@@ -897,22 +923,52 @@ export function mergePhrases(
 
 /** 分析得了的一段原文：例句是这个样子，短语也是（短语没有的字段这里用不到） */
 export interface AnalyzableText {
+  sourceOrthographyId?: Id
   languageId: Id
   text: string
   translation?: LocalizedText
   tokens: Token[]
 }
 
+function hasStoredSpelling(idx: GlossIndex, word: string): boolean {
+  const k = norm(word)
+  return idx.lemma.has(k) || idx.stems.has(k) || idx.forms.has(k) || idx.morphemes.has(k)
+}
+
 /** 分析整句：默认只重算未确认的词；保留手工分析。短语也走这里，两边的分析才一个样子 */
-export function analyzeSentence<T extends AnalyzableText>(
+export function prepareSentenceAnalysis<T extends AnalyzableText>(
   project: Project,
   sentence: T,
   opts: { force?: boolean } = {}
-): T {
+): {
+  idx: GlossIndex
+  lookupWords: string[]
+  pendingLookupWords: string[]
+  boundaries: string[]
+  hint: string[] | undefined
+  finish: (analyzer?: (surface: string) => Analysis[]) => T
+} {
   const idx = glossIndexFor(project, sentence.languageId)
   const tr = Object.values(sentence.translation ?? {}).join('；')
   const hint = tr.trim() ? piecesOf(tr) : undefined
-  const old = new Map(sentence.tokens.map((t) => [t.surface, t]))
+  const old = new Map<string, Token[]>()
+  for (const token of sentence.tokens) {
+    const earlier = old.get(token.surface)
+    if (earlier) earlier.push(token)
+    else old.set(token.surface, [token])
+  }
+  const language = project.languages.find((lang) => lang.id === sentence.languageId)
+  const convert = spellingConverter(language, sentence.sourceOrthographyId, false, (word) =>
+    hasStoredSpelling(idx, word)
+  )
+  const converted = new Map<string, string>()
+  function lookup(word: string): string {
+    const known = converted.get(word)
+    if (known !== undefined) return known
+    const value = convert(word)
+    converted.set(word, value)
+    return value
+  }
   const words = mergePhrases(
     idx,
     tokenize(sentence.text, {
@@ -920,42 +976,70 @@ export function analyzeSentence<T extends AnalyzableText>(
       pattern: project.settings.tokenizerPattern,
       letters: idx.wordChars + (project.settings.tokenizerLetters ?? '')
     }),
-    (w) => !!old.get(w)?.confirmed && !opts.force
+    (w) => !opts.force && !!old.get(w)?.some((t) => t.confirmed),
+    lookup
   )
-  const tokens: Token[] = words.map((w) => {
-    const prev = old.get(w)
-    if (prev && prev.confirmed && !opts.force) return { ...prev, analyses: [...prev.analyses] }
-    const analyses = analyzeToken(idx, w, project.settings.morphemeBoundaries, hint)
-    if (prev && !opts.force && prev.analyses[prev.chosen]) {
-      const k = key(prev.analyses[prev.chosen])
-      const i = analyses.findIndex((a) => key(a) === k)
-      if (i >= 0) return { surface: w, analyses, chosen: i, confirmed: prev.confirmed }
-    }
-    return { surface: w, analyses, chosen: 0, confirmed: false }
+  const lookupWords = words.map((word) => word.split(' ').map(lookup).join(' '))
+  const boundaries = project.settings.morphemeBoundaries
+  const occurrences = new Map<string, number>()
+  const previous = words.map((word) => {
+    const count = occurrences.get(word) ?? 0
+    occurrences.set(word, count + 1)
+    return old.get(word)?.[count]
   })
-  sentence.tokens = tokens
-  // 隔开写的词（`ma…gò`）：段跟段之间隔着几个词，挨个挂上同一个词条
-  const entries = discontinuousEntries(project, sentence.languageId)
-  if (entries.length) {
-    const taken = (i: number): boolean => tokens[i].confirmed && !opts.force
-    for (const hit of matchDiscontinuous(entries, tokens, taken)) {
-      const gloss = lexemeGloss(hit.lexeme, idx.glossLangs)
-      hit.positions.forEach((at, i) => {
-        const tk = tokens[at]
-        const a: Analysis = {
-          lexemeId: hit.lexeme.id,
-          slot: null,
-          part: { i, n: hit.positions.length },
-          morphs: [{ form: tk.surface, gloss, morphemeId: null, lexemeId: hit.lexeme.id }]
-        }
-        const already = tk.analyses.findIndex((x) => key(x) === key(a))
-        if (already >= 0) tk.analyses.splice(already, 1)
-        tk.analyses = [a, ...tk.analyses].slice(0, 12)
-        tk.chosen = 0
-      })
+  const pendingLookupWords = lookupWords.filter((_, i) => opts.force || !previous[i]?.confirmed)
+  function finish(
+    analyzer: (surface: string) => Analysis[] = (surface) =>
+      analyzeToken(idx, surface, boundaries, hint)
+  ): T {
+    const tokens: Token[] = words.map((w, i) => {
+      const prev = previous[i]
+      if (prev && prev.confirmed && !opts.force) return { ...prev, analyses: [...prev.analyses] }
+      const analyses = analyzer(lookupWords[i])
+      if (prev && !opts.force && prev.analyses[prev.chosen]) {
+        const k = key(prev.analyses[prev.chosen])
+        const i = analyses.findIndex((a) => key(a) === k)
+        if (i >= 0) return { surface: w, analyses, chosen: i, confirmed: prev.confirmed }
+      }
+      return { surface: w, analyses, chosen: 0, confirmed: false }
+    })
+    tokens.forEach((token, i) => {
+      if (lookupWords[i] !== token.surface) token.lookupSurface = lookupWords[i]
+      else if (token.lookupSurface !== undefined) delete token.lookupSurface
+    })
+    sentence.tokens = tokens
+    // 隔开写的词（`ma…gò`）：段跟段之间隔着几个词，挨个挂上同一个词条
+    const entries = discontinuousEntries(project, sentence.languageId)
+    if (entries.length) {
+      const taken = (i: number): boolean => tokens[i].confirmed && !opts.force
+      for (const hit of matchDiscontinuous(entries, tokens, taken, lookupWords)) {
+        const gloss = lexemeGloss(hit.lexeme, idx.glossLangs)
+        hit.positions.forEach((at, i) => {
+          const tk = tokens[at]
+          const a: Analysis = {
+            lexemeId: hit.lexeme.id,
+            slot: null,
+            part: { i, n: hit.positions.length },
+            morphs: [{ form: tk.surface, gloss, morphemeId: null, lexemeId: hit.lexeme.id }]
+          }
+          const already = tk.analyses.findIndex((x) => key(x) === key(a))
+          if (already >= 0) tk.analyses.splice(already, 1)
+          tk.analyses = [a, ...tk.analyses]
+          tk.chosen = 0
+        })
+      }
     }
+    return sentence
   }
-  return sentence
+  return { idx, lookupWords, pendingLookupWords, boundaries, hint, finish }
+}
+
+export function analyzeSentence<T extends AnalyzableText>(
+  project: Project,
+  sentence: T,
+  opts: { force?: boolean } = {}
+): T {
+  return prepareSentenceAnalysis(project, sentence, opts).finish()
 }
 
 export function coverage(s: Sentence): { total: number; resolved: number; confirmed: number } {

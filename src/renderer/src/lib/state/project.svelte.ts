@@ -1,6 +1,6 @@
 import type { Id, Language, Project } from '$lib/core/model'
 import { untrack } from 'svelte'
-import { PatchHistory } from '$lib/core/patchHistory'
+import { PatchHistory, type HistoryObserver } from '$lib/core/patchHistory'
 import { createProject, now, type CreateProjectOptions } from '$lib/core/factory'
 import {
   PROJECT_EXTENSION,
@@ -25,8 +25,26 @@ import {
 } from '$lib/ui/historyLocation'
 
 export type RecentExportKind = 'folder' | 'csv' | 'readOnly' | 'study'
+export interface ProjectCoordinator {
+  replica: boolean
+  editable: () => boolean
+  observe: (root: Project, view: () => Project) => HistoryObserver
+  loaded: (project: Project) => void
+  closed: () => void
+  beforeSave: () => Promise<boolean>
+  beforeOpen: () => Promise<boolean>
+  afterOpen: () => void
+  save: (saveAs: boolean) => Promise<boolean>
+  open: () => Promise<boolean>
+  undo: () => boolean
+  redo: () => boolean
+  close: () => boolean
+  context: () => HistoryLocation | null
+  navigate: (location: HistoryLocation) => boolean
+}
 
 export class ProjectState {
+  coordinator: ProjectCoordinator | null = null
   // 根只跟踪替换；深层使用显式Svelte代理，再由变更代理记录局部写入。
   project = $state.raw<Project | null>(null)
   target = $state<SaveTarget | null>(null)
@@ -38,6 +56,10 @@ export class ProjectState {
   /** 仅供视图失效与异步任务归属检查；不扫描项目内容。 */
   get revision(): number {
     return this.editRevision
+  }
+  /** 包含已写入但控件尚未触发 touch 的修改；供异步批次检查输入版本。 */
+  get calculationRevision(): string {
+    return this.editRevision + ':' + (this.history?.revision ?? 0)
   }
   /** 开着的是随软件带的示例工程：随便改，但不能保存，只能复制一份成自己的项目 */
   example = $state(false)
@@ -82,8 +104,9 @@ export class ProjectState {
         this.project = reactive
       } else {
         this.history = new PatchHistory(reactive, {
+          ...this.coordinator?.observe(reactive, () => this.history!.value),
           untrack,
-          context: () => ui.captureHistoryLocation(),
+          context: () => this.coordinator?.context() ?? ui.captureHistoryLocation(),
           contextKey: historyLocationKey,
           refineContext: refineHistoryLocation
         })
@@ -140,6 +163,7 @@ export class ProjectState {
     this.syncHistory()
   }
   private syncHistory(): void {
+    if (this.coordinator?.replica) return
     this.canUndo = !!this.history && (this.history.canUndo || this.history.hasPending)
     this.canRedo = !!this.history?.canRedo && !this.history.hasPending
   }
@@ -162,11 +186,16 @@ export class ProjectState {
     })
   }
   undo(navigate = true): void {
+    if (navigate && this.coordinator?.undo()) return
+    this.undoLocal(navigate)
+  }
+  undoLocal(navigate = true): void {
     this.flushCommit()
     if (this.history?.undo()) {
       const location = this.history.lastContext?.before
       this.restored()
-      if (navigate && location) ui.restoreHistoryLocation(location)
+      if (navigate && location && !this.coordinator?.navigate(location))
+        ui.restoreHistoryLocation(location)
     }
   }
   /**
@@ -188,11 +217,15 @@ export class ProjectState {
     return false
   }
   redo(): void {
+    if (this.coordinator?.redo()) return
+    this.redoLocal()
+  }
+  redoLocal(): void {
     this.flushCommit()
     if (this.history?.redo()) {
       const location = this.history.lastContext?.after
       this.restored()
-      if (location) ui.restoreHistoryLocation(location)
+      if (location && !this.coordinator?.navigate(location)) ui.restoreHistoryLocation(location)
     }
   }
 
@@ -207,13 +240,21 @@ export class ProjectState {
 
   /** 纯欣赏模式：文件带只读标记时为真 */
   get readOnly(): boolean {
-    return !!this.project?.meta.readOnly
+    return (
+      !!this.project?.meta.readOnly || (!!this.coordinator?.replica && !this.coordinator.editable())
+    )
   }
   /** 每次修改项目数据后调用 */
   touch(): void {
     if (!this.project) return
     if (this.readOnly) {
       ui.toast(t('readonly.blocked'))
+      return
+    }
+    if (this.coordinator?.replica) {
+      this.editRevision++
+      clearScriptCache()
+      this.dirty = true
       return
     }
     this.project.meta.updatedAt = now()
@@ -227,12 +268,12 @@ export class ProjectState {
   private markDirty(): void {
     if (this.dirty) return
     this.dirty = true
-    platform.setDirty(true)
+    if (!this.coordinator?.replica) platform.setDirty(true)
   }
 
   private markClean(): void {
     this.dirty = false
-    platform.setDirty(false)
+    if (!this.coordinator?.replica) platform.setDirty(false)
   }
 
   create(
@@ -248,22 +289,29 @@ export class ProjectState {
   }
 
   load(p: Project, target: SaveTarget | null): void {
+    void ui.flushWorkingState?.()
     this.projectSession++
     this.editRevision++
     this.conflictAsk = null
     clearScriptCache()
     this.resetHistory(p)
     this.target = target
-    void platform.setActiveProject(target).catch(() => {})
+    if (!this.coordinator?.replica) void platform.setActiveProject(target).catch(() => {})
     this.example = false
     // 纯欣赏项目开着时，桌面版不让开开发者工具
-    platform.setReadOnly(!!p.meta.readOnly)
+    if (!this.coordinator?.replica) platform.setReadOnly(!!p.meta.readOnly)
     this.currentLanguageId = p.settings.defaultLanguageId ?? p.languages[0]?.id ?? null
     this.lastSavedAt = target ? p.meta.updatedAt : null
     this.conflictPaused = false
     this.markClean()
     ui.resetHistory()
     ui.section = 'languages'
+    void ui.attachWorkingState?.({
+      projectId: p.meta.id,
+      path: target?.path ?? null,
+      handleKey: target?.handleKey ?? null
+    })
+    this.coordinator?.loaded(p)
   }
 
   private handleParseError(e: unknown): void {
@@ -282,6 +330,8 @@ export class ProjectState {
   }
 
   async open(): Promise<boolean> {
+    if (this.coordinator?.replica) return this.coordinator.open()
+    if (this.project && this.coordinator && !(await this.coordinator.beforeOpen())) return false
     try {
       const r = await platform.openProject()
       if (!r) return false
@@ -300,6 +350,8 @@ export class ProjectState {
     } catch (e) {
       this.handleParseError(e)
       return false
+    } finally {
+      this.coordinator?.afterOpen()
     }
   }
 
@@ -346,6 +398,8 @@ export class ProjectState {
    * 保存。auto：自动保存（暂停着就不存）。文件在别处被改过时先问：覆盖、另存为，或者先不保存
    */
   async save(saveAs = false, opts: { auto?: boolean } = {}): Promise<boolean> {
+    if (this.coordinator?.replica) return opts.auto ? false : this.coordinator.save(saveAs)
+    if (this.coordinator && !(await this.coordinator.beforeSave())) return false
     if (this.conflictAsk) return this.conflictAsk
     if (opts.auto && this.conflictPaused) return false
     const r = await this.saveOnce(saveAs, false)
@@ -409,11 +463,22 @@ export class ProjectState {
       const json = this.serializeNow()
       const content = await diskTextFromJson(json)
       if (session !== this.projectSession) return false
-      const target = await platform.saveProject(destination, content, filename, force)
+      const target = await platform.saveProject(
+        destination,
+        content,
+        filename,
+        force,
+        saveAs ? this.target : null
+      )
       if (session !== this.projectSession) return false
       if (target === 'conflict') return 'conflict'
       if (!target) return false
       this.target = target
+      void ui.retargetWorkingState?.({
+        projectId: this.project!.meta.id,
+        path: target.path,
+        handleKey: target.handleKey
+      })
       void platform.setActiveProject(target).catch(() => {})
       this.conflictPaused = false
       // 示例另存出去的那份就是自己的项目了
@@ -465,6 +530,7 @@ export class ProjectState {
 
   /** 恢复文件是明确的全量保存边界；撤销日志本身不保留这份字符串。 */
   async snapshot(): Promise<void> {
+    if (this.coordinator?.replica) return
     if (!this.project || !this.dirty || this.readOnly) return
     this.flushCommit()
     await platform.saveSnapshot(this.serializeNow())
@@ -533,6 +599,8 @@ export class ProjectState {
   }
 
   close(): void {
+    if (this.coordinator?.close()) return
+    void ui.flushWorkingState?.()
     this.projectSession++
     this.editRevision++
     this.resetHistory(null)
@@ -543,6 +611,28 @@ export class ProjectState {
     platform.setReadOnly(false)
     this.currentLanguageId = null
     this.markClean()
+    this.coordinator?.closed()
+  }
+  /** 长任务按记录取快照，避免在主线程一次遍历整份大型工程。 */
+  serializeRecord(value: unknown): string {
+    return this.history?.serialize(value) ?? JSON.stringify(value)
+  }
+  serializeSession(): string {
+    return this.serializeNow()
+  }
+  clearReplicaHistory(): void {
+    this.cancelCommit()
+    this.history?.reset(!this.readOnly)
+  }
+  replaceReplica(project: Project): void {
+    this.projectSession++
+    this.editRevision++
+    clearScriptCache()
+    const language = this.currentLanguageId
+    this.resetHistory(project)
+    this.currentLanguageId = project.languages.some((l) => l.id === language)
+      ? language
+      : (project.settings.defaultLanguageId ?? project.languages[0]?.id ?? null)
   }
 
   private async remember(): Promise<void> {
@@ -562,7 +652,8 @@ trustScriptCache()
 // 纯欣赏项目开着时，导出类的操作（另存文本、导出文件夹、PDF）一律不做——内容只能在软件里看；
 // 加过密的纯欣赏副本本身可以照样写出去
 setExportGuard((content) => {
-  if (!projectState.readOnly || (content !== undefined && isSealed(content))) return false
+  if (!projectState.project?.meta.readOnly || (content !== undefined && isSealed(content)))
+    return false
   ui.toast(t('readonly.exportBlocked'))
   return true
 })

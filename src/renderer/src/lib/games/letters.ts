@@ -12,7 +12,7 @@ export function alphabetUnits(lang: Language | null | undefined): string[] {
     if (s) units.add(s)
   }
   for (const d of lang?.digraphs ?? []) {
-    const s = d.from?.trim()
+    const s = (d.from || d.to)?.trim()
     if (s) units.add(s)
   }
   return [...units].sort((a, b) => b.length - a.length)

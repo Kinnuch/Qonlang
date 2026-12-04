@@ -3,7 +3,8 @@
    * 规则语法说明：首页侧栏和各模块的检视器共用。anchor 指定打开时滚到哪一节。
    * 正文是 assets/docs/rule-syntax.*.md，标题后的 {#id} 摘下来挂到生成的标题上。
    */
-  import { mdToHtml } from '$lib/core/markdown'
+  import { onMount } from 'svelte'
+  import { ruleGuideHtml } from '$lib/core/ruleGuide'
   import { i18n } from '$lib/i18n/index.svelte'
   import zhDoc from '../../assets/docs/rule-syntax.zh.md?raw'
   import enDoc from '../../assets/docs/rule-syntax.en.md?raw'
@@ -11,23 +12,22 @@
   let { anchor = '' }: { anchor?: string } = $props()
   let root = $state<HTMLElement | null>(null)
 
-  const html = $derived.by(() => {
-    const ids = new Map<string, string>()
-    const md = (i18n.locale.startsWith('zh') ? zhDoc : enDoc).replace(
-      /^(#{2,3}) (.*?)\s*\{#([\w-]+)\}\s*$/gm,
-      (_m, hashes: string, text: string, id: string) => {
-        ids.set(text.trim(), id)
-        return `${hashes} ${text.trim()}`
-      }
-    )
-    return mdToHtml(md).replace(
-      /<h([1-6])([^>]*)>([\s\S]*?)<\/h\1>/g,
-      (all, level: string, attrs: string, inner: string) => {
-        const id = ids.get(inner.replace(/<[^>]+>/g, '').trim())
-        return id ? `<h${level}${attrs} id="syntax-${id}">${inner}</h${level}>` : all
-      }
-    )
+  type Wording = { zh: string; en: string }
+  let draft = $state.raw<Wording | null>(null)
+  onMount(() => {
+    // eslint-disable-next-line no-undef -- electron-vite 与网页构建均注入此版本常量。
+    if (!__APP_VERSION__.endsWith('-local')) return
+    const refresh = (): void => {
+      const value = (window as Window & { __qonlangRuleGuide?: Wording }).__qonlangRuleGuide
+      if (value && typeof value.zh === 'string' && typeof value.en === 'string') draft = value
+    }
+    refresh()
+    window.addEventListener('qonlang-rule-guide-changed', refresh)
+    return () => window.removeEventListener('qonlang-rule-guide-changed', refresh)
   })
+  const html = $derived(
+    ruleGuideHtml(i18n.locale.startsWith('zh') ? (draft?.zh ?? zhDoc) : (draft?.en ?? enDoc))
+  )
 
   $effect(() => {
     const target = anchor
@@ -41,7 +41,7 @@
 </script>
 
 <div class="syntax" bind:this={root}>
-  <!-- 正文是随软件带的文档，不是用户输入 -->
+  <!-- 内置手册与本地测试版的文案稿都通过同一套转义的 Markdown 渲染器 -->
   <!-- eslint-disable-next-line svelte/no-at-html-tags -->
   {@html html}
 </div>

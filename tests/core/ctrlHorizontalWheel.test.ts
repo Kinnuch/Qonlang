@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { horizontalWheelDelta } from '$lib/ui/ctrlHorizontalWheel'
+import { horizontalWheelDelta, multiSelectWheelDelta } from '$lib/ui/ctrlHorizontalWheel'
 const wheel = { ctrlKey: false, deltaX: 0, deltaY: 100, deltaMode: 0, defaultPrevented: false }
 describe('明确Ctrl的横向滚动', () => {
   it('普通上下滚不转换，即使已经到顶或到底', () => {
@@ -23,5 +23,12 @@ describe('明确Ctrl的横向滚动', () => {
       horizontalWheelDelta({ ...wheel, ctrlKey: true, defaultPrevented: true }, 500)
     ).toBeNull()
     expect(horizontalWheelDelta({ ...wheel, ctrlKey: true, deltaY: NaN }, 500)).toBeNull()
+  })
+  it('只有已多选列表才取得纵向滚动增量，页单位按列表高度计算', () => {
+    const event = { ...wheel, ctrlKey: true, deltaMode: 2, deltaY: -1 }
+    expect(multiSelectWheelDelta(event, 320, true)).toBe(-320)
+    expect(multiSelectWheelDelta(event, 320, false)).toBeNull()
+    expect(multiSelectWheelDelta({ ...event, ctrlKey: false }, 320, true)).toBeNull()
+    expect(multiSelectWheelDelta({ ...event, defaultPrevented: true }, 320, true)).toBeNull()
   })
 })

@@ -71,15 +71,19 @@ export function trustedIpcSender(
 export function guardIpcHandlers(
   ipc: Pick<IpcMain, 'handle'>,
   current: () => WebContents | null,
-  entryUrl: string
+  entryUrl: string,
+  additional?: (event: IpcMainInvokeEvent, channel: string) => WebContents | null
 ): void {
   const register = ipc.handle.bind(ipc)
   ipc.handle = (channel, listener): void => {
     if (!IPC_INVOKE_CHANNELS.has(channel)) throw new Error('INVALID_IPC_CHANNEL')
     register(channel, async (event, ...args) => {
-      if (!trustedIpcSender(event, current(), entryUrl)) throw new Error('UNTRUSTED_IPC_SENDER')
+      const trusted = (): boolean =>
+        trustedIpcSender(event, current(), entryUrl) ||
+        (!!additional && trustedIpcSender(event, additional(event, channel), entryUrl))
+      if (!trusted()) throw new Error('UNTRUSTED_IPC_SENDER')
       const result = await listener(event, ...args)
-      if (!trustedIpcSender(event, current(), entryUrl)) throw new Error('UNTRUSTED_IPC_SENDER')
+      if (!trusted()) throw new Error('UNTRUSTED_IPC_SENDER')
       return result
     })
   }

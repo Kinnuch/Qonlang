@@ -8,6 +8,13 @@ import { DEFAULT_PREFS } from './types'
 import { pickLocale } from '$lib/i18n/systemLocale'
 import { decodeTextFile } from '../../../../shared/text-file'
 import { nextZoomLevel } from '../../../../shared/view-zoom'
+import { normalizeWorkspaceState } from '../../../../shared/workspace'
+import {
+  applyAnalysisBudgetUpdate,
+  normalizeAnalysisPreferences,
+  normalizeAnalysisHardware,
+  type AnalysisPreferences
+} from '../../../../shared/analysis-budget'
 
 const DB_NAME = 'qianyuji'
 const STORE = 'kv'
@@ -15,6 +22,18 @@ const LS_PREFS = 'qianyuji.prefs'
 const LS_RECENT = 'qianyuji.recent'
 const SNAPSHOT_KEY = 'snapshot'
 let viewZoomLevel = 0
+const analysisListeners = new Set<(value: AnalysisPreferences) => void>()
+let analysisChannel: BroadcastChannel | null = null,
+  analysisListening = false
+const analysisChanged = (value: unknown): void => {
+  const next = normalizeAnalysisPreferences(value)
+  for (const callback of analysisListeners) callback(next)
+}
+async function withAnalysisPreferenceLock<T>(change: () => Promise<T>): Promise<T> {
+  return typeof navigator.locks?.request === 'function'
+    ? navigator.locks.request('qonlang-analysis-preferences', change)
+    : change()
+}
 
 declare global {
   interface Window {
@@ -132,7 +151,28 @@ window.addEventListener('beforeunload', (e) => {
   }
 })
 
+const downloadingFonts = new Map<string, AbortController>()
+
 export const webPlatform: PlatformAPI = {
+  moduleRequest: async () => ({ ok: false, error: 'desktop-only' }),
+  onModuleMessage: () => {},
+  async workspace(request) {
+    const key =
+      'workspace:' +
+      request.identity.projectId +
+      ':' +
+      (request.identity.handleKey ?? request.identity.path ?? '')
+    const previous = normalizeWorkspaceState(await kvGet(key), request.identity.projectId)
+    if (request.operation === 'load') return previous
+    const next = normalizeWorkspaceState(request.state, request.identity.projectId)
+    if (!next) return false
+    await kvSet(key, {
+      ...next,
+      section: request.positionOnly && previous ? previous.section : next.section,
+      views: { ...previous?.views, ...next.views }
+    })
+    return true
+  },
   showContextMenu: async () => null,
   closeContextMenu: async () => {},
   kind: 'web',
@@ -152,7 +192,17 @@ export const webPlatform: PlatformAPI = {
   },
 
   async info() {
-    return { version: __APP_VERSION__, platform: 'web', userDataPath: null }
+    return {
+      version: __APP_VERSION__,
+      platform: 'web',
+      userDataPath: null,
+      analysisHardware: normalizeAnalysisHardware({
+        source: 'browser',
+        logicalCores: navigator.hardwareConcurrency,
+        parallelism: navigator.hardwareConcurrency,
+        memoryGiB: (navigator as Navigator & { deviceMemory?: number }).deviceMemory
+      })
+    }
   },
 
   async openProject() {
@@ -334,18 +384,28 @@ export const webPlatform: PlatformAPI = {
     return false
   },
   async downloadFont(url, file) {
+    if (downloadingFonts.has(file)) return { ok: false, error: 'DOWNLOAD_IN_PROGRESS' }
+    const controller = new AbortController()
+    downloadingFonts.set(file, controller)
     try {
-      const res = await fetch(url)
+      const res = await fetch(url, { signal: controller.signal })
       if (!res.ok) return { ok: false, error: `HTTP ${res.status}` }
       const buf = new Uint8Array(await res.arrayBuffer())
       let bin = ''
       for (let i = 0; i < buf.length; i += 0x8000)
         bin += String.fromCharCode(...buf.subarray(i, i + 0x8000))
+      controller.signal.throwIfAborted()
       await this.saveFont(file, btoa(bin))
       return { ok: true }
     } catch (e) {
+      if (controller.signal.aborted) return { ok: false, cancelled: true }
       return { ok: false, error: String(e) }
+    } finally {
+      downloadingFonts.delete(file)
     }
+  },
+  async cancelFontDownload(file) {
+    downloadingFonts.get(file)?.abort()
   },
   onFontProgress() {
     /* 浏览器版不报进度 */
@@ -454,7 +514,33 @@ export const webPlatform: PlatformAPI = {
     }
   },
   async setPrefs(p) {
-    lsSet(LS_PREFS, p)
+    await withAnalysisPreferenceLock(async () => {
+      lsSet(LS_PREFS, { ...p, analysisBudget: lsGet<Partial<Prefs>>(LS_PREFS, {}).analysisBudget })
+    })
+  },
+  async updateAnalysisBudget(update) {
+    return withAnalysisPreferenceLock(async () => {
+      const prefs = lsGet<Partial<Prefs>>(LS_PREFS, {}),
+        next = applyAnalysisBudgetUpdate(prefs.analysisBudget, update)
+      if (!next) throw Error('INVALID_ANALYSIS_PREFERENCES')
+      localStorage.setItem(LS_PREFS, JSON.stringify({ ...prefs, analysisBudget: next }))
+      analysisChanged(next)
+      analysisChannel?.postMessage(next)
+      return next
+    })
+  },
+  onAnalysisBudgetChange(callback) {
+    analysisListeners.add(callback)
+    if (analysisListening) return
+    analysisListening = true
+    window.addEventListener('storage', (event) => {
+      if (event.key === LS_PREFS)
+        analysisChanged(lsGet<Partial<Prefs>>(LS_PREFS, {}).analysisBudget)
+    })
+    if (typeof BroadcastChannel !== 'undefined') {
+      analysisChannel = new BroadcastChannel('qonlang-analysis-budget')
+      analysisChannel.onmessage = (event) => analysisChanged(event.data)
+    }
   },
 
   async loadSnapshot() {
@@ -499,6 +585,9 @@ export const webPlatform: PlatformAPI = {
   },
   async downloadUpdate() {
     return { ok: false, error: 'web' }
+  },
+  async cancelUpdateDownload() {
+    /* 网页版由浏览器加载更新，无安装包下载任务。 */
   },
   onUpdateProgress() {
     /* 网页版没有安装包 */

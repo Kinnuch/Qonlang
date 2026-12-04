@@ -181,6 +181,8 @@ export interface Language {
   phonemes: Phoneme[]
   /** 音类 / 自然类。名称不限单字母；引擎里按最长匹配处理。 */
   classes: PhonemeClass[]
+  /** 本语言的通用特征；规则文本中的同名同号定义只在该文本内逐行覆盖。 */
+  features?: SoundFeature[]
   /** 多合字母替换表：规则匹配前把 from 换成 to，输出时换回 */
   digraphs: Digraph[]
   orthographies: Orthography[]
@@ -327,6 +329,14 @@ export interface PhonemeClass {
   members: string[]
   /** 若由特征自动生成，记录生成条件；否则为 null */
   featureQuery: Record<string, string> | null
+}
+
+/** 一面的显式成员；另一面缺省时沿用规则语言的补集语义。 */
+export interface SoundFeature {
+  id: Id
+  name: string
+  sign: '+' | '-'
+  members: string[]
 }
 
 export interface Digraph {
@@ -656,6 +666,8 @@ export interface Lexeme {
   morphemeBindings?: Record<Id, Id>
   /** 范式槽位 → 形式 */
   forms: Record<string, InflectedForm>
+  /** 多套正字法时，仅在本词条的显示模式隐藏这些发音。 */
+  hiddenPronunciationIds?: Id[]
   /** orthographyId → 发音 */
   pronunciations: Record<Id, Pronunciation>
   /** scriptId → 手工指定的文字写法（覆盖自动映射）；缺省时按文字规则自动生成 */
@@ -808,6 +820,8 @@ export interface ParadigmVariant {
 export interface Paradigm {
   id: Id
   name: LocalizedText
+  /** 绑定词类的展示先后；不改变词类本身或默认构形的顺序。 */
+  boundPosOrder?: Id[]
   /** 变体列表；空表示只有一套形式 */
   variants: ParadigmVariant[]
   /** 没选变体时那一套的名字；空着显示「通用」 */
@@ -943,6 +957,8 @@ export interface Sentence {
   /** 项目共享目录；缺省或失效的引用属于 Default。 */
   folderId?: Id
   text: string
+  /** 原文使用的正字法。未指定、已删除或该语言仅有一套时使用基准正字法。 */
+  sourceOrthographyId?: Id
   /** orthographyId → 文本 */
   orthoTexts: Record<Id, string>
   /** scriptId → 手工指定的文字写法（覆盖自动映射） */
@@ -959,6 +975,8 @@ export interface Sentence {
 }
 
 export interface Token {
+  /** 异体正字法在词库里的基准拼写。surface 始终保留原文。 */
+  lookupSurface?: string
   surface: string
   analyses: Analysis[]
   chosen: number

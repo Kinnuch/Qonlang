@@ -20,6 +20,7 @@ export type ExampleWordSource = (entry: Lexeme) => string
 export function sampleProgramForRule(program: RuleProgram, rule: ParsedRule): RuleProgram {
   return {
     classes: program.classes,
+    ...(program.atoms ? { atoms: program.atoms } : {}),
     replacements: program.replacements,
     syllables: program.syllables,
     hasStress: program.hasStress,

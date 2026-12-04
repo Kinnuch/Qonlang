@@ -1,5 +1,6 @@
 <script lang="ts">
-  /** 长任务的进度条：ui.runProgress 期间盖在最上层 */
+  /** 长任务的进度条：ui.withProgress 期间盖在最上层 */
+  import { t } from '$lib/i18n/index.svelte'
   import { ui } from '$lib/state/ui.svelte'
 
   const p = $derived(ui.progress)
@@ -14,6 +15,12 @@
         <span class="small muted">{p.done} / {p.total}</span>
       </div>
       <div class="track"><div class="bar" style={`width:${pct}%`}></div></div>
+      <button
+        type="button"
+        class="btn sm cancel"
+        data-cancel-progress
+        onclick={() => ui.cancelProgress()}>{t('common.cancel')}</button
+      >
     </div>
   </div>
 {/if}
@@ -35,6 +42,9 @@
     flex-direction: column;
     gap: 10px;
     box-shadow: var(--shadow-lg);
+  }
+  .cancel {
+    align-self: center;
   }
   .track {
     height: 8px;

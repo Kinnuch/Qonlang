@@ -69,15 +69,22 @@ class FontLibrary {
     return null
   }
 
-  async download(entry: FontEntry, mirror: string): Promise<string | null> {
+  async download(entry: FontEntry, mirror: string): Promise<string | null | false> {
+    if (this.isDownloading(entry)) return false
     const url = mirror.trim() ? mirror.trim().replace(/\/?$/, '/') + entry.url : entry.url
     this.progress = { ...this.progress, [entry.file]: { received: 0, total: 0 } }
-    const r = await platform.downloadFont(url, entry.file)
-    const { [entry.file]: _gone, ...rest } = this.progress
-    this.progress = rest
-    if (!r.ok) return r.error ?? 'download failed'
-    await this.refresh()
-    return null
+    try {
+      const r = await platform.downloadFont(url, entry.file)
+      if (r.cancelled) return false
+      if (!r.ok) return r.error ?? 'download failed'
+      await this.refresh()
+      return null
+    } catch (error) {
+      return String(error)
+    } finally {
+      const { [entry.file]: _gone, ...rest } = this.progress
+      this.progress = rest
+    }
   }
 
   async importLocal(): Promise<number> {

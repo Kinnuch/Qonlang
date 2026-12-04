@@ -16,6 +16,8 @@ export interface MdLink {
 }
 
 export interface MdOptions {
+  /** 渲染带 {#id} 后缀的手册标题时，为锚点指定前缀。 */
+  headingPrefix?: string
   /** 解析 `[[…]]` 里面那一截（含 `|显示文字`）；不给就一律画成「没找到」 */
   resolve?: (inner: string) => MdLink
 }
@@ -145,7 +147,10 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
       closeList()
       flushQuote()
       const lv = h[1].length + 1
-      out.push(`<h${lv}>${inline(h[2], opts)}</h${lv}>`)
+      const named =
+        opts.headingPrefix === undefined ? null : /^(.*?)\s*\{#([\w-]+)\}\s*$/.exec(h[2])
+      const anchor = named ? ' id="' + attr(opts.headingPrefix + named[2]) + '"' : ''
+      out.push('<h' + lv + anchor + '>' + inline(named?.[1] ?? h[2], opts) + '</h' + lv + '>')
       continue
     }
     if (/^\s*(-{3,}|\*{3,})\s*$/.test(line)) {

@@ -10,6 +10,7 @@ import {
   importSentenceRecords,
   phraseFields,
   rowsToRecords,
+  sentenceRecord,
   sentenceFields
 } from '$lib/importers/corpusIO'
 
@@ -31,6 +32,7 @@ describe('table import fields', () => {
     expect(fields.map((f) => f.key)).toEqual([
       'text',
       'tr:zh',
+      'sourceOrthography',
       `ortho:${translit.id}`,
       `script:${script.id}`,
       'source',
@@ -38,23 +40,30 @@ describe('table import fields', () => {
       'notes',
       'extra'
     ])
-    const header = ['text', '译文(中)', '转写', '甲文', '直译', 'gloss']
+    const header = ['text', '译文(中)', '原文正字法', '转写', '甲文', '直译', 'gloss']
     const columns = guessColumns(header, fields, header.length)
     expect(columns).toEqual([
       'text',
       'tr:zh',
+      'sourceOrthography',
       `ortho:${translit.id}`,
       `script:${script.id}`,
       'extra',
       ''
     ])
-    columns[5] = 'extra'
+    columns[6] = 'extra'
     importSentenceRecords(
       p,
       lang.id,
-      rowsToRecords([['sa kela', '我看见', 'sá kéla', '𐀀𐀁', '我 看见', 'I see']], columns, header)
+      rowsToRecords(
+        [['sa kela', '我看见', '转写', 'sá kéla', '𐀀𐀁', '我 看见', 'I see']],
+        columns,
+        header
+      )
     )
     const [s] = p.sentences
+    expect(s.sourceOrthographyId).toBe(translit.id)
+    expect(sentenceRecord(s).sourceOrthography).toBe(translit.id)
     expect(s.translation.zh).toBe('我看见')
     expect(s.orthoTexts[translit.id]).toBe('sá kéla')
     expect(s.scriptForms[script.id]).toBe('𐀀𐀁')

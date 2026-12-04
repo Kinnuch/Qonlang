@@ -39,9 +39,14 @@ describe('legacy automatically mirrored etymology relations', () => {
     ).toEqual(
       expect.arrayContaining([
         ['l:b', 'l:a', 'contrast'],
-        ['l:a', 'l:b', 'contrast'],
-        ['l:a', 'l:b', 'derivation']
+        ['l:a', 'l:b', 'contrast']
       ])
+    )
+    expect(
+      graph.filter((e) => e.type === 'relation' && e.label.value === 'derivation')
+    ).toHaveLength(0)
+    expect(graph.filter((e) => e.type === 'relation' && e.label.value === 'contrast')).toHaveLength(
+      2
     )
   })
   it('retains both actual source directions in a cycle and does not merge cognate/synonym facts', () => {

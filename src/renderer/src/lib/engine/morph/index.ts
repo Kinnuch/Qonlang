@@ -404,6 +404,12 @@ export function paradigmFor(project: Project, lexeme: Lexeme): Paradigm | null {
 export interface MorphContext {
   project: Project
   language: Language
+  /** 仅在一次固定工程快照内复用，不跨编辑保留。 */
+  batch?: {
+    slots: Map<Paradigm, Map<string, SlotDef>>
+    rowKeys: WeakMap<Lexeme, Map<string, Map<string | null, string>>>
+    generators: Map<Paradigm, Map<string, SlotGenerator>>
+  }
   /** 规则集程序缓存 */
   program: (ruleSetId: Id) => RuleProgram | null
   /** 微调行、异体形环境这些零碎规则的解析缓存（一次推导里同一行只解析一次） */
@@ -446,6 +452,65 @@ export function makeContext(project: Project, language: Language): MorphContext 
       return cache.get(id) ?? null
     }
   }
+}
+
+/** 批量推导期间形态配置不变，继承与嵌套步骤复用相同槽位表。 */
+export function makeBatchContext(project: Project, language: Language): MorphContext {
+  return {
+    ...makeContext(project, language),
+    batch: { slots: new Map(), rowKeys: new WeakMap(), generators: new Map() }
+  }
+}
+
+function batchSlot(ctx: MorphContext, p: Paradigm, key: string | undefined): SlotDef | undefined {
+  const list = (): SlotDef[] =>
+    paradigmSlots(p, ctx.project.categories, ctx.project.settings.glossLanguages, true)
+  if (!ctx.batch) return list().find((s) => s.key === key)
+  let slots = ctx.batch.slots.get(p)
+  if (!slots) {
+    slots = new Map(list().map((s) => [s.key, s]))
+    ctx.batch.slots.set(p, slots)
+  }
+  return key === undefined ? undefined : slots.get(key)
+}
+
+export function formKeyInContext(
+  ctx: MorphContext,
+  word: Lexeme,
+  p: Paradigm,
+  slot: SlotDef,
+  vid?: Id | null
+): string {
+  if (!ctx.batch) return formKeyOf(ctx.project, word, p.id, slot, vid)
+  let bySlot = ctx.batch.rowKeys.get(word)
+  if (!bySlot) {
+    bySlot = new Map()
+    for (const row of lexemeSlots(ctx.project, word, ctx.project.settings.glossLanguages, true)) {
+      const id = JSON.stringify([row.lp.paradigm.id, row.slot.key])
+      let variants = bySlot.get(id)
+      if (!variants) bySlot.set(id, (variants = new Map()))
+      variants.set(row.lp.variantId ?? null, row.key)
+    }
+    ctx.batch.rowKeys.set(word, bySlot)
+  }
+  const variants = bySlot.get(JSON.stringify([p.id, slot.key]))
+  return (
+    (vid === undefined ? undefined : variants?.get(vid)) ??
+    variants?.values().next().value ??
+    slot.label
+  )
+}
+
+function generatorFor(ctx: MorphContext, p: Paradigm, s: SlotDef, vid?: Id | null): SlotGenerator {
+  if (!ctx.batch) return effectiveGenerator(ctx.project, p, s, vid).generator
+  let cache = ctx.batch.generators.get(p)
+  if (!cache) ctx.batch.generators.set(p, (cache = new Map()))
+  const key = JSON.stringify([s.key, vid ?? null])
+  const found = cache.get(key)
+  if (found) return found
+  const gen = effectiveGenerator(ctx.project, p, s, vid).generator
+  cache.set(key, gen)
+  return gen
 }
 
 const trimHyphens = (s: string): string => s.replace(/^-+|-+$/g, '')
@@ -557,10 +622,16 @@ function stressAfterAffix(
   morpheme: Morpheme | undefined,
   side: 'prefix' | 'suffix'
 ): void {
-  const { units, isVowel } = unitsOf(ctx)
-  const n = syllableCount(form, units, isVowel, ctx.language)
   const own = morpheme ? morphemeStress(ctx.project, morpheme) : undefined
   const cur: WordStress = { ...word.current }
+  const shifts =
+    typeof cur.stress === 'number' &&
+    ((side === 'prefix' && cur.stress > 0) || (side === 'suffix' && cur.stress < 0))
+  let n = 0
+  if (shifts || (typeof own?.stress === 'number' && own.stress !== 0)) {
+    const { units, isVowel } = unitsOf(ctx)
+    n = syllableCount(form, units, isVowel, ctx.language)
+  }
   if (typeof cur.stress === 'number' && cur.stress !== 0) {
     if (side === 'prefix' && cur.stress > 0) cur.stress += n
     if (side === 'suffix' && cur.stress < 0) cur.stress -= n
@@ -1040,12 +1111,7 @@ function nestParadigm(
     trace.push(`构形 ${name}：套得太深（超过 ${MAX_NEST} 层），停在这里`)
     return surface
   }
-  const slot = paradigmSlots(
-    p,
-    ctx.project.categories,
-    ctx.project.settings.glossLanguages,
-    true
-  ).find((s) => s.key === step.slotKey)
+  const slot = batchSlot(ctx, p, step.slotKey)
   if (!slot) {
     trace.push(`构形 ${name}：没选槽位`)
     return surface
@@ -1090,18 +1156,13 @@ function baseForm(
     trace.push(`继承 ${name}：套得太深（超过 ${MAX_NEST} 层），停在这里`)
     return null
   }
-  const slot = paradigmSlots(
-    p,
-    ctx.project.categories,
-    ctx.project.settings.glossLanguages,
-    true
-  ).find((s) => s.key === base.slotKey)
+  const slot = batchSlot(ctx, p, base.slotKey)
   if (!slot) {
     trace.push(`继承 ${name}：那一格已经不在了`)
     return null
   }
   const vid = base.variantId !== undefined ? base.variantId : p === paradigm ? variantId : null
-  const stored = lexeme.forms[formKeyOf(ctx.project, lexeme, p.id, slot, vid)]
+  const stored = lexeme.forms[formKeyInContext(ctx, lexeme, p, slot, vid)]
   if (stored?.override && stored.surface) {
     trace.push(`继承 ${name} · ${slot.label}（手改过）: ${stored.surface}`)
     return stored.surface
@@ -1185,6 +1246,14 @@ let pluginGenerators:
     ) => string | null)
   | null = null
 
+/** 渲染器中注册的生成器须在原进程里调用，不能把插件函数复制到 Worker。 */
+export function usesLocalGenerator(project: Project): boolean {
+  return (
+    !!pluginGenerators &&
+    project.paradigms.some((p) => Object.values(p.generators).some((g) => g?.kind === 'plugin'))
+  )
+}
+
 export function setPluginGenerators(
   fn:
     | ((
@@ -1235,8 +1304,8 @@ function generateFormInner(
   variantId?: Id | null,
   depth = 0
 ): Generated | null {
-  const { generator: g } = effectiveGenerator(
-    ctx.project,
+  const g = generatorFor(
+    ctx,
     paradigm,
     slot,
     variantId === undefined ? lexeme.paradigmVariantId : variantId
@@ -1553,7 +1622,7 @@ export function reconcileSlot(
     return rep
   }
   for (const l of lexemes) {
-    const stored = l.forms[formKeyOf(ctx.project, l, paradigm.id, slot)]
+    const stored = l.forms[formKeyInContext(ctx, l, paradigm, slot)]
     const gen = generateForm(ctx, l, paradigm, slot, variantId)
     if (!gen) continue
     // 只与用户录入 / 覆盖的形式比对；推导出来的值不算已录入

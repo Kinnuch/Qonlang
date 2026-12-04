@@ -4,7 +4,9 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'app:checkUpdate',
   'app:closeNow',
   'app:downloadUpdate',
+  'app:cancelDownloadUpdate',
   'app:info',
+  'app:gpuAdapters',
   'app:installUpdate',
   'app:setDirty',
   'app:setNativeText',
@@ -19,6 +21,7 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'file:saveText',
   'fonts:delete',
   'fonts:download',
+  'fonts:cancelDownload',
   'fonts:installBuiltin',
   'fonts:list',
   'fonts:read',
@@ -31,7 +34,9 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'plugins:list',
   'plugins:openFolder',
   'prefs:get',
+  'prefs:analysisBudget',
   'prefs:set',
+  'prefs:chooseProjectDirectory',
   'project:exportFolder',
   'project:active',
   'project:open',
@@ -50,7 +55,9 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
   'study:save',
   'support:request',
   'ui:contextMenu',
-  'ui:closeContextMenu'
+  'ui:closeContextMenu',
+  'workspace:request',
+  'module:request'
 ])
 
 export const IPC_EVENT_CHANNELS: ReadonlySet<string> = new Set([
@@ -58,5 +65,7 @@ export const IPC_EVENT_CHANNELS: ReadonlySet<string> = new Set([
   'app:save-and-close',
   'fonts:progress',
   'update:progress',
-  'mcp:request'
+  'mcp:request',
+  'module:message',
+  'analysisBudget:changed'
 ])

@@ -41,7 +41,11 @@ function inputOf(l: Lexeme, field: EvolveOptions['inputField']): string {
   return l.stems[field.name] ?? ''
 }
 
-export function planEvolution(project: Project, o: EvolveOptions): EvolveRow[] {
+export function planEvolution(
+  project: Project,
+  o: EvolveOptions,
+  progress?: (done: number) => void
+): EvolveRow[] {
   const targets = project.lexemes.filter((l) => l.languageId === o.targetLanguageId)
   const bySource = new Map<Id, Lexeme>()
   for (const t of targets)
@@ -57,7 +61,8 @@ export function planEvolution(project: Project, o: EvolveOptions): EvolveRow[] {
   const sources: (Lexeme | Morpheme)[] = morphemeMode
     ? project.morphemes.filter((m) => m.languageId === o.sourceLanguageId)
     : project.lexemes.filter((l) => l.languageId === o.sourceLanguageId)
-  for (const l of sources) {
+  for (const [index, l] of sources.entries()) {
+    progress?.(index + 1)
     // 复合词类里有这个词类、某个义项是这个词类的词也算
     if (
       !morphemeMode &&
@@ -111,39 +116,40 @@ export interface ApplyOptions {
   createOnCollision: boolean
 }
 
-export function applyEvolution(
+/** 分批准备独立的新词和已有词的最小更新，直到提交前都不写工程。 */
+export function prepareEvolutionWrites(
   project: Project,
-  rows: EvolveRow[],
   o: EvolveOptions,
   a: ApplyOptions
-): { created: number; updated: number; skipped: number } {
-  let created = 0
-  let updated = 0
-  let skipped = 0
+): {
+  stage: (row: EvolveRow) => void
+  commit: () => { created: number; updated: number; skipped: number }
+} {
+  const added: Lexeme[] = []
+  const edits = new Map<Lexeme, { lemma: string; stages: Lexeme['etymology']['stages'] }>()
+  let created = 0,
+    updated = 0,
+    skipped = 0
   const stamp = now()
-  for (const r of rows) {
+  function stage(r: EvolveRow): void {
     if (!r.output) {
       skipped++
-      continue
+      return
     }
     if (r.existing) {
-      if (a.updateExisting && r.existing.lemma !== r.output) {
-        r.existing.lemma = r.output
-        if (!r.existing.etymology.stages.some((x) => gEquivalent(x.form, r.input)))
-          r.existing.etymology.stages.unshift({
-            id: crypto.randomUUID(),
-            form: r.input,
-            type: 'soundChange',
-            notes: ''
-          })
-        r.existing.updatedAt = stamp
+      const previous = edits.get(r.existing) ?? r.existing
+      if (a.updateExisting && previous.lemma !== r.output) {
+        const stages = edits.get(r.existing)?.stages ?? [...r.existing.etymology.stages]
+        if (!stages.some((x) => gEquivalent(x.form, r.input)))
+          stages.unshift({ id: crypto.randomUUID(), form: r.input, type: 'soundChange', notes: '' })
+        edits.set(r.existing, { lemma: r.output, stages })
         updated++
       } else skipped++
-      continue
+      return
     }
     if (r.collision && !a.createOnCollision) {
       skipped++
-      continue
+      return
     }
     const l = createLexeme(o.targetLanguageId, r.output)
     if (r.sourceKind === 'lexeme') {
@@ -186,8 +192,28 @@ export function applyEvolution(
         l.tags = [...src.tags]
       }
     }
-    project.lexemes.push(l)
+    added.push(l)
     created++
   }
-  return { created, updated, skipped }
+  function commit(): { created: number; updated: number; skipped: number } {
+    for (const [word, update] of edits) {
+      word.lemma = update.lemma
+      word.etymology.stages = update.stages
+      word.updatedAt = stamp
+    }
+    for (const word of added) project.lexemes.push(word)
+    return { created, updated, skipped }
+  }
+  return { stage, commit }
+}
+
+export function applyEvolution(
+  project: Project,
+  rows: EvolveRow[],
+  o: EvolveOptions,
+  a: ApplyOptions
+): { created: number; updated: number; skipped: number } {
+  const writes = prepareEvolutionWrites(project, o, a)
+  for (const row of rows) writes.stage(row)
+  return writes.commit()
 }

@@ -19,6 +19,7 @@
     Orthography,
     Phoneme,
     PhonemeClass,
+    SoundFeature,
     OrthographyPhonemeRule,
     StressPosition,
     Project,
@@ -84,6 +85,8 @@
   } from '$lib/core/phonemeSpelling'
   import Portal from '$lib/ui/Portal.svelte'
   import RuleList from '$lib/ui/RuleList.svelte'
+  import SoundFeatureFields from '$lib/ui/SoundFeatureFields.svelte'
+  import { soundFeatureMembers, validSoundFeatureName } from '$lib/core/soundFeatures'
   import RuleEditor from '$lib/ui/RuleEditor.svelte'
   import StressRuleEditor from '$lib/ui/StressRuleEditor.svelte'
   import StressText from '$lib/ui/StressText.svelte'
@@ -360,6 +363,26 @@
     language: Id
   } | null>(null)
   let classEditorProject: typeof projectState.project = null
+  let definitionChoice = $state(false)
+  let featureEditor = $state<{
+    value: SoundFeature
+    members: string
+    isNew: boolean
+    language: Id
+  } | null>(null)
+  let featureEditorProject: typeof projectState.project = null
+  const definitionEditing = $derived(!!classEditor || !!featureEditor || definitionChoice)
+  $effect(() => {
+    if (
+      featureEditor &&
+      (projectState.project !== featureEditorProject ||
+        lang?.id !== featureEditor.language ||
+        projectState.readOnly ||
+        tab !== 'classes')
+    )
+      featureEditor = null
+    if (tab !== 'classes' || projectState.readOnly) definitionChoice = false
+  })
   $effect(() => {
     if (
       classEditor &&
@@ -411,7 +434,8 @@
     touch()
   }
   function editClass(c?: PhonemeClass): void {
-    if (!lang || projectState.readOnly || classEditor) return
+    if (!lang || projectState.readOnly || classEditor || featureEditor) return
+    definitionChoice = false
     const value: PhonemeClass = c
       ? $state.snapshot(c)
       : { id: newId(), name: '', members: [], featureQuery: null }
@@ -482,11 +506,102 @@
     if (classEditor) classEditor.members = classMembersText(c)
   }
   function quickClasses(): void {
-    if (!lang || projectState.readOnly || classEditor) return
+    if (!lang || projectState.readOnly || definitionEditing) return
     if (!lang.classes.some((c) => c.name === 'C'))
       addClass('C', membersFromQuery({ type: 'consonant' }), { type: 'consonant' })
     if (!lang.classes.some((c) => c.name === 'V'))
       addClass('V', membersFromQuery({ type: 'vowel' }), { type: 'vowel' })
+  }
+  function editFeature(feature?: SoundFeature): void {
+    if (!lang || projectState.readOnly || classEditor || featureEditor) return
+    definitionChoice = false
+    featureEditorProject = projectState.project
+    const value: SoundFeature = feature
+      ? $state.snapshot(feature)
+      : { id: newId(), name: '', sign: '+', members: [] }
+    featureEditor = { value, members: value.members.join(' '), isNew: !feature, language: lang.id }
+  }
+  const duplicateFeature = $derived(
+    !!featureEditor &&
+      !!lang?.features?.some(
+        (feature) =>
+          feature.id !== featureEditor?.value.id &&
+          feature.name === featureEditor?.value.name.trim() &&
+          feature.sign === featureEditor?.value.sign
+      )
+  )
+  function saveFeature(): void {
+    const editor = featureEditor
+    if (
+      !editor ||
+      !lang ||
+      projectState.readOnly ||
+      projectState.project !== featureEditorProject ||
+      editor.language !== lang.id ||
+      !validSoundFeatureName(editor.value.name.trim()) ||
+      duplicateFeature
+    )
+      return
+    const value = {
+      ...$state.snapshot(editor.value),
+      name: editor.value.name.trim(),
+      members: soundFeatureMembers(editor.members)
+    }
+    if (editor.isNew) {
+      if (!lang.features) lang.features = []
+      // 缺数组的旧工程必须从响应式语言对象读回后再改，不能改 ??= 返回的原始数组。
+      lang.features.push(value)
+    } else {
+      const index = lang.features?.findIndex((feature) => feature.id === value.id) ?? -1
+      if (index < 0) return
+      lang.features![index] = value
+    }
+    featureEditor = null
+    touch()
+  }
+  function removeFeature(feature: SoundFeature): void {
+    if (!lang || projectState.readOnly) return
+    const target = lang,
+      owner = projectState.project,
+      index = target.features?.findIndex((item) => item.id === feature.id) ?? -1
+    if (index < 0) return
+    const saved = $state.snapshot(feature)
+    target.features!.splice(index, 1)
+    featureEditor = null
+    touch()
+    ui.toast(t('soundDefinitionScope.removedFeature', { name: `[${saved.sign}${saved.name}]` }), {
+      action: {
+        label: t('common.undo'),
+        run: () => {
+          if (
+            projectState.project !== owner ||
+            projectState.readOnly ||
+            !owner?.languages.includes(target) ||
+            target.features?.some(
+              (item) =>
+                item.id === saved.id || (item.name === saved.name && item.sign === saved.sign)
+            )
+          )
+            return
+          if (!target.features) target.features = []
+          target.features.splice(Math.min(index, target.features.length), 0, saved)
+          touch()
+        }
+      }
+    })
+  }
+  function featureEditorFocus(node: HTMLFormElement): { destroy(): void } {
+    const keydown = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      event.preventDefault()
+      event.stopPropagation()
+      featureEditor = null
+    }
+    node.addEventListener('keydown', keydown)
+    void tick().then(() =>
+      node.querySelector<HTMLInputElement>('[data-feature-name]')?.focus({ preventScroll: true })
+    )
+    return { destroy: () => node.removeEventListener('keydown', keydown) }
   }
 
   // ───── 正字法 ─────
@@ -979,6 +1094,58 @@
     ></span>{/if}
 {/snippet}
 
+{#snippet globalFeatureForm()}
+  {#if featureEditor}
+    <form
+      class="card cls class-editor"
+      data-global-feature-editor={featureEditor.value.id}
+      use:featureEditorFocus
+      onsubmit={(event) => {
+        event.preventDefault()
+        saveFeature()
+      }}
+    >
+      <SoundFeatureFields
+        bind:sign={featureEditor.value.sign}
+        bind:name={featureEditor.value.name}
+        bind:members={featureEditor.members}
+        disabled={projectState.readOnly}
+      />
+      {#if duplicateFeature}<span class="small error" role="alert"
+          >{t('soundDefinitionScope.duplicateFeature')}</span
+        >{/if}
+      <div class="class-actions">
+        <button
+          class="btn primary sm"
+          data-global-feature-done
+          disabled={projectState.readOnly ||
+            !validSoundFeatureName(featureEditor.value.name.trim()) ||
+            duplicateFeature}
+        >
+          <Check size={14} />{t('soundChanges.done')}</button
+        >
+        <button
+          type="button"
+          class="btn sm"
+          data-global-feature-cancel
+          onclick={() => (featureEditor = null)}>{t('common.cancel')}</button
+        >
+        {#if !featureEditor.isNew}<button
+            type="button"
+            class="btn ghost sm danger"
+            data-global-feature-delete
+            onclick={() => {
+              const current = lang?.features?.find((item) => item.id === featureEditor?.value.id)
+              if (current) removeFeature(current)
+            }}
+          >
+            <Trash2 size={14} />{t('common.delete')}</button
+          >{/if}
+      </div>
+    </form>
+  {/if}
+{/snippet}
+
 {#snippet classForm()}
   {#if classEditor}
     {@const c = classEditor.value}
@@ -1210,21 +1377,37 @@
   {:else if tab === 'classes'}
     <div class="scroll" data-tour="phonology-classes">
       <div class="row">
-        <span class="grow"></span>
-        <HelpDot tip={t('phonology.classesHint')} />
+        <strong>{t('soundDefinitionScope.globalHeading')}</strong><HelpDot
+          tip={t('soundDefinitionScope.globalHint')}
+        /><span class="grow"></span>
         <button
           class="btn sm"
-          disabled={projectState.readOnly || !!classEditor}
+          disabled={projectState.readOnly || definitionEditing}
           onclick={quickClasses}><Wand2 size={14} />{t('phonology.quickClasses')}</button
         >
         <button
           class="btn primary sm"
           data-add-phonology-class
-          disabled={projectState.readOnly || !!classEditor}
-          onclick={() => editClass()}><Plus size={14} />{t('phonology.addClass')}</button
+          disabled={projectState.readOnly || definitionEditing}
+          onclick={() => (definitionChoice = true)}
+          ><Plus size={14} />{t('soundDefinitionScope.addDefinition')}</button
         >
       </div>
+      {#if definitionChoice}<div class="card row wrap" data-definition-kind-choice>
+          <span>{t('soundDefinitionScope.chooseKind')}</span>
+          <button class="btn" data-definition-class onclick={() => editClass()}
+            >{t('soundDefinitionScope.classKind')}</button
+          >
+          <button class="btn" data-definition-feature onclick={() => editFeature()}
+            >{t('soundDefinitionScope.featureKind')}</button
+          >
+          <span class="grow"></span><button
+            class="btn ghost"
+            onclick={() => (definitionChoice = false)}>{t('common.cancel')}</button
+          >
+        </div>{/if}
       {#if classEditor?.isNew}{@render classForm()}{/if}
+      {#if featureEditor?.isNew}{@render globalFeatureForm()}{/if}
       {#each lang.classes.filter((c) => classHit(c) || classEditor?.value.id === c.id) as c (c.id)}
         {#if classEditor?.value.id === c.id}
           {@render classForm()}
@@ -1232,10 +1415,10 @@
           <div
             class="card cls class-summary"
             data-phonology-class={c.id}
-            use:deletable={{ remove: () => removeClass(c), enabled: !classEditor }}
+            use:deletable={{ remove: () => removeClass(c), enabled: !definitionEditing }}
             role="button"
-            tabindex={projectState.readOnly || classEditor ? -1 : 0}
-            aria-disabled={projectState.readOnly || !!classEditor}
+            tabindex={projectState.readOnly || definitionEditing ? -1 : 0}
+            aria-disabled={projectState.readOnly || definitionEditing}
             onclick={() => editClass(c)}
             onkeydown={(event) => {
               if (event.target !== event.currentTarget) return
@@ -1253,7 +1436,7 @@
                 <button
                   class="btn sm"
                   data-class-edit
-                  disabled={projectState.readOnly || !!classEditor}
+                  disabled={projectState.readOnly || definitionEditing}
                   onclick={(event) => {
                     event.stopPropagation()
                     editClass(c)
@@ -1262,7 +1445,7 @@
                 <button
                   class="btn ghost sm danger"
                   data-class-delete
-                  disabled={projectState.readOnly || !!classEditor}
+                  disabled={projectState.readOnly || definitionEditing}
                   onclick={(event) => {
                     event.stopPropagation()
                     removeClass(c)
@@ -1279,7 +1462,59 @@
           </div>
         {/if}
       {/each}
-      {#if lang.classes.length === 0 && !classEditor}<p class="muted">
+      {#each (lang.features ?? []).filter((feature) => classHit(feature) || featureEditor?.value.id === feature.id) as feature (feature.id)}
+        {#if featureEditor?.value.id === feature.id}{@render globalFeatureForm()}{:else}
+          <div
+            class="card cls class-summary"
+            data-global-feature={feature.id}
+            role="button"
+            tabindex={projectState.readOnly || definitionEditing ? -1 : 0}
+            aria-disabled={projectState.readOnly || definitionEditing}
+            use:deletable={{ remove: () => removeFeature(feature), enabled: !definitionEditing }}
+            onclick={() => editFeature(feature)}
+            onkeydown={(event) => {
+              if (event.target === event.currentTarget && ['Enter', ' '].includes(event.key)) {
+                event.preventDefault()
+                editFeature(feature)
+              }
+            }}
+          >
+            <div class="row class-summary-main">
+              <span class="badge">{t('soundDefinitionScope.featureKind')}</span><strong class="mono"
+                >[{feature.sign}{feature.name}]</strong
+              >
+              <span class="muted">=</span><span class="data grow"
+                >{feature.members.join(' ') || '∅'}</span
+              >
+              <button
+                class="btn sm"
+                data-global-feature-edit
+                disabled={projectState.readOnly || definitionEditing}
+                onclick={(event) => {
+                  event.stopPropagation()
+                  editFeature(feature)
+                }}
+              >
+                <Pencil size={13} />{t('common.edit')}</button
+              >
+              <button
+                class="btn ghost sm danger"
+                data-global-feature-delete
+                disabled={projectState.readOnly || definitionEditing}
+                onclick={(event) => {
+                  event.stopPropagation()
+                  removeFeature(feature)
+                }}
+              >
+                <Trash2 size={14} />{t('common.delete')}</button
+              >
+            </div>
+          </div>
+        {/if}
+      {/each}
+      {#if lang.classes.length === 0 && !lang.features?.length && !definitionEditing}<p
+          class="muted"
+        >
           {t('phonology.noClasses')}
         </p>{/if}
     </div>

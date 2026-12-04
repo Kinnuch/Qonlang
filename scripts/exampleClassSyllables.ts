@@ -5,7 +5,7 @@ export const CLASS_TEMPLATE_HEADING_EN = '## Class templates: whole initials and
 export const CLASS_TEMPLATE_ZH = [
   CLASS_TEMPLATE_HEADING_ZH,
   '',
-  '请在工程副本中试用，先记下当前语言的模板和策略。在「音系 → 音类」临时创建 `I`，成员为 `k tʰ`；再创建 `F`，成员为 `ai aŋ`。这些仅为功能测试单位，不是新增词条。到「音节与韵律」启用划分、选模板法，填 `{I}{F}`，输入按 IPA，测试串 `kaitʰaŋ` 的边界为 `kai.tʰaŋ`，重音按当前语言的设置另显示。`tʰ` 与 `aŋ` 都按整个成员匹配，不会被模板拆开。',
+  '请在工程副本中试用，先记下当前语言的模板和策略。在「音系 → 通用音类」临时创建 `I`，成员为 `k tʰ`；再创建 `F`，成员为 `ai aŋ`。这些仅为功能测试单位，不是新增词条。到「音节与韵律」启用划分、选模板法，填 `{I}{F}`，输入按 IPA，测试串 `kaitʰaŋ` 的边界为 `kai.tʰaŋ`，重音按当前语言的设置另显示。`tʰ` 与 `aŋ` 都按整个成员匹配，不会被模板拆开。',
   '',
   '改用 `(I)F` 可以省略声母，`aikai` 的边界为 `ai.kai`；`{I}{F}` 中两个音类都必需，所以单独的 `ai` 不符合它。花括号包住完整音类名，本身不表示可选；长类名可以写 `({Initial}){Final}`，外层圆括号才使整个声母组可选。没有必需的 V/N 时，最后一个必需音类充当韵部。连读优先使用能让余部也匹配完整模板的较长成员；如果长成员会使后半段无法匹配，仍会尝试有效的短成员路径。存在歧义时可用 `·` 等分隔符指定边界。',
   '',
@@ -20,7 +20,7 @@ export const CLASS_TEMPLATE_ZH = [
 export const CLASS_TEMPLATE_EN = [
   CLASS_TEMPLATE_HEADING_EN,
   '',
-  'Try this in a project copy and note the current language’s template and strategy first. In Phonology → Classes, temporarily create `I` with members `k tʰ` and `F` with members `ai aŋ`. These are functional test units, not new lexicon entries. Enable syllabification, choose Template, enter `{I}{F}` and select IPA input. The test string `kaitʰaŋ` has boundaries `kai.tʰaŋ`; the language’s existing stress setting may add a stress mark. Both `tʰ` and `aŋ` match as whole members.',
+  'Try this in a project copy and note the current language’s template and strategy first. In Phonology → General classes, temporarily create `I` with members `k tʰ` and `F` with members `ai aŋ`. These are functional test units, not new lexicon entries. Enable syllabification, choose Template, enter `{I}{F}` and select IPA input. The test string `kaitʰaŋ` has boundaries `kai.tʰaŋ`; the language’s existing stress setting may add a stress mark. Both `tʰ` and `aŋ` match as whole members.',
   '',
   'With `(I)F`, the initial is optional and `aikai` divides as `ai.kai`. Both classes are required in `{I}{F}`, so `ai` alone does not match it. Braces enclose the complete class name; they do not make it optional. For longer names, `({Initial}){Final}` makes the initial optional through the outer parentheses. Without a required V/N, the last required class is the rime. Connected input prefers the longer whole member that lets the remainder match the complete template; it can try a shorter valid path when a long member would block the rest. Use separators such as `·` to resolve ambiguity.',
   '',

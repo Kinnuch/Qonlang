@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" /><meta
+    name="editor-token"
+    content="__EDITOR_TOKEN__"
+  /><title>千语集 · 规则语法文案台</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --paper: #faf9f5;
+      --panel: #fff;
+      --text: #252a29;
+      --muted: #646c68;
+      --line: #d9dfd9;
+      --accent: #087e70;
+      --wash: #e2f3ee;
+      font:
+        15px/1.55 'Segoe UI',
+        system-ui,
+        sans-serif;
+      color: var(--text);
+      background: var(--paper);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --paper: #121a20;
+        --panel: #19232b;
+        --text: #e5eceb;
+        --muted: #a6b7bc;
+        --line: #35434a;
+        --accent: #64d0bc;
+        --wash: #223830;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+    }
+    header,
+    main {
+      max-width: 1600px;
+      margin: auto;
+      padding: 16px 26px;
+    }
+    header {
+      display: flex;
+      gap: 14px;
+      flex-wrap: wrap;
+      align-items: center;
+      border-bottom: 1px solid var(--line);
+    }
+    h1 {
+      font-size: 21px;
+      margin: 0 auto 0 0;
+    }
+    select,
+    button,
+    a.action {
+      font: inherit;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      color: inherit;
+      padding: 5px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    button.primary {
+      background: var(--accent);
+      color: var(--panel);
+      border-color: transparent;
+    }
+    button:disabled {
+      opacity: 0.55;
+      cursor: default;
+    }
+    #status {
+      font-size: 13px;
+      color: var(--muted);
+    }
+    main {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 18px;
+      height: calc(100dvh - 80px);
+      min-height: 380px;
+    }
+    section {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      gap: 7px;
+      min-width: 0;
+    }
+    label,
+    h2 {
+      font-size: 15px;
+      margin: 0;
+    }
+    textarea,
+    article {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel);
+      color: inherit;
+      flex: 1;
+      padding: 18px;
+      min-height: 0;
+      overflow: auto;
+    }
+    textarea {
+      resize: none;
+      font:
+        14px/1.65 Consolas,
+        monospace;
+      tab-size: 2;
+    }
+    textarea:focus {
+      outline: 2px solid var(--accent);
+    }
+    article {
+      overflow-wrap: anywhere;
+    }
+    article h1 {
+      font-size: 23px;
+    }
+    article h2 {
+      font-size: 19px;
+      margin-top: 1.6em;
+    }
+    article code,
+    article pre {
+      background: var(--wash);
+      border-radius: 4px;
+    }
+    article pre {
+      padding: 12px;
+      overflow: auto;
+    }
+    article table {
+      border-collapse: collapse;
+    }
+    article th,
+    article td {
+      border: 1px solid var(--line);
+      padding: 4px 9px;
+    }
+    article a {
+      color: var(--accent);
+    }
+    #jump {
+      max-width: min(35vw, 340px);
+    }
+    @media (max-width: 820px) {
+      main {
+        padding: 12px;
+        gap: 8px;
+        grid-template-columns: 1fr;
+        height: auto;
+      }
+      textarea {
+        min-height: 50dvh;
+      }
+      article {
+        max-height: 50dvh;
+      }
+      header {
+        padding: 12px;
+      }
+    }
+  </style>
+  <header>
+    <h1>千语集 · 规则语法文案台</h1>
+    <select id="lang" aria-label="文档语言">
+      <option value="zh">中文</option>
+      <option value="en">English</option></select
+    ><select id="jump" aria-label="跳到章节"></select
+    ><span id="status" role="status">正在读取…</span
+    ><a class="action" id="download" href="/export/zh.md">导出 Markdown</a
+    ><button id="save" class="primary" disabled>保存修改</button>
+  </header>
+  <main>
+    <section>
+      <label for="source">规则语法原文</label
+      ><textarea id="source" spellcheck="false" disabled></textarea>
+    </section>
+    <section>
+      <h2>预览</h2>
+      <article id="preview"></article>
+    </section>
+  </main>
+  <script type="module" src="/client.mjs"></script>
+</html>

@@ -21,6 +21,7 @@ import {
   type ClassTemplateSyllable
 } from './classTemplate'
 import { inferFeatures } from '$lib/ipa/features'
+import { soundFeatureTable } from '$lib/core/soundFeatures'
 import { canonicalG, gEquivalent, hasEquivalentG } from '$lib/ipa/equivalence'
 import { recognizeStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
 import { NUCLEUS_CLASS, CONSONANT_CLASS, createNucleusMatcher, prepareUnitMatcher } from './nuclei'
@@ -513,10 +514,11 @@ export function languageParseOptions(
     }
   }
   const replacements = lang.digraphs
-    .filter((d) => d.from && d.to)
+    .filter((d) => typeof d.from === 'string' && d.to)
     .map((d) => [d.from, d.to] as [string, string])
   return {
     classes,
+    features: soundFeatureTable(lang.features),
     replacements,
     morphemes,
     syllables: syllableScheme(lang, replacements),
@@ -641,9 +643,10 @@ export function spellingUnits(lang: Language): {
         vowels.add(row.from)
     }
   for (const d of lang.digraphs) {
-    if (!d.from) continue
-    units.add(d.from)
-    if (hasEquivalentG(nuclei, d.to)) vowels.add(d.from)
+    const written = d.from || d.to
+    if (!written) continue
+    units.add(written)
+    if (hasEquivalentG(nuclei, d.to)) vowels.add(written)
   }
   return {
     units: [...units].filter(Boolean),

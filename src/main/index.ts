@@ -1,3 +1,4 @@
+import { gpuAdapters } from '../shared/gpu-adapters'
 import {
   app,
   safeStorage,
@@ -14,7 +15,14 @@ import {
 } from 'electron'
 import { join, basename, dirname, isAbsolute } from 'path'
 import lockfile from 'proper-lockfile'
+import { cancelDownload, downloadTo, runDownload, waitForUpdateCheck } from './cancellable-download'
 import { ProjectActivity } from './project-activity'
+import { AnalysisPreferenceStore, nativeAnalysisHardware } from './analysis-preferences'
+import type { AnalysisPreferences } from '../shared/analysis-budget'
+import { WorkspaceStore } from './workspaces'
+import { ModuleWindowManager } from './module-windows'
+import { validWorkspaceIdentity, type WorkspaceRequest } from '../shared/workspace'
+import { projectSaveDialogPath } from './project-save-location'
 import { RecentProjectManager } from './recent-projects'
 import { startMcpServer, type McpServerHandle, type McpTool } from './mcp'
 import { nativeLabel, pickLocale } from './locale'
@@ -38,7 +46,8 @@ import {
   guardIpcHandlers,
   rendererEntryUrl,
   safeExternalUrl,
-  secureRendererContents
+  secureRendererContents,
+  trustedIpcSender
 } from './renderer-security'
 import {
   promises as fs,
@@ -50,7 +59,7 @@ import {
   readFileSync,
   writeFileSync
 } from 'fs'
-import { createHash } from 'crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { promisify } from 'util'
 import type { AppUpdater } from 'electron-updater'
 import { execFile, spawn } from 'child_process'
@@ -98,11 +107,13 @@ const rendererEntry = rendererEntryUrl(
 )
 
 interface Prefs {
+  analysisBudget?: AnalysisPreferences
   shortcuts?: ShortcutOverrides
   locale: string
   theme: 'system' | 'light' | 'dark'
   autosaveSeconds: number
   backupCount: number
+  defaultProjectDirectory?: string
   reopenLast: boolean
   inspectorWidth: number
   recentSymbols: string[]
@@ -277,41 +288,6 @@ async function stopMcp(): Promise<void> {
   const cur = mcp
   mcp = null
   await cur?.close().catch(() => {})
-}
-
-/** 跟随重定向的下载，带进度回调 */
-function downloadTo(
-  url: string,
-  dest: string,
-  onProgress: (received: number, total: number) => void,
-  hops = 0
-): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (hops > 8) return reject(new Error('too many redirects'))
-    const req = net.request({ url, redirect: 'manual' })
-    req.on('redirect', (_status, _method, redirectUrl) => {
-      req.abort()
-      downloadTo(redirectUrl, dest, onProgress, hops + 1).then(resolve, reject)
-    })
-    req.on('response', (res) => {
-      if (res.statusCode >= 300 && res.statusCode < 400) return
-      if (res.statusCode !== 200) return reject(new Error(`HTTP ${res.statusCode}`))
-      const total = Number(res.headers['content-length'] ?? 0)
-      const chunks: Buffer[] = []
-      let received = 0
-      res.on('data', (c: Buffer) => {
-        chunks.push(c)
-        received += c.length
-        onProgress(received, total)
-      })
-      res.on('end', () => {
-        fs.writeFile(dest, Buffer.concat(chunks)).then(resolve, reject)
-      })
-      res.on('error', reject)
-    })
-    req.on('error', reject)
-    req.end()
-  })
 }
 
 async function readJson<T>(file: string, fallback: T): Promise<T> {
@@ -628,7 +604,7 @@ async function loadAutoUpdater(): Promise<AppUpdater> {
  * 增量只影响下载了多少。这里只借它下载，安装照旧走 installUpdate。
  * 返回 null：这台机器、这个版本走不了（开发版、免安装版、Release 上没有 latest.yml、版本对不上……），由调用方整包下载。
  */
-async function downloadWithUpdater(version: string): Promise<string | null> {
+async function downloadWithUpdater(version: string, signal: AbortSignal): Promise<string | null> {
   if (process.platform !== 'win32' || !app.isPackaged || !isInstalled()) return null
   if (!existsSync(join(process.resourcesPath, 'app-update.yml'))) return null
   const autoUpdater = await loadAutoUpdater()
@@ -643,16 +619,29 @@ async function downloadWithUpdater(version: string): Promise<string | null> {
     mainWindow?.webContents.send('update:progress', { received: p.transferred, total: p.total })
   autoUpdater.on('download-progress', onProgress)
   try {
-    const found = await autoUpdater.checkForUpdates()
+    signal.throwIfAborted()
+    const found = await waitForUpdateCheck(autoUpdater.checkForUpdates(), signal)
+    signal.throwIfAborted()
     if (!found?.isUpdateAvailable || found.updateInfo.version !== version) {
       note(`skip: latest.yml says ${found?.updateInfo.version ?? 'nothing'}`)
       return null
     }
-    const files = await autoUpdater.downloadUpdate()
+    const token = found.cancellationToken
+    if (!token) return null
+    const abort = (): void => token.cancel()
+    signal.addEventListener('abort', abort, { once: true })
+    let files: string[]
+    try {
+      files = await autoUpdater.downloadUpdate(token)
+      signal.throwIfAborted()
+    } finally {
+      signal.removeEventListener('abort', abort)
+    }
     const exe = files.find((f) => f.toLowerCase().endsWith('.exe')) ?? null
     note(`done: ${exe}`)
     return exe
   } catch (e) {
+    signal.throwIfAborted()
     note(`error: ${e}`)
     return null
   } finally {
@@ -667,10 +656,10 @@ async function downloadWithUpdater(version: string): Promise<string | null> {
 const downloadedVersions = new Map<string, string>()
 
 /** 整个文件的摘要：sha256 用小写十六进制（跟接口的 digest 一样），sha512 用 base64（跟 latest.yml 一样） */
-function hashFile(file: string, algo: 'sha256' | 'sha512'): Promise<string> {
+function hashFile(file: string, algo: 'sha256' | 'sha512', signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = createHash(algo)
-    createReadStream(file)
+    createReadStream(file, { signal })
       .on('data', (c) => hash.update(c))
       .on('end', () => resolve(hash.digest(algo === 'sha256' ? 'hex' : 'base64')))
       .on('error', reject)
@@ -682,33 +671,39 @@ function hashFile(file: string, algo: 'sha256' | 'sha512'): Promise<string> {
  * 整包下完按 GitHub 给这个资产算的 sha256 校验（接口没给就只能不校验），对不上算下载失败。
  */
 async function downloadUpdate(
+  signal: AbortSignal,
   url: string,
   name: string,
   version?: string
 ): Promise<{ ok: boolean; path?: string; error?: string }> {
   if (version) {
-    const viaUpdater = await downloadWithUpdater(version)
+    const viaUpdater = await downloadWithUpdater(version, signal)
     if (viaUpdater) return { ok: true, path: viaUpdater }
   }
   await fs.mkdir(updateDir(), { recursive: true })
   const dest = join(updateDir(), basename(name))
+  const part = dest + '.' + randomUUID() + '.part'
   try {
-    await downloadTo(url, dest + '.part', (received, total) =>
-      mainWindow?.webContents.send('update:progress', { received, total })
+    await downloadTo(
+      url,
+      part,
+      (received, total) => mainWindow?.webContents.send('update:progress', { received, total }),
+      signal
     )
     const known = lastInfo?.installer?.name === name ? lastInfo.installer : null
     if (known?.sha256) {
-      const got = await hashFile(dest + '.part', 'sha256')
+      const got = await hashFile(part, 'sha256', signal)
       if (got !== known.sha256) throw new Error(`sha256 mismatch: ${got}`)
     } else if (known?.sha512) {
-      const got = await hashFile(dest + '.part', 'sha512')
+      const got = await hashFile(part, 'sha512', signal)
       if (got !== known.sha512) throw new Error(`sha512 mismatch: ${got}`)
     }
-    await fs.rename(dest + '.part', dest)
+    signal.throwIfAborted()
+    await fs.rename(part, dest)
     if (version) downloadedVersions.set(dest, version)
     return { ok: true, path: dest }
   } catch (e) {
-    await fs.rm(dest + '.part', { force: true })
+    await fs.rm(part, { force: true })
     return { ok: false, error: String(e) }
   }
 }
@@ -761,6 +756,7 @@ async function replaceMacApp(zip: string): Promise<void> {
     { ...process.env, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' }
   )
   if (started !== true) throw new Error(started)
+  moduleWindowManager.acceptPreparedExit()
   updateExitPending = true
   forceClose = true
   dirty = false
@@ -800,6 +796,7 @@ async function installUpdate(
     if (!existsSync(file)) return { ok: false, error: `installer not found: ${file}` }
     const started = await spawnDetached(file, args)
     if (started !== true) return { ok: false, error: started }
+    moduleWindowManager.acceptPreparedExit()
     updateExitPending = true
     forceClose = true
     dirty = false
@@ -829,7 +826,7 @@ let uiLocale = 'zh'
 let nativeText: Record<string, string> = {}
 const N = (key: string): string => nativeLabel(nativeText, uiLocale, key)
 let shortcutSettings: ShortcutOverrides = {}
-let shortcutRecording = false
+const shortcutRecording = new Set<number>()
 
 /** 第一次启动（还没存过设置）时的界面语言：跟着系统语言走 */
 const firstRunLocale = (): string =>
@@ -846,6 +843,15 @@ async function getPrefs(): Promise<Prefs> {
   }
   return prefs
 }
+const analysisPreferences = new AnalysisPreferenceStore<Prefs>({
+  read: getPrefs,
+  write: (next) => writeJson(prefsFile(), next),
+  changed: (value) => {
+    for (const window of BrowserWindow.getAllWindows())
+      if (!window.webContents.isDestroyed())
+        window.webContents.send('analysisBudget:changed', value)
+  }
+})
 
 let dirty = false
 /** 开着的是不是纯欣赏项目（渲染层告诉的） */
@@ -854,12 +860,45 @@ let forceClose = false
 /** 更新助手已经接手退出；macOS 的 activate 不应在此时重建窗口。 */
 let updateExitPending = false
 let mainWindow: BrowserWindow | null = null
+let workspaceStore: WorkspaceStore | null = null
+const moduleWindowManager = new ModuleWindowManager({
+  entry: rendererEntry,
+  preload: join(__dirname, '../preload/index.js'),
+  windowOptions: () => ({
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    autoHideMenuBar: true,
+    title: '千语集',
+    backgroundColor: '#fafaf7',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      backgroundThrottling: false
+    }
+  }),
+  install: installProjectWindow,
+  beforeDestroy: saveWindowState,
+  forcedOwnerClose: () => forceClose || updateExitPending
+})
+function getFocusedProjectWindow(): BrowserWindow | null {
+  return moduleWindowManager.focused() ?? mainWindow
+}
 let pendingContextTimer: ReturnType<typeof setTimeout> | null = null
-let claimedContext: { x: number; y: number; at: number } | null = null
-let customContext: { id: string; menu: Menu; done: (id: string | null) => void } | null = null
-function contextClaimed(x: number, y: number): boolean {
+let claimedContext: { x: number; y: number; at: number; owner: number } | null = null
+let customContext: {
+  id: string
+  menu: Menu
+  window: BrowserWindow
+  done: (id: string | null) => void
+} | null = null
+function contextClaimed(x: number, y: number, owner: number): boolean {
   return (
     !!claimedContext &&
+    claimedContext.owner === owner &&
     Date.now() - claimedContext.at < 250 &&
     Math.abs(claimedContext.x - x) < 3 &&
     Math.abs(claimedContext.y - y) < 3
@@ -911,116 +950,33 @@ function onSomeDisplay(x: number, y: number, width: number, height: number): boo
   })
 }
 
-function createWindow(): void {
-  shortcutRecording = false
-  // macOS 关闭窗口后进程还在；新窗口不能继承上一次「不保存/保存后关闭」的豁免。
-  forceClose = false
-  dirty = false
-  readOnlyOpen = false
-  const saved = readWindowState()
-  if (
-    saved &&
-    saved.x !== undefined &&
-    saved.y !== undefined &&
-    !onSomeDisplay(saved.x, saved.y, saved.width, saved.height)
-  ) {
-    saved.x = undefined
-    saved.y = undefined
-  }
-  // 按记录所在的屏幕（头一次启动就是主屏）算默认大小、放进工作区（旧版记下的窄窗口先放宽一次）
-  const display =
-    saved && saved.x !== undefined && saved.y !== undefined
-      ? screen.getDisplayMatching({
-          x: saved.x,
-          y: saved.y,
-          width: saved.width,
-          height: saved.height
-        })
-      : screen.getPrimaryDisplay()
-  const def = defaultWindowSize(display.size)
-  const ws = fitWindowState(saved ?? { ...def, v: WINDOW_STATE_VERSION }, display.workArea, def)
-  mainWindow = new BrowserWindow({
-    width: ws.width,
-    height: ws.height,
-    ...(ws.x !== undefined && ws.y !== undefined ? { x: ws.x, y: ws.y } : {}),
-    minWidth: MIN_WIDTH,
-    minHeight: MIN_HEIGHT,
-    show: false,
-    autoHideMenuBar: true,
-    title: '千语集',
-    backgroundColor: '#fafaf7',
-    ...(process.platform === 'linux' ? { icon } : {}),
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      sandbox: true,
-      contextIsolation: true,
-      nodeIntegration: false,
-      webviewTag: false,
-      // 分批跑的活（整库演化、批量推导、一致性检查、进度条）都靠 setTimeout 让出线程；
-      // 窗口被挡住时 Chromium 会把这类定时器压到每分钟一次，活就卡住了，所以关掉节流
-      backgroundThrottling: false
-    }
-  })
-
-  if (ws.maximized) mainWindow.maximize()
-  mainWindow.on('ready-to-show', () => mainWindow?.show())
-  const rememberBounds = (): void => {
-    if (winStateTimer) clearTimeout(winStateTimer)
-    winStateTimer = setTimeout(saveWindowState, 400)
-  }
-  mainWindow.on('resize', rememberBounds)
-  mainWindow.on('move', rememberBounds)
-  mainWindow.on('maximize', rememberBounds)
-  mainWindow.on('unmaximize', rememberBounds)
+function installProjectWindow(window: BrowserWindow): void {
   if (process.platform === 'darwin')
     installMacZoomOut(
-      mainWindow.webContents,
-      () => !shortcutRecording,
+      window.webContents,
+      () => !shortcutRecording.has(window.webContents.id),
       () => shortcutSettings
     )
   installShortcutRouting(
-    mainWindow.webContents,
+    window.webContents,
     () => shortcutSettings,
-    () => shortcutRecording,
+    () => shortcutRecording.has(window.webContents.id),
     is.dev
   )
-  mainWindow.on('close', () => saveWindowState())
-
-  mainWindow.on('close', (e) => {
-    if (!dirty || forceClose) return
-    e.preventDefault()
-    void (async () => {
-      const r = await dialog.showMessageBox(mainWindow!, {
-        type: 'question',
-        title: N('closeTitle'),
-        message: N('closeBody'),
-        buttons: [N('closeSave'), N('closeDiscard'), N('closeCancel')],
-        defaultId: 0,
-        cancelId: 2,
-        noLink: true
-      })
-      if (r.response === 0) mainWindow?.webContents.send('app:save-and-close')
-      else if (r.response === 1) {
-        forceClose = true
-        mainWindow?.close()
-      }
-    })()
-  })
-
   // 右键菜单：编辑角色 + 常用命令
   // 纯欣赏项目开着时（正式包）：开发者工具一打开就关掉
-  mainWindow.webContents.on('devtools-opened', () => {
-    if (readOnlyOpen && app.isPackaged) mainWindow?.webContents.closeDevTools()
+  window.webContents.on('devtools-opened', () => {
+    if (readOnlyOpen && app.isPackaged) window?.webContents.closeDevTools()
   })
-  mainWindow.webContents.on('context-menu', (_e, params) => {
-    if (contextClaimed(params.x, params.y)) return
+  window.webContents.on('context-menu', (_e, params) => {
+    if (contextClaimed(params.x, params.y, window.webContents.id)) return
     if (pendingContextTimer) clearTimeout(pendingContextTimer)
     pendingContextTimer = setTimeout(() => {
       pendingContextTimer = null
-      if (contextClaimed(params.x, params.y)) return
+      if (contextClaimed(params.x, params.y, window.webContents.id)) return
       void (async () => {
         const prefs = await getPrefs()
-        const send = (a: string) => () => mainWindow?.webContents.send('menu', a)
+        const send = (a: string) => () => window?.webContents.send('menu', a)
         const items: MenuItemConstructorOptions[] = []
         if (params.isEditable) {
           items.push(
@@ -1082,13 +1038,104 @@ function createWindow(): void {
           { type: 'separator' },
           { label: N('guide'), click: () => void shell.openExternal(guideUrlFor(prefs.locale)) }
         )
-        if (mainWindow && !mainWindow.isDestroyed() && !contextClaimed(params.x, params.y))
-          Menu.buildFromTemplate(items).popup({ window: mainWindow })
+        if (
+          window &&
+          !window.isDestroyed() &&
+          !contextClaimed(params.x, params.y, window.webContents.id)
+        )
+          Menu.buildFromTemplate(items).popup({ window: window })
       })()
     }, 45)
   })
 
-  secureRendererContents(mainWindow.webContents, rendererEntry, (url) => shell.openExternal(url))
+  secureRendererContents(window.webContents, rendererEntry, (url) => shell.openExternal(url))
+}
+
+function createWindow(): void {
+  shortcutRecording.clear()
+  // macOS 关闭窗口后进程还在；新窗口不能继承上一次「不保存/保存后关闭」的豁免。
+  forceClose = false
+  dirty = false
+  readOnlyOpen = false
+  const saved = readWindowState()
+  if (
+    saved &&
+    saved.x !== undefined &&
+    saved.y !== undefined &&
+    !onSomeDisplay(saved.x, saved.y, saved.width, saved.height)
+  ) {
+    saved.x = undefined
+    saved.y = undefined
+  }
+  // 按记录所在的屏幕（头一次启动就是主屏）算默认大小、放进工作区（旧版记下的窄窗口先放宽一次）
+  const display =
+    saved && saved.x !== undefined && saved.y !== undefined
+      ? screen.getDisplayMatching({
+          x: saved.x,
+          y: saved.y,
+          width: saved.width,
+          height: saved.height
+        })
+      : screen.getPrimaryDisplay()
+  const def = defaultWindowSize(display.size)
+  const ws = fitWindowState(saved ?? { ...def, v: WINDOW_STATE_VERSION }, display.workArea, def)
+  mainWindow = new BrowserWindow({
+    width: ws.width,
+    height: ws.height,
+    ...(ws.x !== undefined && ws.y !== undefined ? { x: ws.x, y: ws.y } : {}),
+    minWidth: MIN_WIDTH,
+    minHeight: MIN_HEIGHT,
+    show: false,
+    autoHideMenuBar: true,
+    title: '千语集',
+    backgroundColor: '#fafaf7',
+    ...(process.platform === 'linux' ? { icon } : {}),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      // 分批跑的活（整库演化、批量推导、一致性检查、进度条）都靠 setTimeout 让出线程；
+      // 窗口被挡住时 Chromium 会把这类定时器压到每分钟一次，活就卡住了，所以关掉节流
+      backgroundThrottling: false
+    }
+  })
+
+  moduleWindowManager.setOwner(mainWindow)
+  if (ws.maximized) mainWindow.maximize()
+  mainWindow.on('ready-to-show', () => mainWindow?.show())
+  const rememberBounds = (): void => {
+    if (winStateTimer) clearTimeout(winStateTimer)
+    winStateTimer = setTimeout(saveWindowState, 400)
+  }
+  mainWindow.on('resize', rememberBounds)
+  mainWindow.on('move', rememberBounds)
+  mainWindow.on('maximize', rememberBounds)
+  mainWindow.on('unmaximize', rememberBounds)
+  installProjectWindow(mainWindow)
+  mainWindow.on('close', () => saveWindowState())
+
+  mainWindow.on('close', (e) => {
+    if (e.defaultPrevented || !dirty || forceClose) return
+    e.preventDefault()
+    void (async () => {
+      const r = await dialog.showMessageBox(mainWindow!, {
+        type: 'question',
+        title: N('closeTitle'),
+        message: N('closeBody'),
+        buttons: [N('closeSave'), N('closeDiscard'), N('closeCancel')],
+        defaultId: 0,
+        cancelId: 2,
+        noLink: true
+      })
+      if (r.response === 0) mainWindow?.webContents.send('app:save-and-close')
+      else if (r.response === 1) {
+        forceClose = true
+        mainWindow?.close()
+      } else moduleWindowManager.cancelOwnerClose()
+    })()
+  })
 
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     void mainWindow.loadURL(rendererEntry)
@@ -1099,14 +1146,17 @@ function createWindow(): void {
 
 function registerIpc(): void {
   ipcMain.handle('ui:contextMenu', (event, value: unknown) => {
+    const window = BrowserWindow.fromWebContents(event.sender)
     if (
       !validContextMenu(value) ||
-      event.sender !== mainWindow?.webContents ||
-      !mainWindow ||
-      mainWindow.isDestroyed()
+      !window ||
+      window.isDestroyed() ||
+      (event.sender !== mainWindow?.webContents &&
+        !moduleWindowManager.allowed(event.sender, 'ui:contextMenu')) ||
+      !trustedIpcSender(event, event.sender, rendererEntry)
     )
       return null
-    claimedContext = { x: value.x, y: value.y, at: Date.now() }
+    claimedContext = { x: value.x, y: value.y, at: Date.now(), owner: event.sender.id }
     if (pendingContextTimer) {
       clearTimeout(pendingContextTimer)
       pendingContextTimer = null
@@ -1114,7 +1164,7 @@ function registerIpc(): void {
     if (customContext) {
       const current = customContext
       customContext = null
-      current.menu.closePopup(mainWindow)
+      current.menu.closePopup(current.window)
       current.done(null)
     }
     return new Promise<string | null>((resolve) => {
@@ -1122,7 +1172,7 @@ function registerIpc(): void {
       const done = (id: string | null): void => {
         if (settled) return
         settled = true
-        if (customContext?.id === value.id) customContext = null
+        if (customContext?.menu === menu) customContext = null
         resolve(id)
       }
       const menu = Menu.buildFromTemplate(
@@ -1140,19 +1190,32 @@ function registerIpc(): void {
               }
         )
       )
-      customContext = { id: value.id, menu, done }
-      menu.popup({ window: mainWindow!, callback: () => done(null) })
+      customContext = { id: value.id, menu, window, done }
+      menu.popup({ window, callback: () => done(null) })
     })
   })
-  ipcMain.handle('ui:closeContextMenu', (_event, id: unknown) => {
-    if (typeof id === 'string' && customContext?.id === id) {
+  ipcMain.handle('ui:closeContextMenu', (event, id: unknown) => {
+    if (
+      typeof id === 'string' &&
+      customContext?.id === id &&
+      customContext.window.webContents === event.sender &&
+      trustedIpcSender(event, event.sender, rendererEntry)
+    ) {
       const current = customContext
       customContext = null
-      current.menu.closePopup(mainWindow ?? undefined)
+      current.menu.closePopup(current.window)
       current.done(null)
     }
   })
-  guardIpcHandlers(ipcMain, () => mainWindow?.webContents ?? null, rendererEntry)
+  guardIpcHandlers(
+    ipcMain,
+    () => mainWindow?.webContents ?? null,
+    rendererEntry,
+    (event, channel) => (moduleWindowManager.allowed(event.sender, channel) ? event.sender : null)
+  )
+  ipcMain.handle('module:request', (event, value: unknown) =>
+    moduleWindowManager.request(event.sender, value)
+  )
   const accounts = new AccountClient({
     supportMode: SUPPORT_PAYMENT_MODE,
     version: app.getVersion(),
@@ -1168,7 +1231,11 @@ function registerIpc(): void {
   ipcMain.handle('support:request', (_event, operation: unknown, input?: unknown) =>
     accounts.support(operation, input)
   )
-  ipcMain.handle('app:info', () => ({
+  ipcMain.handle('app:gpuAdapters', async () => gpuAdapters(await app.getGPUInfo('complete')))
+  ipcMain.handle('app:info', ({ sender }) => ({
+    analysisHardware: nativeAnalysisHardware(),
+    windowId: sender.id,
+    moduleWindow: moduleWindowManager.info(sender),
     version: app.getVersion(),
     platform: 'electron',
     userDataPath: userData(),
@@ -1190,12 +1257,17 @@ function registerIpc(): void {
     readOnlyOpen = on
     if (on && app.isPackaged) mainWindow?.webContents.closeDevTools()
   })
-  ipcMain.handle('app:shortcutCapture', (_e, active: unknown) => {
-    shortcutRecording = active === true
-    if (mainWindow) resetMenuShortcutState(mainWindow.webContents)
+  ipcMain.handle('app:shortcutCapture', ({ sender }, active: unknown) => {
+    if (active === true) shortcutRecording.add(sender.id)
+    else shortcutRecording.delete(sender.id)
+    resetMenuShortcutState(sender)
   })
   ipcMain.handle('app:setTextEditing', ({ sender }, state: unknown) => {
-    if (sender === mainWindow?.webContents && setTextEditing(sender, state))
+    if (
+      (sender === mainWindow?.webContents ||
+        moduleWindowManager.allowed(sender, 'app:setTextEditing')) &&
+      setTextEditing(sender, state)
+    )
       resetMenuShortcutState(sender)
   })
   ipcMain.handle('app:viewZoom', ({ sender }, action: unknown) => {
@@ -1217,7 +1289,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('project:open', async () => {
-    const r = await dialog.showOpenDialog(mainWindow!, {
+    const r = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
       properties: ['openFile'],
       filters: [
         { name: 'Qonlang project', extensions: ['json', 'csv'] },
@@ -1241,9 +1313,28 @@ function registerIpc(): void {
     }
   })
 
-  ipcMain.handle('project:saveAs', async (_e, suggestedName: string) => {
-    const r = await dialog.showSaveDialog(mainWindow!, {
-      defaultPath: join(app.getPath('documents'), suggestedName),
+  ipcMain.handle('prefs:chooseProjectDirectory', async () => {
+    const prefs = await getPrefs()
+    const result = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
+      defaultPath:
+        typeof prefs.defaultProjectDirectory === 'string' &&
+        isAbsolute(prefs.defaultProjectDirectory)
+          ? prefs.defaultProjectDirectory
+          : app.getPath('documents'),
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  })
+  ipcMain.handle('project:saveAs', async (_e, suggestedName: string, sourcePath?: string) => {
+    const prefs = await getPrefs()
+    const source = typeof sourcePath === 'string' && fileStamps.has(sourcePath) ? sourcePath : null
+    const r = await dialog.showSaveDialog(getFocusedProjectWindow()!, {
+      defaultPath: await projectSaveDialogPath(
+        suggestedName,
+        source,
+        prefs.defaultProjectDirectory,
+        app.getPath('documents')
+      ),
       filters: [{ name: 'Qonlang project', extensions: ['json'] }]
     })
     return r.canceled || !r.filePath ? null : r.filePath
@@ -1264,7 +1355,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('project:exportFolder', async (_e, files: Record<string, string>) => {
-    const r = await dialog.showOpenDialog(mainWindow!, {
+    const r = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
       properties: ['openDirectory', 'createDirectory'],
       defaultPath: app.getPath('documents')
     })
@@ -1279,7 +1370,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('file:readText', async (_e, opts: { multiple: boolean; extensions: string[] }) => {
-    const r = await dialog.showOpenDialog(mainWindow!, {
+    const r = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
       properties: opts.multiple ? ['openFile', 'multiSelections'] : ['openFile'],
       filters: [
         { name: 'Text', extensions: opts.extensions.length ? opts.extensions : ['*'] },
@@ -1296,7 +1387,7 @@ function registerIpc(): void {
   ipcMain.handle(
     'file:readBinary',
     async (_e, opts: { multiple: boolean; extensions: string[] }) => {
-      const r = await dialog.showOpenDialog(mainWindow!, {
+      const r = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
         properties: opts.multiple ? ['openFile', 'multiSelections'] : ['openFile'],
         filters: [
           { name: 'Files', extensions: opts.extensions.length ? opts.extensions : ['*'] },
@@ -1312,7 +1403,7 @@ function registerIpc(): void {
   )
 
   ipcMain.handle('export:pdf', async (_e, html: string, suggestedName: string) => {
-    const r = await dialog.showSaveDialog(mainWindow!, {
+    const r = await dialog.showSaveDialog(getFocusedProjectWindow()!, {
       defaultPath: join(app.getPath('documents'), suggestedName),
       filters: [{ name: 'PDF', extensions: ['pdf'] }]
     })
@@ -1332,7 +1423,7 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('file:saveText', async (_e, suggestedName: string, content: string) => {
-    const r = await dialog.showSaveDialog(mainWindow!, {
+    const r = await dialog.showSaveDialog(getFocusedProjectWindow()!, {
       defaultPath: join(app.getPath('documents'), suggestedName)
     })
     if (r.canceled || !r.filePath) return false
@@ -1340,7 +1431,7 @@ function registerIpc(): void {
     return true
   })
   ipcMain.handle('file:saveBinary', async (_e, suggestedName: string, data: Uint8Array) => {
-    const r = await dialog.showSaveDialog(mainWindow!, {
+    const r = await dialog.showSaveDialog(getFocusedProjectWindow()!, {
       defaultPath: join(app.getPath('documents'), suggestedName)
     })
     if (r.canceled || !r.filePath) return false
@@ -1379,7 +1470,7 @@ function registerIpc(): void {
     mutateRecent,
     activity: projectActivity,
     chooseDirectory: async () => {
-      const result = await dialog.showOpenDialog(mainWindow!, {
+      const result = await dialog.showOpenDialog(getFocusedProjectWindow()!, {
         properties: ['openDirectory', 'createDirectory']
       })
       return result.canceled ? null : (result.filePaths[0] ?? null)
@@ -1424,20 +1515,34 @@ function registerIpc(): void {
     await fs.copyFile(src, join(fontsDir(), basename(file)))
     return true
   })
-  ipcMain.handle('fonts:download', async (_e, url: string, file: string) => {
-    await fs.mkdir(fontsDir(), { recursive: true })
-    const dest = join(fontsDir(), basename(file))
-    try {
-      await downloadTo(url, dest + '.part', (received, total) =>
-        mainWindow?.webContents.send('fonts:progress', { file, received, total })
-      )
-      await fs.rename(dest + '.part', dest)
-      return { ok: true }
-    } catch (e) {
-      await fs.rm(dest + '.part', { force: true })
-      return { ok: false, error: String(e) }
-    }
-  })
+  const fontDownloadKey = (file: string): string =>
+    'font:' + (process.platform === 'win32' ? basename(file).toLowerCase() : basename(file))
+  ipcMain.handle('fonts:cancelDownload', (event, file: string) =>
+    cancelDownload(fontDownloadKey(file), event.sender.id)
+  )
+  ipcMain.handle('fonts:download', (event, url: string, file: string) =>
+    runDownload(fontDownloadKey(file), event.sender, async (signal) => {
+      await fs.mkdir(fontsDir(), { recursive: true })
+      const dest = join(fontsDir(), basename(file)),
+        part = dest + '.' + randomUUID() + '.part'
+      try {
+        await downloadTo(
+          url,
+          part,
+          (received, total) => {
+            if (!event.sender.isDestroyed())
+              event.sender.send('fonts:progress', { file, received, total })
+          },
+          signal
+        )
+        signal.throwIfAborted()
+        await fs.rename(part, dest)
+        return { ok: true }
+      } finally {
+        await fs.rm(part, { force: true })
+      }
+    })
+  )
 
   // ── MCP ──
   ipcMain.handle('mcp:start', async (_e, port: number, token: string) => {
@@ -1490,10 +1595,21 @@ function registerIpc(): void {
   ipcMain.handle('plugins:dir', () => pluginsDir())
 
   ipcMain.handle('prefs:get', () => getPrefs())
+  ipcMain.handle('prefs:analysisBudget', (_event, update: unknown) =>
+    analysisPreferences.update(update)
+  )
+  ipcMain.handle('workspace:request', (_event, value: unknown) => {
+    if (!value || typeof value !== 'object') return null
+    const request = value as WorkspaceRequest
+    if (!['load', 'save'].includes(request.operation) || !validWorkspaceIdentity(request.identity))
+      return null
+    workspaceStore ??= new WorkspaceStore(join(userData(), 'workspaces'))
+    return workspaceStore.request(request)
+  })
   ipcMain.handle('prefs:set', async (_e, p: Prefs) => {
     if (!p || typeof p !== 'object') throw new Error('INVALID_PREFERENCES')
     const settings = normalizeShortcuts(p.shortcuts, process.platform === 'darwin')
-    await writeJson(prefsFile(), { ...p, shortcuts: settings })
+    await analysisPreferences.writePrefs({ ...p, shortcuts: settings })
     shortcutSettings = settings
     buildMenu()
   })
@@ -1529,10 +1645,22 @@ function registerIpc(): void {
     return shell.openExternal(safe)
   })
   ipcMain.handle('app:checkUpdate', () => checkUpdate())
-  ipcMain.handle('app:downloadUpdate', (_e, url: string, name: string, version?: string) =>
-    downloadUpdate(url, name, version)
+  ipcMain.handle('app:cancelDownloadUpdate', (event) => cancelDownload('update', event.sender.id))
+  ipcMain.handle('app:downloadUpdate', (event, url: string, name: string, version?: string) =>
+    runDownload('update', event.sender, (signal) => downloadUpdate(signal, url, name, version))
   )
-  ipcMain.handle('app:installUpdate', (_e, file: string) => installUpdate(file))
+  ipcMain.handle('app:installUpdate', async (_e, file: string) => {
+    const exits =
+      process.platform === 'win32' ||
+      (process.platform === 'darwin' && file.toLowerCase().endsWith('.zip') && canReplaceMacApp())
+    if (exits && !(await moduleWindowManager.prepareExit()))
+      return { ok: false, error: 'cancelled' }
+    try {
+      return await installUpdate(file)
+    } finally {
+      if (exits && !updateExitPending) await moduleWindowManager.resumeAfterExit()
+    }
+  })
 }
 
 /** 应用菜单：macOS 靠它提供 Cmd+C/V/Z、隐藏、退出；Windows / Linux 上被 autoHideMenuBar 隐藏，按 Alt 可见 */
@@ -1544,7 +1672,7 @@ function buildMenu(): void {
     label: nativeText['shortcut:' + id] ?? fallback,
     accelerator: applicationMenuAccelerator(id, shortcutSettings),
     registerAccelerator: false,
-    click: () => mainWindow?.webContents.send('menu', id)
+    click: () => getFocusedProjectWindow()?.webContents.send('menu', id)
   })
   if (isMac) {
     tpl.push({
@@ -1571,28 +1699,28 @@ function buildMenu(): void {
           label: N('save'),
           accelerator: applicationMenuAccelerator('save', shortcutSettings),
           registerAccelerator: false,
-          click: () => mainWindow?.webContents.send('menu', 'save')
+          click: () => getFocusedProjectWindow()?.webContents.send('menu', 'save')
         },
         {
           id: 'shortcut:saveAs',
           label: N('saveAs'),
           accelerator: applicationMenuAccelerator('saveAs', shortcutSettings),
           registerAccelerator: false,
-          click: () => mainWindow?.webContents.send('menu', 'saveAs')
+          click: () => getFocusedProjectWindow()?.webContents.send('menu', 'saveAs')
         },
         {
           id: 'shortcut:open',
           label: N('open'),
           accelerator: applicationMenuAccelerator('open', shortcutSettings),
           registerAccelerator: false,
-          click: () => mainWindow?.webContents.send('menu', 'open')
+          click: () => getFocusedProjectWindow()?.webContents.send('menu', 'open')
         },
         command('renameProject', 'Rename project'),
         command('copyProjectPath', 'Copy project path'),
         command('closeProject', 'Close project'),
         { type: 'separator' },
         isMac
-          ? { label: N('closeWindow'), click: () => mainWindow?.close() }
+          ? { label: N('closeWindow'), click: () => getFocusedProjectWindow()?.close() }
           : { role: 'quit', label: N('quit') }
       ]
     },
@@ -1669,7 +1797,7 @@ function buildMenu(): void {
         // 交给界面去开：正文里带上诊断信息（跟设置「关于」里的按钮一样）
         {
           label: N('reportIssue'),
-          click: () => mainWindow?.webContents.send('menu', 'reportIssue')
+          click: () => getFocusedProjectWindow()?.webContents.send('menu', 'reportIssue')
         },
         {
           label: 'GitHub',
@@ -1679,6 +1807,7 @@ function buildMenu(): void {
     }
   )
   Menu.setApplicationMenu(Menu.buildFromTemplate(tpl))
+  moduleWindowManager.removePeerMenus()
 }
 
 // 插件用自己的协议加载（CSP 里放行了 qnlplugin:）；要在 ready 之前登记
@@ -1722,4 +1851,10 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit()
+})
+app.on('before-quit', (event) => {
+  if (!updateExitPending && moduleWindowManager.interceptQuit) {
+    event.preventDefault()
+    void moduleWindowManager.beforeQuit()
+  }
 })

@@ -341,6 +341,7 @@
   $effect(() =>
     ui.reportView('morphemes', () => ({
       kind: 'morpheme',
+      multiple: multiIds.length > 1 ? '1' : '',
       lang: projectState.currentLanguageId,
       id: selectedId,
       mode,
@@ -655,6 +656,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (滚动表格用一个稳定的焦点接收上下键) -->
     <div
       class="table-wrap"
+      data-multiselect-active={multiIds.length > 1}
       use:navScroll={'morphemes'}
       tabindex="0"
       role="region"

@@ -1,12 +1,36 @@
 import type { DupPair } from '$lib/core/sentenceDedup'
 import { platform, DEFAULT_PREFS, type Prefs } from '$lib/platform'
 import { normalizeShortcuts } from '../../../../shared/shortcuts'
-import { i18n } from '$lib/i18n/index.svelte'
+import { i18n, t } from '$lib/i18n/index.svelte'
 import { applySkin } from '$lib/skin/apply'
 import { DEFAULT_SKIN, EMPTY_FONTS } from '$lib/skin/presets'
 import { cardHiddenBlocks, sizesFromScales } from '$lib/ui/cardBlocks'
 import { corpusTextSize } from '$lib/ui/corpusTextSize'
+import {
+  normalizeAnalysisHardware,
+  normalizeAnalysisPreferences,
+  resolveAnalysisBudget,
+  analysisHardwareKey,
+  configureAnalysisBudget,
+  type AnalysisHardware,
+  type AnalysisBudgetUpdate,
+  type AnalysisKey
+} from '$lib/core/analysisBudget'
+import { clearGlossCaches } from '$lib/engine/gloss'
 import { fontSizeMap } from '$lib/skin/fontSizes'
+import {
+  normalizeWorkspaceState,
+  normalizeWorkspaceTransfer,
+  type WorkspaceTransfer,
+  workspaceMemory,
+  decodeWorkspaceValue,
+  type WorkspaceIdentity,
+  type WorkspaceState,
+  type WorkspaceView,
+  type WorkspaceEditor
+} from '../../../../shared/workspace'
+import type { ModuleNavigation } from '../../../../shared/module-windows'
+import { workingEditor, workingScrolls, restoreWorkingDom } from '$lib/ui/workingDom'
 import {
   captureHistoryLocation,
   restoreHistoryField,
@@ -131,6 +155,7 @@ class UiState {
     view: PageView | null
     scroll: number
     history?: boolean
+    working?: boolean
   } | null>(null)
   /**
    * 页面状态记忆：离开页面时的筛选、排序、子页、选中项、测试台输入……回到这一页接着用。
@@ -139,6 +164,310 @@ class UiState {
   private memory: Partial<Record<Section, Record<string, unknown>>> = {}
   memo<T extends object>(section: Section): Partial<T> {
     return (this.memory[section] ??= {}) as Partial<T>
+  }
+  isModuleWindow = false
+  moduleRedirect: ((navigation: ModuleNavigation) => boolean) | null = null
+  workingReady: Promise<void> = Promise.resolve()
+  nextWorkingTransfer: WorkspaceTransfer | null = null
+  /** 子窗接收视图后才转移未保存的工作台草稿。打开期间继续编辑的草稿仍留在主窗。 */
+  releaseDetachedView(section: Section, sent?: WorkspaceTransfer): void {
+    if (this.isModuleWindow) return
+    const memo = this.memory[section]
+    if (sent?.benchJson !== undefined && JSON.stringify(memo?.bench ?? null) !== sent.benchJson)
+      return
+    if (section === this.section) {
+      const next =
+        this.previousSection && this.previousSection !== section
+          ? this.previousSection
+          : section === 'languages'
+            ? 'lexicon'
+            : 'languages'
+      this.go(next, { focusEditor: false })
+    }
+    if (memo && sent?.benchJson !== undefined) memo.bench = null
+  }
+  snapshotModuleView(section: Section): WorkspaceTransfer | undefined {
+    const position =
+      section === this.section ? this.captureWorkingView() : this.workingViews[section]
+    if (!position) return undefined
+    const transfer: WorkspaceTransfer = { position }
+    if (section === 'corpus' || section === 'phrasebook') {
+      const json = JSON.stringify(this.memory[section]?.bench ?? null)
+      if (json.length > 16000000) throw Error('WORKSPACE_DRAFT_TOO_LARGE')
+      transfer.benchJson = json
+    }
+    return transfer
+  }
+  moduleDraftConflict(section: Section, source: unknown, includeEmpty = false): boolean {
+    const transfer = normalizeWorkspaceTransfer(section, source)
+    if (!transfer?.benchJson || transfer.benchJson === 'null') return false
+    const existing = this.memory[section]?.bench ?? null
+    if (existing === null) return includeEmpty && this.section === section
+    try {
+      return JSON.stringify(existing) !== transfer.benchJson
+    } catch {
+      return true
+    }
+  }
+  acceptModuleView(
+    section: Section,
+    source: unknown,
+    options: { activate?: boolean } = {}
+  ): boolean {
+    const transfer = normalizeWorkspaceTransfer(section, source)
+    if (!transfer) return false
+    if (options.activate === false) {
+      if (this.moduleDraftConflict(section, transfer, true)) return false
+      if (this.section === section || this.memory[section]?.bench) return true
+    }
+    if (options.activate !== false) {
+      this.workingGeneration++
+      this.workingInteractions++
+      this.workingHydrating = false
+    }
+    const memory: Record<string, unknown> = {}
+    for (const [key, value] of Object.entries(transfer.position.memory))
+      memory[key] = decodeWorkspaceValue(value)
+    if (transfer.benchJson !== undefined)
+      memory.bench = JSON.parse(transfer.benchJson) ?? this.memory[section]?.bench ?? null
+    this.memory[section] = memory
+    this.workingViews[section] = transfer.position
+    if (transfer.position.editor) {
+      this.workingEditors[section] = transfer.position.editor
+      this.workingEditorKeys[section] = JSON.stringify([
+        transfer.position.view?.id ?? null,
+        transfer.position.view?.glyph ?? null
+      ])
+    } else {
+      delete this.workingEditors[section]
+      delete this.workingEditorKeys[section]
+    }
+    if (options.activate !== false) {
+      this.pluginPage = null
+      this.applyWorkingView(section, true)
+    }
+    this.saveWorkingStateSoon()
+    return true
+  }
+  private workingIdentity: WorkspaceIdentity | null = null
+  private workingViews: WorkspaceState['views'] = {}
+  private workingEditors: Partial<Record<Section, WorkspaceEditor>> = {}
+  private workingOwners = new WeakMap<Element, { section: Section; key: string }>()
+  private workingEditorKeys: Partial<Record<Section, string>> = {}
+  private workingViewKey(section: Section): string {
+    const view = this.currentView(section)
+    return JSON.stringify([view?.id ?? null, view?.glyph ?? null])
+  }
+  private workingTimer: ReturnType<typeof setTimeout> | null = null
+  private workingGeneration = 0
+  private workingInteractions = 0
+  private workingHydrating = false
+  private workingErrorShown = false
+  nextWorkingSection: Section | null = null
+  markWorkingInteraction(): void {
+    this.workingInteractions++
+    this.saveWorkingStateSoon()
+  }
+  markWorkingFocus(element: Element): void {
+    this.workingOwners.set(element, {
+      section: this.section,
+      key: this.workingViewKey(this.section)
+    })
+    this.rememberWorkingEditor(element)
+  }
+  rememberWorkingEditor(element: Element): void {
+    const owner = this.workingOwners.get(element),
+      section = owner?.section ?? this.section
+    const editor = workingEditor(element)
+    if (editor) {
+      this.workingEditors[section] = editor
+      this.workingEditorKeys[section] = owner?.key ?? this.workingViewKey(section)
+    }
+    this.saveWorkingStateSoon()
+  }
+  private captureWorkingView(): WorkspaceView {
+    const location = this.captureHistoryLocation(),
+      previous = this.workingViews[this.section]
+    const active = typeof document === 'undefined' ? null : document.activeElement
+    const owner = active ? this.workingOwners.get(active) : undefined
+    const key = this.workingViewKey(this.section)
+    const editor =
+      active && (owner === undefined || (owner.section === this.section && owner.key === key))
+        ? workingEditor(active)
+        : null
+    const same =
+      previous?.view?.id === location.view?.id && previous?.view?.glyph === location.view?.glyph
+    const view: WorkspaceView = {
+      view: location.view,
+      languageId: location.languageId,
+      search: this.search,
+      scroll: location.scroll,
+      inspectorOpen: this.inspectorOpen,
+      inspectorScroll: location.inspectorScroll,
+      editor:
+        editor ??
+        (this.workingEditorKeys[this.section] === key ? this.workingEditors[this.section] : null) ??
+        (same ? (previous?.editor ?? null) : null),
+      scrolls: typeof document === 'undefined' ? [] : workingScrolls(),
+      memory: workspaceMemory(this.section, this.memory[this.section] ?? {})
+    }
+    if (view.view?.multiple === '1') {
+      const key = this.section === 'script' ? 'glyph' : 'id'
+      view.view = { ...view.view, [key]: null }
+      view.memory[this.section === 'script' ? 'selectedGlyph' : 'selectedId'] = null
+      view.editor = null
+    }
+    if (typeof document !== 'undefined' && this.section === 'settings') {
+      const main = document.querySelector<HTMLElement>('[data-working-scroll="shell-main"]'),
+        items = [...document.querySelectorAll<HTMLElement>('[data-settings-section]')]
+      const anchor = main
+        ? (items
+            .filter(
+              (item) => item.getBoundingClientRect().top <= main.getBoundingClientRect().top + 45
+            )
+            .at(-1) ?? items[0])
+        : null
+      if (anchor && main)
+        view.view = {
+          ...(view.view ?? {}),
+          settingsAnchor: anchor.dataset.settingsSection!,
+          settingsOffset: String(
+            anchor.getBoundingClientRect().top - main.getBoundingClientRect().top
+          )
+        }
+    }
+    this.workingViews[this.section] = view
+    return view
+  }
+  saveWorkingStateSoon(): void {
+    if (!this.workingIdentity || this.workingHydrating) return
+    if (this.workingTimer) clearTimeout(this.workingTimer)
+    this.workingTimer = setTimeout(() => {
+      this.workingTimer = null
+      void this.flushWorkingState()
+    }, 350)
+  }
+  flushWorkingState(): Promise<void> {
+    if (this.workingTimer) clearTimeout(this.workingTimer)
+    this.workingTimer = null
+    const identity = this.workingIdentity
+    if (!identity || this.workingHydrating) return Promise.resolve()
+    const state: WorkspaceState = {
+      version: 1,
+      projectId: identity.projectId,
+      section: this.section,
+      views: { [this.section]: this.captureWorkingView() }
+    }
+    return platform
+      .workspace({ operation: 'save', identity, state, positionOnly: this.isModuleWindow })
+      .then((ok) => {
+        if (ok === false) throw Error('WORKSPACE_SAVE_FAILED')
+      })
+      .catch(() => {
+        if (!this.workingErrorShown) {
+          this.workingErrorShown = true
+          this.error(t('moduleWindows.positionSaveFailed'))
+        }
+      })
+  }
+  async retargetWorkingState(identity: WorkspaceIdentity): Promise<void> {
+    await this.flushWorkingState()
+    this.workingIdentity = identity
+    const state: WorkspaceState = {
+      version: 1,
+      projectId: identity.projectId,
+      section: this.section,
+      views: { ...this.workingViews, [this.section]: this.captureWorkingView() }
+    }
+    await platform
+      .workspace({ operation: 'save', identity, state, positionOnly: this.isModuleWindow })
+      .catch(() => false)
+  }
+  attachWorkingState(identity: WorkspaceIdentity): Promise<void> {
+    const task = this.hydrateWorkingState(identity)
+    this.workingReady = task
+    return task
+  }
+  private async hydrateWorkingState(identity: WorkspaceIdentity): Promise<void> {
+    this.workingIdentity = identity
+    const preferred = this.nextWorkingSection,
+      transfer = this.nextWorkingTransfer
+    this.nextWorkingSection = null
+    this.nextWorkingTransfer = null
+    if (this.isModuleWindow && preferred) this.section = preferred
+    const generation = ++this.workingGeneration,
+      interactions = this.workingInteractions
+    const loaded = await platform.workspace({ operation: 'load', identity }).catch(() => null)
+    if (generation !== this.workingGeneration || this.workingIdentity !== identity) return
+    let state = normalizeWorkspaceState(loaded, identity.projectId)
+    if (preferred && transfer) {
+      const incoming = normalizeWorkspaceTransfer(preferred, transfer)
+      if (incoming)
+        state = {
+          version: 1,
+          projectId: identity.projectId,
+          section: preferred,
+          ...state,
+          views: { ...state?.views, [preferred]: incoming.position }
+        }
+    }
+    if (!state) {
+      if (preferred) this.section = preferred
+      return
+    }
+    this.workingViews = state.views
+    for (const [section, view] of Object.entries(state.views)) {
+      if (!view || (interactions !== this.workingInteractions && section === this.section)) continue
+      const memory: Record<string, unknown> = {}
+      for (const [key, value] of Object.entries(view.memory))
+        memory[key] = decodeWorkspaceValue(value)
+      this.memory[section as Section] = memory
+      if (view.editor) {
+        this.workingEditors[section as Section] = view.editor
+        this.workingEditorKeys[section as Section] = JSON.stringify([
+          view.view?.id ?? null,
+          view.view?.glyph ?? null
+        ])
+      }
+    }
+    if (interactions !== this.workingInteractions) return
+    if (preferred && transfer?.benchJson !== undefined)
+      this.memory[preferred]!.bench = JSON.parse(transfer.benchJson)
+    this.workingHydrating = true
+    this.applyWorkingView(preferred ?? state.section, true)
+    queueMicrotask(() => {
+      if (generation === this.workingGeneration) this.workingHydrating = false
+    })
+  }
+  private applyWorkingView(section: Section, remount = false, focusEditor = true): void {
+    const saved = this.workingViews[section]
+    this.section = section
+    if (!saved) {
+      this.search = ''
+      this.restoreReq = null
+      return
+    }
+    const view = saved.view ? { ...saved.view } : null
+    if (view?.kind && view.id && this.navAccess && !this.navAccess.exists(view.kind, view.id))
+      view.id = null
+    const lang = saved.languageId
+    if (this.navAccess && (lang === null || this.navAccess.exists('language', lang)))
+      this.navAccess.setLanguage(lang)
+    if (view && 'lang' in view) view.lang = this.navAccess?.getLanguage() ?? null
+    this.quiet()
+    this.search = saved.search
+    this.inspectorOpen = saved.inspectorOpen
+    this.restoreReq = { section, view, scroll: saved.scroll, working: true }
+    this.scrolls[section] = saved.scroll
+    if (remount) this.pageNonce++
+    const generation = ++this.historyRestoreGeneration
+    if (typeof document !== 'undefined')
+      restoreWorkingDom(
+        { ...saved, view },
+        () => this.section === section && generation === this.historyRestoreGeneration,
+        { focus: focusEditor }
+      )
+    if (typeof document !== 'undefined') this.restoreScroll(section, saved.scroll)
   }
   /** 这一页上次离开时主列表滚到哪 */
   lastScroll(section: Section): number {
@@ -159,6 +488,13 @@ class UiState {
     )
     if (this.restoreReq?.section === section && this.restoreReq.view)
       this.restoreReq = { ...this.restoreReq, view: { ...this.restoreReq.view, [viewKey]: null } }
+    const working = this.workingViews[section]
+    if (working) {
+      if (working.view) working.view = { ...working.view, [viewKey]: null }
+      working.memory[memoryKey] = null
+      working.editor = null
+      delete this.workingEditors[section]
+    }
   }
   /** 这次进页面是「返回」带来的：滚动交给 takeRestore，页面自己不另外恢复 */
   restoring(section: Section): boolean {
@@ -166,6 +502,14 @@ class UiState {
   }
 
   resetHistory(): void {
+    if (this.workingTimer) clearTimeout(this.workingTimer)
+    this.workingTimer = null
+    this.workingIdentity = null
+    this.workingViews = {}
+    this.workingEditors = {}
+    this.workingEditorKeys = {}
+    this.workingGeneration++
+    this.workingHydrating = false
     this.navHistory = []
     this.previousSection = null
     this.views = {}
@@ -210,6 +554,7 @@ class UiState {
       : undefined
     const prev = this.views[section]
     this.views[section] = view
+    if (section === this.section) this.saveWorkingStateSoon()
     if (section !== this.section || !prev || sameView(prev, view)) return cleanup
     if (performance.now() < this.quietUntil) return cleanup
     this.push({ section, view: prev, scroll: this.scrolls[section] ?? 0, search: this.search })
@@ -218,6 +563,7 @@ class UiState {
   /** 主列表滚到哪（navScroll 动作报上来） */
   noteScroll(section: Section, top: number): void {
     this.scrolls[section] = top
+    if (section === this.section) this.saveWorkingStateSoon()
   }
   back(): void {
     while (this.navHistory.length) {
@@ -247,7 +593,7 @@ class UiState {
   }
   takeRestore(
     section: Section
-  ): { view: PageView | null; scroll: number; history?: boolean } | null {
+  ): { view: PageView | null; scroll: number; history?: boolean; working?: boolean } | null {
     const r = this.restoreReq
     if (!r || r.section !== section) return null
     this.restoreReq = null
@@ -277,31 +623,33 @@ class UiState {
   pluginPage = $state<string | null>(null)
   /** 打开插件注册的页面 */
   goPlugin(id: string): void {
+    if (this.moduleRedirect?.({ section: this.section, pluginId: id })) return
     if (this.pluginPage === id) return
     this.push(this.snapshot())
     this.quiet()
     this.search = ''
     this.pluginPage = id
   }
-  go(s: Section): void {
+  go(s: Section, options: { focusEditor?: boolean } = {}): void {
+    if (this.moduleRedirect?.({ section: s })) return
     this.pluginPage = null
     if (s === this.section) {
       // 再点一次当前页的导航按钮：皮肤、设置回到上一个页面；语言、词库这些模块停在原地不动
       if (TOGGLE_BACK_SECTIONS.has(s) && this.previousSection && this.previousSection !== s) {
+        void this.flushWorkingState()
         this.push(this.snapshot())
         this.quiet()
         const back = this.previousSection
         this.previousSection = s
-        this.search = ''
-        this.section = back
+        this.applyWorkingView(back)
       }
       return
     }
+    void this.flushWorkingState()
     this.push(this.snapshot())
     this.quiet()
-    this.search = ''
     this.previousSection = this.section
-    this.section = s
+    this.applyWorkingView(s, false, options.focusEditor)
   }
   /**
    * 图文引导带着切界面：不记进「返回」历史，讲完由引导自己恢复。
@@ -309,6 +657,7 @@ class UiState {
    * 没提到的（选中的对象、当前语言）保持原样。
    */
   tourGo(section: Section, view?: PageView | null): void {
+    if (this.moduleRedirect?.({ section })) return
     this.pluginPage = null
     this.quiet()
     if (this.section !== section) this.section = section
@@ -331,6 +680,7 @@ class UiState {
     )
   }
   restoreHistoryLocation(location: HistoryLocation): void {
+    if (this.moduleRedirect?.({ section: location.section, location })) return
     this.push(this.snapshot())
     this.quiet()
     this.pluginPage = null
@@ -430,6 +780,16 @@ class UiState {
    * 「返回」才回得到原来那门语言。
    */
   jump(section: Section, kind: string, id: string, languageId?: string | null, sub?: string): void {
+    if (
+      this.moduleRedirect?.({
+        section,
+        target: { kind, id, languageId, sub },
+        ...(section === 'lexicon' && kind === 'new' && this.lexemeDraft
+          ? { lexemeDraft: { definition: { ...this.lexemeDraft.definition } } }
+          : {})
+      })
+    )
+      return
     this.push(this.snapshot())
     this.quiet()
     if (languageId !== undefined && this.navAccess && languageId !== this.navAccess.getLanguage())
@@ -457,6 +817,55 @@ class UiState {
   }
   prefs = $state<Prefs>({ ...DEFAULT_PREFS })
   prefsLoaded = $state(false)
+  analysisHardware = $state<AnalysisHardware>(normalizeAnalysisHardware(null))
+  analysis = $state(resolveAnalysisBudget({}, this.analysisHardware))
+  analysisPreferenceRevision = $state(0)
+  private analysisListening = false
+  private applyAnalysisPreferences(value: unknown): void {
+    const prefs = normalizeAnalysisPreferences(value),
+      resolved = resolveAnalysisBudget(prefs, this.analysisHardware)
+    const changed =
+      JSON.stringify(this.prefs.analysisBudget ?? {}) !== JSON.stringify(prefs) ||
+      JSON.stringify(this.analysis) !== JSON.stringify(resolved)
+    this.prefs.analysisBudget = prefs
+    this.analysis = resolved
+    if (configureAnalysisBudget(resolved.values)) clearGlossCaches()
+    if (changed) this.analysisPreferenceRevision++
+  }
+  private async loadAnalysisPreferences(): Promise<void> {
+    let hardware: unknown = null
+    try {
+      hardware = (await platform.info?.())?.analysisHardware
+    } catch {
+      /* 旧平台没有硬件资料时使用保守推荐。 */
+    }
+    this.analysisHardware = normalizeAnalysisHardware(hardware)
+    if (!this.analysisListening) {
+      platform.onAnalysisBudgetChange?.((value) => this.applyAnalysisPreferences(value))
+      this.analysisListening = true
+    }
+    const revision = this.analysisPreferenceRevision,
+      prefs = await platform.getPrefs()
+    if (revision === this.analysisPreferenceRevision)
+      this.applyAnalysisPreferences(prefs.analysisBudget)
+  }
+  async setAnalysisBudget(
+    key: AnalysisKey,
+    value: number | null,
+    confirmed = false
+  ): Promise<void> {
+    const update: AnalysisBudgetUpdate = {
+      key,
+      value,
+      ...(confirmed && value !== null
+        ? { approval: { value, hardware: analysisHardwareKey(this.analysisHardware) } }
+        : {})
+    }
+    this.applyAnalysisPreferences(await platform.updateAnalysisBudget(update))
+  }
+  async restoreAnalysisBudget(): Promise<void> {
+    this.applyAnalysisPreferences(await platform.updateAnalysisBudget({ key: 'all', value: null }))
+  }
   toasts = $state<Toast[]>([])
   /** 系统是否为深色（跟随系统时用） */
   systemDark = $state(false)
@@ -530,32 +939,43 @@ class UiState {
     // 自己翻的界面语言要先交给 i18n，下一行按 prefs.locale 切过去时才认得它
     i18n.setCustomLocales($state.snapshot(this.prefs.uiLocales))
     i18n.locale = this.prefs.locale
+    await this.loadAnalysisPreferences()
     this.prefsLoaded = true
     this.applyTheme()
   }
 
-  /** 耗时操作的进度；null 表示没有正在跑的任务 */
   progress = $state<{ label: string; done: number; total: number } | null>(null)
-  /**
-   * 分批跑一个长任务，中间让出线程好让进度条画出来。
-   * each 抛错时进度条也会收掉。
-   */
-  async runProgress<T>(
+  private progressController: AbortController | null = null
+  cancelProgress(): void {
+    this.progressController?.abort()
+  }
+  /** 一次只接受一个前台长任务。取消与失败均丢弃暂存结果。 */
+  async withProgress<T>(
     label: string,
-    items: readonly T[],
-    each: (item: T, i: number) => void,
-    chunk = 25
-  ): Promise<void> {
-    this.progress = { label, done: 0, total: items.length }
+    total: number,
+    work: (signal: AbortSignal, report: (done: number) => void) => Promise<T>,
+    lifetime?: AbortSignal
+  ): Promise<T | null> {
+    if (this.progressController || lifetime?.aborted) return null
+    const controller = new AbortController()
+    const abort = (): void => controller.abort()
+    lifetime?.addEventListener('abort', abort, { once: true })
+    this.progressController = controller
+    const update = (done: number): void => {
+      if (!controller.signal.aborted) this.progress = { label, done, total }
+    }
+    update(0)
     try {
-      for (let i = 0; i < items.length; i++) {
-        each(items[i], i)
-        if (i % chunk === chunk - 1 || i === items.length - 1) {
-          this.progress = { label, done: i + 1, total: items.length }
-          await new Promise((r) => setTimeout(r, 0))
-        }
-      }
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      controller.signal.throwIfAborted()
+      const result = await work(controller.signal, update)
+      return controller.signal.aborted ? null : result
+    } catch (error) {
+      if (!controller.signal.aborted) this.error(String(error))
+      return null
     } finally {
+      lifetime?.removeEventListener('abort', abort)
+      this.progressController = null
       this.progress = null
     }
   }

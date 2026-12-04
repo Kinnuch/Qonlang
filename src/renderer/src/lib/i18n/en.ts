@@ -3,6 +3,125 @@ import type zh from './zh'
 type Dict = typeof zh
 
 const en: Dict = {
+  sourceOrtho: {
+    label: 'Source orthography',
+    showPronunciation: 'Show the pronunciation for {name}',
+    atomic: 'Atomic unit',
+    atomicHint: 'Leave blank to keep the internal symbol as one unit'
+  },
+  gpuAnalysis: {
+    toggle: 'GPU acceleration for segmentation',
+    balance: 'Balance CPU and GPU',
+    unavailable: 'No hardware WebGPU adapter available',
+    detecting: 'Detecting graphics adapter…',
+    cpuBest: 'Calibration found the CPU faster across the tested workloads.',
+    threshold: 'Calibration uses the GPU from {n} candidate spans.',
+    failed: 'GPU calibration could not finish.'
+  },
+  analysisBudget: {
+    title: 'Analysis settings',
+    cores: 'Logical cores: {n}',
+    parallelism: 'Available parallelism: {n}',
+    memory: 'Total memory: {n} GiB',
+    freeMemory: 'Currently free: {n} GiB',
+    unknown: 'Unavailable',
+    browserHardware:
+      'Browsers may expose only core counts and approximate memory. Missing information uses conservative recommendations.',
+    recommendationHint:
+      'Recommendations use this device’s CPU and memory as a conservative starting point, not a guarantee for every project.',
+    restoreAll: 'Restore all to automatic',
+    restoreOne: 'Restore this automatic value',
+    recommended: 'Recommended: {n}',
+    automatic: 'Automatic',
+    manual: 'Manual',
+    warning:
+      'This exceeds the recommended configuration. This value may cause stuttering or unresponsiveness during analysis. Are you sure?',
+    needsConfirmation:
+      'This value has not been confirmed on the current hardware. The recommended value is being used; adjust and confirm again.',
+    protection:
+      'These are local preferences, outside the project. New budgets apply to the next analysis. Exact whole words, stored forms, confirmed analyses and complete lexicon searches are preserved independently of guessing limits.',
+    confirmTitle: 'Confirm increasing {name}',
+    saveFailed: 'Could not save analysis settings: {message}',
+    searchProgress: 'Searching {done}/{total} entries…',
+    searchFailed: 'Search failed: {message}',
+    beam: 'Segmentation beam width',
+    beamHint:
+      'Maximum segmentation states retained at each character position. More states retain more ambiguity and use more time and memory.',
+    wordLength: 'Maximum word length for splitting',
+    wordLengthHint:
+      'Counted in Unicode code points, including combining marks. Longer words still receive exact whole-word lookup, without internal segmentation.',
+    pieces: 'Maximum pieces per split',
+    piecesHint:
+      'Maximum pieces in an automatically proposed split. Manual segmentation and confirmed results are not rewritten.',
+    candidates: 'Guessed split candidates',
+    candidatesHint:
+      'Limits automatically enumerated segmentations. Exact homographs and senses, stored forms and confirmed analyses are kept separately.',
+    virtualForms: 'Virtual inflection budget',
+    virtualFormsHint:
+      'Maximum unstored paradigm slots attempted per language index. Stored headwords, stems and inflections remain fully searchable.',
+    searchBatch: 'Lexicon search batch',
+    searchBatchHint:
+      'Entries checked before yielding the interface thread. Smaller batches yield more often; every batch is scanned, so final matches are not truncated.'
+  },
+  soundDefinitionScope: {
+    globalHeading: 'General classes',
+    addDefinition: 'Add general class or feature',
+    addLocal: 'Add temporary class or feature',
+    chooseKind: 'Choose what to create',
+    classKind: 'Class',
+    featureKind: 'Feature',
+    localHeading: 'Temporary classes',
+    globalHint:
+      'This language’s general classes and features are available to its orthographies, sound changes, paradigms, script rules and allomorph environments. Other languages are unaffected. A rule text can override a definition locally.',
+    localHint:
+      'Temporary classes and features belong only to this rule text. They do not change general definitions or affect another rule set, orthography or direction panel. Classes apply throughout the text; a feature overrides the same-name positive or negative side from its declaration line onward. An inline class such as [ptk] belongs to one expression and creates no named item.',
+    membersHint:
+      'Separate members with spaces or commas; ph is one complete member. Positive and negative sides can be listed separately. An undefined side is the complement of the other; an explicitly empty side matches nothing.',
+    invalidName:
+      'Start the name with a letter; omit whitespace, brackets, comment and escape symbols.',
+    duplicateFeature:
+      'A general feature with this name and sign already exists. Edit it or choose another name.',
+    removedFeature: 'Removed general feature {name}',
+    localFeatureLine:
+      'Declared on line {line}, effective from that line onward. Editing keeps its original position.',
+    empty: 'No general classes or features yet.'
+  },
+  moduleWindows: {
+    draftConflictTitle: 'This module has another workbench draft',
+    draftConflictBody:
+      'The main window has different workbench content. Replacing it discards its draft that has not been added to the corpus or phrasebook. Use this window’s draft?',
+    replaceDraft: 'Use this draft; discard main draft',
+    closeDraftBody:
+      'This module is already open in the main window. Dock to keep this window’s workbench draft, or explicitly discard this draft and close.',
+    discardDraft: 'Discard this draft and close',
+    dock: 'Dock in main window',
+    detach: 'Detach into a new window',
+    dropToDock: 'Release to return to this module in the main window',
+    dragTitle: 'Drag this title to dock in the main window or move this window.',
+    dockFailed: 'Could not dock this module. Its window and changes are preserved.',
+    navigate: 'Go to this module',
+    open: 'Open this module in a new window',
+    conflictTitle: 'Another window also edited this field',
+    conflictBody:
+      'Your input is preserved. Keep this window’s changes, or discard all its unsynced changes and use the latest content.',
+    keepMine: 'Keep my changes',
+    useLatest: 'Use latest content',
+    disconnected: 'Disconnected from the main window',
+    recoveryBody:
+      'This window’s content is preserved. Export a recovery copy before closing. This window is temporarily read-only.',
+    recovery: 'Export recovery copy',
+    syncStopped: 'Window synchronization paused. Keep the window open and export a recovery copy.',
+    openFailed: 'Could not open the module window.',
+    unsyncedTitle: 'This window has unsynced changes',
+    unsyncedClose: 'Export a recovery copy, or explicitly discard these changes before closing.',
+    positionSaveFailed: 'Could not save your working position. Check local storage.'
+  },
+  ruleEditing: {
+    dragHint:
+      'Drag a group heading to move the complete simultaneous group. Comment lines can also be dragged. Drop a rule before the heading, inside the group, or above its end line to place it before, within, or at the end of the group. Hold near the scrolling list’s top or bottom edge to scroll automatically.',
+    intersectionHint:
+      'A feature bracket immediately after a named class filters the same complete member: V[+back] matches only members of V with the back feature. Long-named and numbered classes also work. Define the feature first; an undefined feature or an empty intersection matches nothing. For two adjacent units, write V.[+back]; the separator dot is not output.'
+  },
   paradigmTools: {
     deriveDone: 'Wrote {n} forms, kept {kept}, removed {removed}; affected {words} entries.',
     preset: 'Preset',
@@ -803,6 +922,7 @@ const en: Dict = {
     imported: 'Imported with “{name}”'
   },
   welcome: {
+    faq: 'FAQ',
     title: 'Start',
     newProject: 'New project',
     openProject: 'Open project',
@@ -846,9 +966,9 @@ const en: Dict = {
     galleryNext: 'Next',
     exampleDesc: {
       aelith:
-        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Temporary classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo.',
+        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Inline classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo. Detach a module or return it to the main window. Compare a general feature with an override in the current rule set.',
       tsahun:
-        'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Temporary classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Compare pitch overbars, inline contours and appended IPA tone letters for the existing five tones. Practice pinning a hover card; see Aelith for the multi-component exercise. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo.'
+        'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Inline classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Compare pitch overbars, inline contours and appended IPA tone letters for the existing five tones. Practice pinning a hover card; see Aelith for the multi-component exercise. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo. Detach a module or return it to the main window. Analysis settings shows recommended segmentation and search values for this device.'
     },
     coffee: 'Buy me a coffee',
     changelog: 'Changelog',
@@ -1068,7 +1188,7 @@ const en: Dict = {
     moveDown: 'Move down',
     dragHint: 'Drag a rule onto another stage, or in front of another rule',
     hits: '{n} hits',
-    classes: 'Classes',
+    classes: 'Temporary classes',
     digraphs: 'Digraphs',
     addClass: 'Add class',
     addDigraph: 'Add digraph',
@@ -2727,7 +2847,7 @@ const en: Dict = {
     search: 'Search phonemes or classes',
     tabs: {
       phonemes: 'Phonemes',
-      classes: 'Classes',
+      classes: 'General classes',
       orthography: 'Orthography',
       syllable: 'Syllables & prosody',
       phonotactics: 'Phonotactics & generator'
@@ -2745,10 +2865,11 @@ const en: Dict = {
     newDimension: 'New dimension',
     inferFeatures: 'Re-infer from IPA charts',
     graphemes: 'Spelling per orthography',
-    classesHint: 'Usable in rules; list members directly or generate them from features.',
+    classesHint:
+      'This language’s general classes and features are available to its orthographies, sound changes, paradigms, script rules and allomorph environments. Other languages are unaffected. A rule text can override a definition locally.',
     quickClasses: 'Create C / V',
     addClass: 'Add class',
-    noClasses: 'No classes yet.',
+    noClasses: 'No general classes or features yet.',
     removedClass: 'Deleted sound class “{name}”',
     byFeature: 'By feature:',
     dimension: 'Dimension',
@@ -3560,6 +3681,10 @@ const en: Dict = {
     importBad: 'Not an interface translation file',
     untitled: 'Untitled translation',
     groups: {
+      analysisBudget: 'Analysis settings',
+      soundDefinitionScope: 'Class and feature scope',
+      settingsSections: 'Settings sections and home',
+      ruleEditing: 'Rule dragging and intersections',
       paradigmTools: 'Assigned paradigms',
       compoundWholeRules: 'Whole-word sound changes',
       evolvePosLabels: 'Part-of-speech names',
@@ -3774,6 +3899,19 @@ const en: Dict = {
     language: 'Language {n}',
     columnsHint:
       'Definition languages follow Settings → Entry definition display languages. Legacy mode restores previous column choices.'
+  },
+  settingsSections: {
+    project: 'Project settings',
+    general: 'General settings',
+    analysis: 'Analysis settings',
+    extensions: 'MCP and plugins',
+    shortcuts: 'Shortcuts',
+    other: 'Other settings',
+    folders: 'Folder view',
+    directory: 'Default project save folder',
+    documents: 'System Documents folder',
+    choose: 'Choose folder',
+    resetDirectory: 'Reset'
   },
   settings: {
     scriptShowSpaces: 'Keep spaces in constructed-script output',

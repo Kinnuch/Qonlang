@@ -1,12 +1,21 @@
 # Changelog
 
-## 1.1.6 · unreleased
+## 1.2.0 · 2026-12-04
 
-- Font import distinguishes glyphs by glyph ID, keeps Unicode aliases together, and can preview and use unencoded ligatures and alternate glyphs.
-- Project undo and redo return to the affected module and record, restoring the field and scroll position where available.
-- Compound creation can apply sound changes to the joined form. Bulk sound-change derivation displays part-of-speech names. Relation graphs combine equivalent edges from etymology and explicit relations.
-- Update an existing example from the translation workbench. Each script line in the Leipzig plain-text preview uses its own font.
-- Bulk paradigm derivation offers three ways to retain previous forms. Selected entries support bulk inflection-row changes. Parts of speech can have multiple default paradigms, their order in an entry can be changed by dragging, and tables show the variant in the header.
+- On desktop, drag a module out of the sidebar or use its context menu to open a separate window with search and editing controls. Dock it to return directly to that module in the main window. Switching modules and reopening a project restore your working position, including the document caret, selection and scroll. If two windows have different translation drafts, you can keep or replace the main draft.
+- Project Undo and Redo navigate to the affected module and record, restoring the edited field and position where possible.
+- Font import now identifies glyphs by ID and keeps alternate Unicode encodings as aliases. OpenType ligatures and alternate glyphs without their own code points can be previewed and selected.
+- In Phonology, General classes holds the language’s shared classes and features. In Orthography and Sound changes, Add temporary class or feature opens a type chooser for the current rule panel. Use `V[+back]` to take the intersection of a class and a feature, or list an inline class directly as `[ptk]`.
+- A multigraph can have an empty spelling. For example, `|ts` treats the internal sequence `ts` as one sound-change unit and restores its spelling in the output. Drag rules, simultaneous groups and interlinear comments to reorder them. Drop before a group, into an empty group or at the end of a group. Dragging near an edge scrolls the list.
+- Compound creation can apply a sound change to the entire joined form. Bulk sound-change derivation shows part-of-speech names. Relation graphs combine equivalent edges from etymology and explicit relations.
+- Bulk paradigm derivation can keep all old forms, replace matching ones or replace all previous forms for that paradigm. Add or remove inflection rows across selected entries. A part of speech can have several default paradigms, all visible in the by-part-of-speech view and reorderable by dragging.
+- Inflection cells are horizontally and vertically centered. A smaller, bold, left-aligned caption above the table shows the paradigm name and, when multiple variants exist, the variant name. The part-of-speech binding list shows up to eight rows, with checked items first and Apply to all words below. Test-bench matches show the language and assigned historical stage.
+- Batch paradigm generation and consistency checks reuse computation and run in the background. Cancel paradigm derivation, consistency checks, bulk sound-change previews and writes, font downloads and update downloads from their progress controls.
+- Choose which orthography readings appear on each entry. A sentence can specify its source orthography, defaulting to the primary one. Other source spellings are converted to the lexicon’s primary spelling for analysis while retaining the original text and confirmed analyses. Update an existing example from the translation workbench. Script lines use their corresponding fonts in the Leipzig plain-text preview.
+- Analysis settings recommends six segmentation, candidate and search parameters based on the device’s CPU and memory and asks for confirmation above the recommendation. Supported discrete GPUs are enabled by default. Calibrate the CPU and GPU locally to use GPU candidate filtering for sufficiently large segmentation batches.
+- During record multiselection, Ctrl+wheel scrolls vertically so you can add more entries. Editing an entry or sense under an active search preserves the list position during the rescan. Relation and etymology labels use the interface font.
+- Six settings sections stay pinned and highlight immediately when selected. The file-size hint is beside File size. Choose a default folder for new projects, and use Save As in the current project folder. Fix the realpath error when saving to writable Windows VirtIO-FS shares (contributed by Nitload).
+- FAQ is available beside Rule syntax on the home screen. The rule reference, user guide and public examples have been updated.
 
 ## 1.1.5 · 2026-11-30
 

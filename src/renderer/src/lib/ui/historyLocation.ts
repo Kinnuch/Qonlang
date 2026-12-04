@@ -1,13 +1,16 @@
 import type { NavEntry } from '$lib/state/ui.svelte'
 
 export interface HistoryLocation extends NavEntry {
+  windowId?: number
   languageId: string | null
   inspectorOpen: boolean
   inspectorScroll: number
   field?: { selector: string; group: string | null }
 }
 export const historyLocationKey = (location: HistoryLocation | null): string =>
-  location ? JSON.stringify([location.section, location.languageId, location.view]) : ''
+  location
+    ? JSON.stringify([location.section, location.languageId, location.windowId ?? 0, location.view])
+    : ''
 
 /** 离开页面后不能把尚未提交的旧改动记到新页面；同一事件里的新增/删除可更新对象选择。 */
 export function refineHistoryLocation(
@@ -18,7 +21,8 @@ export function refineHistoryLocation(
     !previous ||
     !current ||
     previous.section !== current.section ||
-    previous.languageId !== current.languageId
+    previous.languageId !== current.languageId ||
+    previous.windowId !== current.windowId
   )
     return previous
   const sameObject =

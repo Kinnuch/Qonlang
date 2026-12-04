@@ -104,51 +104,38 @@
   <div class="ftables">
     {#each shown as tb (tb.key)}
       <div>
-        {#if tb.caption}<div class="ftable-cap small">{tb.caption}</div>{/if}
         <div class="table-wrap">
           <table class="ftable" data-form-table data-form-paradigm={paradigmId}>
+            {#if paradigmLabel || variantLabel || tb.caption}
+              <caption
+                data-form-heading
+                title={[paradigmLabel, variantLabel].filter(Boolean).join(' · ')}
+              >
+                {#if paradigmLabel || variantLabel}<div class="heading-space">
+                    <span class="heading-label"
+                      >{paradigmLabel}{#if variantLabel}{paradigmLabel ? ' · ' : ''}<strong
+                          data-form-variant>{variantLabel}</strong
+                        >{/if}</span
+                    >
+                  </div>{/if}
+                {#if tb.caption}<div class="heading-space ftable-cap small">
+                    <span class="heading-label" data-form-dimensions title={tb.caption}
+                      >{tb.caption}</span
+                    >
+                  </div>{/if}
+              </caption>
+            {/if}
             <thead>
-              {#if dims[1]}
-                <tr class="form-title">
-                  <th
-                    ><div class="heading-space">
-                      <span class="heading-label" title={paradigmLabel || dims[0].name}
-                        >{paradigmLabel || dims[0].name}</span
-                      >
-                    </div></th
-                  >
-                  <th colspan={tb.cols.length}
-                    ><div class="heading-space">
-                      <span data-form-variant class="heading-label" title={variantLabel}
-                        >{variantLabel}</span
-                      >
-                    </div></th
-                  >
-                </tr>
-              {/if}
               <tr>
                 <th class="corner"
-                  >{#if dims[1]}{dims[0].name} ＼ {dims[1].name}{:else}<div class="heading-space">
-                      <span
-                        class="heading-label"
-                        title={[paradigmLabel, dims[0].name].filter(Boolean).join(' · ')}
-                        >{paradigmLabel && paradigmLabel !== dims[0].name
-                          ? paradigmLabel + ' · '
-                          : ''}{dims[0].name}</span
-                      >
-                    </div>{/if}</th
+                  >{dims[0].name}{#if dims[1]}
+                    ＼ {dims[1].name}{/if}</th
                 >
                 {#if dims[1]}
                   {#each tb.cols as c (c.id)}<th class:mono={!!c.abbr} title={c.name}>{short(c)}</th
                     >{/each}
                 {:else}
-                  <th
-                    ><div class="heading-space">
-                      <span data-form-variant class="heading-label" title={variantLabel}
-                        >{variantLabel}</span
-                      >
-                    </div></th
-                  >
+                  <th aria-hidden="true"></th>
                 {/if}
               </tr>
             </thead>
@@ -183,7 +170,6 @@
   }
   .ftable-cap {
     font-weight: 600;
-    margin-bottom: 3px;
   }
   .table-wrap {
     overflow-x: auto;
@@ -196,13 +182,13 @@
     border: 1px solid var(--border);
     padding: 0;
     vertical-align: middle;
+    text-align: center;
   }
   .ftable th {
     padding: 3px 8px;
     background: var(--bg-sunken);
     font-weight: 500;
     font-size: 12px;
-    text-align: start;
     white-space: nowrap;
   }
   /* gloss 缩写：跟语料 gloss 行同一种字体 */
@@ -211,6 +197,21 @@
     position: relative;
     height: 1.5em;
     min-width: 0;
+  }
+  caption {
+    caption-side: top;
+    padding-block: 4px 6px;
+    color: var(--text);
+    font-family: var(--font-ui-locale, var(--font-ui));
+    font-size: calc(12px * var(--font-scale-ui, 1));
+    font-weight: 700;
+    text-align: start;
+  }
+  caption strong {
+    font-weight: 700;
+  }
+  .ftable :global(.input.cell) {
+    text-align: center;
   }
   .heading-label {
     position: absolute;

@@ -73,9 +73,10 @@ export interface DiscontinuousHit {
 export function matchDiscontinuous(
   entries: Discontinuous[],
   tokens: readonly Token[],
-  isTaken: (i: number) => boolean = () => false
+  isTaken: (i: number) => boolean = () => false,
+  spellings?: readonly string[]
 ): DiscontinuousHit[] {
-  const words = tokens.map((t) => norm(t.surface))
+  const words = tokens.map((t, i) => norm(spellings?.[i] ?? t.surface))
   const used = new Set<number>()
   const out: DiscontinuousHit[] = []
   for (const { lexeme, parts } of entries) {

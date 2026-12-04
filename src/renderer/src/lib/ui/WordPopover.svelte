@@ -84,7 +84,9 @@
   let assignInput = $state<HTMLInputElement>()
   $effect(() => {
     const target = wordHover.missing
-    assignQuery = (target?.label ?? '').replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
+    const label =
+      target?.index === null ? (wordHover.assign?.lookupSurface ?? target.label) : target?.label
+    assignQuery = (label ?? '').replace(/^[\p{P}\p{S}]+|[\p{P}\p{S}]+$/gu, '')
     // 两段同形时也重置搜索；只给显式「改」聚焦，不在悬停预览时抢输入。
     if (target?.edit)
       void tick().then(() => {

@@ -1,4 +1,127 @@
 export default {
+  sourceOrtho: {
+    label: 'Orthographe du texte',
+    showPronunciation: 'Afficher la prononciation en {name}',
+    atomic: 'Unité indivisible',
+    atomicHint: 'Laissez vide pour traiter le symbole interne comme une unité'
+  },
+  gpuAnalysis: {
+    toggle: 'Accélération GPU de la segmentation',
+    balance: 'Étalonner le CPU et le GPU',
+    unavailable: 'Aucun adaptateur WebGPU matériel disponible',
+    detecting: 'Détection du GPU…',
+    cpuBest: 'Le CPU était plus rapide sur les charges testées.',
+    threshold: 'Le GPU est utilisé à partir de {n} segments candidats.',
+    failed: 'Impossible de terminer l’étalonnage du GPU.'
+  },
+  analysisBudget: {
+    title: 'Paramètres d’analyse',
+    cores: 'Cœurs logiques : {n}',
+    parallelism: 'Parallélisme disponible : {n}',
+    memory: 'Mémoire totale : {n} GiB',
+    freeMemory: 'Mémoire libre : {n} GiB',
+    unknown: 'Indisponible',
+    browserHardware:
+      'Le navigateur peut ne fournir que le nombre de cœurs et une mémoire approximative. Les informations manquantes donnent lieu à des valeurs prudentes.',
+    recommendationHint:
+      'Les recommandations utilisent le CPU et la mémoire de cet appareil comme point de départ prudent, sans garantie pour tous les projets.',
+    restoreAll: 'Tout rétablir en automatique',
+    restoreOne: 'Rétablir cette valeur automatique',
+    recommended: 'Recommandé : {n}',
+    automatic: 'Automatique',
+    manual: 'Manuel',
+    warning:
+      'Cette valeur dépasse la configuration recommandée et peut provoquer des lenteurs ou un blocage pendant l’analyse. Confirmer ce réglage ?',
+    needsConfirmation:
+      'Cette valeur n’a pas été confirmée sur le matériel actuel. La valeur recommandée est utilisée ; réglez-la et confirmez à nouveau.',
+    protection:
+      'Ces préférences sont locales, hors du projet. Les nouveaux budgets s’appliquent à la prochaine analyse. Les mots exacts, formes enregistrées, analyses confirmées et résultats complets du lexique sont conservés indépendamment des limites de recherche hypothétique.',
+    confirmTitle: 'Confirmer l’augmentation de {name}',
+    saveFailed: 'Impossible d’enregistrer les paramètres : {message}',
+    searchProgress: 'Recherche de {done}/{total} entrées…',
+    searchFailed: 'Échec de la recherche : {message}',
+    beam: 'Largeur du faisceau de segmentation',
+    beamHint:
+      'Nombre maximal d’états conservés à chaque position. Une valeur supérieure préserve davantage d’ambiguïtés et consomme plus de temps et de mémoire.',
+    wordLength: 'Longueur maximale à segmenter',
+    wordLengthHint:
+      'Comptée en points de code Unicode, signes combinatoires compris. Les mots plus longs gardent la recherche exacte du mot entier, sans segmentation interne.',
+    pieces: 'Nombre maximal de segments',
+    piecesHint:
+      'Nombre maximal de segments dans une proposition automatique. Les segmentations manuelles et résultats confirmés ne sont pas réécrits.',
+    candidates: 'Propositions de segmentation',
+    candidatesHint:
+      'Limite les segmentations énumérées automatiquement. Les homographes exacts et leurs sens, formes enregistrées et analyses confirmées sont conservés séparément.',
+    virtualForms: 'Budget de flexions virtuelles',
+    virtualFormsHint:
+      'Nombre maximal de cases de paradigme non enregistrées dont la génération est tentée par langue. Les mots, bases et flexions enregistrés restent tous consultables.',
+    searchBatch: 'Lot de recherche du lexique',
+    searchBatchHint:
+      'Nombre d’entrées vérifiées avant de rendre la main à l’interface. Les petits lots la rendent plus souvent ; tous les lots sont parcourus, sans tronquer les résultats.'
+  },
+  soundDefinitionScope: {
+    globalHeading: 'Classes générales',
+    addDefinition: 'Ajouter une classe ou un trait général',
+    addLocal: 'Ajouter une classe ou un trait temporaire',
+    chooseKind: 'Choisissez le type à créer',
+    classKind: 'Classe',
+    featureKind: 'Trait',
+    localHeading: 'Classes temporaires',
+    globalHint:
+      'Les classes et traits généraux de cette langue sont utilisables dans ses orthographes, changements phonétiques, paradigmes, règles d’écriture et environnements allomorphiques. Les autres langues ne changent pas. Un texte de règles peut les redéfinir localement.',
+    localHint:
+      'Ces classes et traits temporaires appartiennent uniquement à ce texte. Ils ne modifient ni les définitions générales ni un autre jeu, une autre orthographe ou le sens inverse. Les classes valent dans tout le texte ; un trait remplace son côté positif ou négatif homonyme à partir de sa ligne. Une classe ponctuelle comme [ptk] ne figure que dans une expression et ne crée pas de nom réutilisable.',
+    membersHint:
+      'Séparez les membres par des espaces ou virgules ; ph est un membre entier. Les deux côtés se définissent séparément. Un côté absent est le complément de l’autre ; un côté explicitement vide ne reconnaît rien.',
+    invalidName:
+      'Commencez par une lettre ; évitez espaces, crochets, commentaires et échappements.',
+    duplicateFeature:
+      'Un trait général de même nom et signe existe déjà. Modifiez-le ou changez de nom.',
+    removedFeature: 'Trait général {name} supprimé',
+    localFeatureLine:
+      'Déclaré à la ligne {line}, actif à partir de celle-ci. La modification conserve sa position.',
+    empty: 'Aucune classe ni aucun trait général.'
+  },
+  moduleWindows: {
+    draftConflictTitle: 'Un autre brouillon existe dans cet atelier',
+    draftConflictBody:
+      'La fenêtre principale contient un atelier différent. Le remplacer abandonne son brouillon non ajouté au corpus ou au recueil. Utiliser celui de cette fenêtre ?',
+    replaceDraft: 'Utiliser ce brouillon ; abandonner l’autre',
+    closeDraftBody:
+      'Ce module est déjà ouvert dans la fenêtre principale. Ancrez cette fenêtre pour conserver son brouillon, ou abandonnez-le explicitement avant de fermer.',
+    discardDraft: 'Abandonner ce brouillon et fermer',
+    dock: 'Ancrer dans la fenêtre principale',
+    detach: 'Détacher dans une nouvelle fenêtre',
+    dropToDock: 'Relâchez pour revenir à ce module dans la fenêtre principale',
+    dragTitle:
+      'Faites glisser ce titre pour ancrer dans la fenêtre principale ou déplacer cette fenêtre.',
+    dockFailed: 'Impossible d’ancrer ce module. Sa fenêtre et ses modifications sont conservées.',
+    navigate: 'Aller à ce module',
+    open: 'Ouvrir ce module dans une nouvelle fenêtre',
+    conflictTitle: 'Une autre fenêtre a aussi modifié ce champ',
+    conflictBody:
+      'Votre saisie est conservée. Gardez les modifications de cette fenêtre ou abandonnez toutes ses modifications non synchronisées pour utiliser le contenu actuel.',
+    keepMine: 'Garder mes modifications',
+    useLatest: 'Utiliser le contenu actuel',
+    disconnected: 'Déconnecté de la fenêtre principale',
+    recoveryBody:
+      'Le contenu est conservé. Exportez une copie de récupération avant de fermer. Cette fenêtre est temporairement en lecture seule.',
+    recovery: 'Exporter une copie de récupération',
+    syncStopped:
+      'La synchronisation est suspendue. Gardez la fenêtre ouverte et exportez une copie de récupération.',
+    openFailed: 'Impossible d’ouvrir la fenêtre du module.',
+    unsyncedTitle: 'Cette fenêtre contient des modifications non synchronisées',
+    unsyncedClose:
+      'Exportez une copie de récupération ou abandonnez explicitement ces modifications avant de fermer.',
+    positionSaveFailed:
+      'Impossible d’enregistrer la position de travail. Vérifiez le stockage local.'
+  },
+  ruleEditing: {
+    dragHint:
+      'Faites glisser le titre pour déplacer tout le groupe simultané. Les commentaires se déplacent aussi. Déposez une règle avant le titre, dans le groupe ou juste au-dessus de sa fin pour la placer avant, dedans ou à la fin. Les bords supérieur et inférieur de la liste déclenchent le défilement automatique.',
+    intersectionHint:
+      'Un trait entre crochets immédiatement après une classe filtre le même membre complet : V[+back] ne reconnaît que les membres de V portant le trait back. Les classes à nom long et numérotées sont également prises en charge. Définissez d’abord le trait ; un trait inconnu ou une intersection vide ne reconnaît rien. Pour deux unités adjacentes, écrivez V.[+back] ; le point séparateur ne figure pas dans la sortie.'
+  },
   paradigmTools: {
     deriveDone:
       '{n} formes écrites, {kept} conservées, {removed} supprimées ; {words} entrées modifiées.',
@@ -812,6 +935,7 @@ export default {
     imported: 'Import terminé avec « {name} »'
   },
   welcome: {
+    faq: 'FAQ',
     title: 'Accueil',
     newProject: 'Nouveau projet',
     openProject: 'Ouvrir un projet',
@@ -856,9 +980,9 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes temporaires se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif.',
       tsahun:
-        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes temporaires associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler.'
+        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil.'
     },
     coffee: 'Offrez-moi un café',
     changelog: 'Journal des modifications',
@@ -1082,7 +1206,7 @@ export default {
     moveDown: 'Descendre',
     dragHint: 'Une règle peut être glissée d’un stade à un autre',
     hits: '{n} applications',
-    classes: 'Classes de sons',
+    classes: 'Classes temporaires',
     digraphs: 'Digrammes',
     addClass: 'Ajouter une classe de sons',
     addDigraph: 'Ajouter un digramme',
@@ -2760,7 +2884,7 @@ export default {
     search: 'Rechercher un phonème ou une classe de sons',
     tabs: {
       phonemes: 'Phonèmes',
-      classes: 'Classes de sons',
+      classes: 'Classes générales',
       orthography: 'Orthographe',
       syllable: 'Syllabes et prosodie',
       phonotactics: 'Phonotactique et génération de mots'
@@ -2780,10 +2904,10 @@ export default {
     inferFeatures: 'Réinférer les traits d’après les tableaux IPA',
     graphemes: 'Graphie dans chaque orthographe',
     classesHint:
-      'Les classes de sons définies ici peuvent être appelées par n’importe quelle règle des modules suivants.',
+      'Les classes et traits généraux de cette langue sont utilisables dans ses orthographes, changements phonétiques, paradigmes, règles d’écriture et environnements allomorphiques. Les autres langues ne changent pas. Un texte de règles peut les redéfinir localement.',
     quickClasses: 'Générer C / V',
     addClass: 'Ajouter une classe',
-    noClasses: 'Aucune classe de sons pour l’instant.',
+    noClasses: 'Aucune classe ni aucun trait général.',
     removedClass: 'La classe de sons « {name} » a été supprimée',
     byFeature: 'Par trait :',
     dimension: 'Dimension',
@@ -3610,6 +3734,10 @@ export default {
     importBad: 'Ce n’est pas un fichier de traduction de l’interface',
     untitled: 'Traduction sans titre',
     groups: {
+      analysisBudget: 'Paramètres d’analyse',
+      soundDefinitionScope: 'Portée des classes et traits',
+      settingsSections: 'Rubriques des réglages et accueil',
+      ruleEditing: 'Glisser les règles et intersections',
       paradigmTools: 'Paradigmes utilisés',
       compoundWholeRules: 'Changements du mot entier',
       evolvePosLabels: 'Noms des catégories grammaticales',
@@ -3823,6 +3951,19 @@ export default {
     language: 'Langue {n}',
     columnsHint:
       'Les langues des définitions se règlent dans Paramètres. Le mode précédent rétablit vos colonnes.'
+  },
+  settingsSections: {
+    project: 'Projet',
+    general: 'Préférences générales',
+    analysis: 'Paramètres d’analyse',
+    extensions: 'MCP et extensions',
+    shortcuts: 'Raccourcis',
+    other: 'Autres réglages',
+    folders: 'Affichage des dossiers',
+    directory: 'Dossier d’enregistrement par défaut',
+    documents: 'Dossier Documents du système',
+    choose: 'Choisir un dossier',
+    resetDirectory: 'Réinitialiser'
   },
   settings: {
     scriptShowSpaces: 'Conserver les espaces dans l’écriture créée',

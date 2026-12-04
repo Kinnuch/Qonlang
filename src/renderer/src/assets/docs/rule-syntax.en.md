@@ -19,18 +19,24 @@ Rules apply top to bottom, and each rule matches repeatedly from left to right a
 
 ## Classes {#classes}
 
+**Three scopes**: named classes and features in **Phonology → General classes** belong to the current language and are available to its orthographies, sound changes, paradigms, script rules and allomorph environments. **Temporary classes** at the top of a rule list manages named classes and features in this rule text only. Local declarations override general definitions here without changing another rule set, orthography or direction panel. An **inline class** such as `[ptk]` is written directly in one expression and does not create a reusable name.
+
+Click **Add temporary class or feature**, then choose **Class** or **Feature** in the panel; the question mark explains the current panel’s scope. Existing feature chips show their declaration line and open the editor without moving the original inline declaration. A new temporary feature is inserted before the first actual rule, cancelling leaves no empty declaration, and the footer no longer has a second Add feature action.
+
+Leave the spelling empty and enter an internal symbol such as `ts` to treat it as one unit. In the rule text, write `|ts`. A rule matching a single `s` skips the second letter inside that unit. The surviving unit is displayed as `ts` after the rules run.
+
 | Notation | Meaning |
 |---|---|
 | `V=aeiou` | single capital-letter class, members split by character |
 | `{Vlong}=ā ē ī ō ū` | long-named class, members separated by spaces or commas |
-| `[ptk]` | ad-hoc class written inside a rule |
+| `[ptk]` | inline class written inside a rule |
 | `th\|θ` | multigraph: th is matched as one unit |
 | `[+asp] = ph th kh` | feature: from this line on, rules can write `[+asp]` and `[-asp]` (see "Features" below) |
 | `ˈ = -2 , -3` | stress rule: words reaching this line get stress marks (see "Stress rules" below) |
 | `-* name` | stage snapshot: record the form at this point |
 | `-@ set name : stage .. stage` | run a stretch of another sound-change set here (see “Using another set” below) |
 
-Classes and multigraphs defined on the Phonology page are available everywhere; declarations with the same name in a rule text override them.
+General definitions are read first. A local class declaration applies throughout this text; a local feature declaration overrides only its positive or negative side from that line onward. The other explicitly defined side is retained.
 
 ## Position symbols {#symbols}
 
@@ -64,7 +70,7 @@ Numbers only count within one rule: `C1C2` is two consonants (same or different)
 | `2` | write the target twice | `p > 2 / V_V` |
 | empty | delete | `h > / V_V` |
 
-**Complete members in ad-hoc classes**: spaces or unescaped dots can separate multi-character members. With `V=aeiou`, for example, `[ī ū ȳ] > [ij.uw.yj] / _Vː` changes `īaː` to `ijaː`. `[ptk]` still reads characters individually; `[a-z]` and `[^aeiou]` remain range and negated character groups. Escape a literal dot in a member as `\.`.
+**Complete members in inline classes**: spaces or unescaped dots can separate multi-character members. With `V=aeiou`, for example, `[ī ū ȳ] > [ij.uw.yj] / _Vː` changes `īaː` to `ijaː`. `[ptk]` still reads characters individually; `[a-z]` and `[^aeiou]` remain range and negated character groups. Escape a literal dot in a member as `\.`.
 
 **Adjacent class segments**: matching numbers of top-level `_` separators can divide the target and replacement into segments. Every target segment must be a class, each replacement segment must contain a corresponding class with the same number of members, and at least one segment must be a feature with explicitly listed members. The segments match next to each other and are replaced independently by member position; these separator underscores are not characters in the word. For example:
 
@@ -183,6 +189,8 @@ When the run reaches that line, the rules of that set between the two stages run
 
 ## Features {#features}
 
+**Class–feature intersection**: a feature bracket immediately after a named class filters the same complete member. Define `V=aeiou` and `[+back]=a o u`, then `V[+back] > ə` changes `aeiou` to `əeiəə`; it does not match two adjacent sounds. Long-named classes such as `{Long}[+back]` and numbered classes such as `V1[+back]` work too. Successive brackets, or several features in one bracket, intersect. A negative feature takes its complement within that class. Undefined features produce a diagnostic and match nothing, as does an empty intersection. Features remain scoped by line; complete multiletter members are not split. Target and replacement intersections map by their filtered original member order and should have equal member counts. An unfiltered reference to the original class in the replacement, as in `V[+back] > V`, preserves the actual captured member. Standalone `[+back]`, existing class notation and numbered captures retain their meaning. To match **two adjacent units**, explicitly separate them with a dot: `V.[+back]` matches one vowel followed by one feature member; `{Long}.[+back]` works likewise. This dot consumes and outputs no character. Existing rules that intended that two-unit sequence should use this explicit spelling.
+
 A line `[+name] = member member …` defines a feature; members are separated by spaces (`ph` is one member). From that line on, `[+name]` in a rule means "any sound with this feature" and `[-name]` any sound without it.
 
 | Notation | Meaning |
@@ -193,9 +201,9 @@ A line `[+name] = member member …` defines a feature; members are separated by
 | `[+asp] > [-asp] / _C` | aspirates before a consonant become the matching plain stops (both sides listed, mapped by position) |
 | `i > / [+voice -nasal]_#` | several features in one bracket intersect: after a voiced sound that is not nasal |
 
-- Features differ from classes in scope: a class holds for the whole rule text, while a feature **takes effect from its line** and can be redefined further down — say, after a change turns ph into f, add a line `[+asp] = th kh`.
-- Referring to a feature that is not defined yet gives a warning, and that spot matches nothing.
-- A bracket is a feature only when it holds `+name` / `-name`; `[ptk]`, `[^aeiou]`, `[a-z]` are still ad-hoc classes.
+- Within a rule text, a named class holds throughout, while a local feature **takes effect from its line** and can be redefined further down — say, after a change turns ph into f, add a line `[+asp] = th kh`.
+- Referring to a feature with neither a general definition nor an earlier local declaration gives a warning, and that spot matches nothing.
+- A bracket is a feature only when it holds `+name` / `-name`; `[ptk]`, `[^aeiou]`, `[a-z]` are still inline classes.
 
 ## Where it is used {#places}
 
@@ -304,9 +312,11 @@ For overlapping matches, the leftmost start wins; at the same start, the first r
 
 In the list, choose **Add simultaneous group**, then use **Add rule** in its header. **Group with the next rule** wraps adjacent ordinary rules. Click the name to rename it. **Ungroup** removes only the markers and keeps the rules; the trash button deletes the group and its contents. Undo restores either operation. The source markers `-( Name` and `-)` stay in sync with the list.
 
+Drag a simultaneous-group heading to move its complete rules and comments together; comment lines can also move independently. Drop an ordinary rule before a group heading, before any member, or above the group’s end line to append it. Empty groups accept rules too. Holding near the scrolling list’s top or bottom edge scrolls automatically; moving away stops scrolling. A complete group stays outside other groups to avoid unsupported nesting. Existing arrow controls remain available.
+
 Groups cannot be nested. Place stages, stress rules and references outside them; classes and features retain their existing syntax. Testing up to any member executes the whole group. The trace labels each group and uses the same before/after forms for its members, rather than implying a sequential cascade.
 
-Keyboard `g` and IPA `ɡ` are equivalent in literal rules, environments, exceptions, named or temporary classes and numbered classes. Thus `g > k` also changes an input `ɡ`; numbered captures preserve the actual input glyph. If a correspondence table lists both spellings, the first source entry wins. Explicit replacement text is output as written. Class names, syntax, IDs and original word forms are not rewritten.
+Keyboard `g` and IPA `ɡ` are equivalent in literal rules, environments, exceptions, named or inline classes and numbered classes. Thus `g > k` also changes an input `ɡ`; numbered captures preserve the actual input glyph. If a correspondence table lists both spellings, the first source entry wins. Explicit replacement text is output as written. Class names, syntax, IDs and original word forms are not rewritten.
 
 ## Vowel signs and Rime dictionaries {#script-starter}
 

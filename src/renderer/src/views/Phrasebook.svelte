@@ -99,7 +99,7 @@
     directoryRoot: boolean
     sidebarOpen: boolean
     /** 开着的工作台：填回哪一条、拼到哪儿了（跳去词库新建词条再回来，照原样摆回去） */
-    bench: { targetId: Id | null; initial: string; saved?: BenchSaved } | null
+    bench: { targetId: Id | null; initial: string; glossLang?: string; saved?: BenchSaved } | null
   }>('phrasebook')
   const sameLang = memo.lang === projectState.currentLanguageId
   let selectedId = $state<Id | null>(sameLang ? (memo.selectedId ?? null) : null)
@@ -616,8 +616,14 @@
   }
   // ───── 译文工作台 ─────
   /** 开着工作台：填回哪一条（原文还空着的那条；原文已经写了就另加一条） */
-  let bench = $state<{ targetId: Id | null; initial: string } | null>(
-    sameLang && memo.bench ? { targetId: memo.bench.targetId, initial: memo.bench.initial } : null
+  let bench = $state<{ targetId: Id | null; initial: string; glossLang: string } | null>(
+    sameLang && memo.bench
+      ? {
+          targetId: memo.bench.targetId,
+          initial: memo.bench.initial,
+          glossLang: memo.bench.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base)
+        }
+      : null
   )
   const benchSource = $derived.by(() => {
     const id = bench?.targetId
@@ -627,12 +633,18 @@
     bench = null
     memo.bench = null
   }
-  /** 工作台里的译文按界面语言写（跟释义输入框默认给的那种一致） */
-  const benchGloss = $derived(uiGlossCode(i18n.locale, i18n.custom?.base))
+  /** 打开时固定译文语言，回嵌或更换界面语言不改已有草稿的归属。 */
+  const benchGloss = $derived(bench?.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base))
   function openBench(p: Phrase): void {
-    if (memo.bench?.targetId === p.id) bench = { targetId: p.id, initial: memo.bench.initial }
+    if (memo.bench?.targetId === p.id)
+      bench = {
+        targetId: p.id,
+        initial: memo.bench.initial,
+        glossLang: memo.bench.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base)
+      }
     else {
-      bench = { targetId: p.id, initial: p.translation[benchGloss] ?? '' }
+      const glossLang = uiGlossCode(i18n.locale, i18n.custom?.base)
+      bench = { targetId: p.id, initial: p.translation[glossLang] ?? '', glossLang }
       memo.bench = { ...bench }
     }
   }

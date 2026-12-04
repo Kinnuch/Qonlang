@@ -60,7 +60,7 @@ export function collectEvidence(
     const pieces = tr.trim() ? piecesOf(tr) : null
     const seen = new Set<string>()
     for (const tk of s.tokens) {
-      const key = surfaceKey(tk.surface)
+      const key = surfaceKey(tk.lookupSurface ?? tk.surface)
       let ev = map.get(key)
       if (!ev) {
         ev = { hints: [], confirmed: new Map() }

@@ -110,7 +110,7 @@ export function findDuplicateSentences(project: Project, opts: FindDupOptions = 
     const la = Array.from(norm.get(a.id)!).length
     for (let j = i + 1; j < pool.length; j++) {
       const b = pool[j]
-      if (a.languageId !== b.languageId) continue
+      if (a.languageId !== b.languageId || a.sourceOrthographyId !== b.sourceOrthographyId) continue
       if (opts.among && !opts.among.has(a.id) && !opts.among.has(b.id)) continue
       // 长度差太多不可能过线，省掉二元组计算
       const lb = Array.from(norm.get(b.id)!).length

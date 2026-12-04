@@ -11,6 +11,7 @@ import type {
   UpdateCheck
 } from './types'
 import { DEFAULT_PREFS } from './types'
+import { normalizeAnalysisPreferences } from '../../../../shared/analysis-budget'
 
 type Bridge = {
   support: (operation: SupportOperation, input?: SupportInput) => Promise<SupportResult>
@@ -59,10 +60,14 @@ export const electronPlatform: PlatformAPI = {
     } satisfies OpenResult
   },
 
-  async saveProject(target, content, suggestedName, force) {
+  async chooseProjectDirectory() {
+    return (await bridge().invoke('prefs:chooseProjectDirectory')) as string | null
+  },
+  async saveProject(target, content, suggestedName, force, sourceTarget) {
     let path = target?.path ?? null
     if (!path) {
-      path = (await bridge().invoke('project:saveAs', suggestedName)) as string | null
+      path = (await bridge().invoke('project:saveAs', suggestedName, sourceTarget?.path)) as
+        string | null
       if (!path) return null
       // 另存为是用户自己挑的位置（要覆盖的话对话框已经问过了），不再比对
       force = true
@@ -139,6 +144,9 @@ export const electronPlatform: PlatformAPI = {
   async downloadFont(url, file) {
     return (await bridge().invoke('fonts:download', url, file)) as { ok: boolean; error?: string }
   },
+  async cancelFontDownload(file) {
+    await bridge().invoke('fonts:cancelDownload', file)
+  },
   onFontProgress(cb) {
     bridge().on('fonts:progress', (p) => cb(p as { file: string; received: number; total: number }))
   },
@@ -175,6 +183,11 @@ export const electronPlatform: PlatformAPI = {
   async setTextEditing(state) {
     await bridge().invoke('app:setTextEditing', state)
   },
+  workspace: (request) =>
+    bridge().invoke('workspace:request', request) as ReturnType<PlatformAPI['workspace']>,
+  moduleRequest: (request) => bridge().invoke('module:request', request),
+  onModuleMessage: (callback) =>
+    bridge().on('module:message', (value) => callback(value as Parameters<typeof callback>[0])),
   async viewZoom(action) {
     await bridge().invoke('app:viewZoom', action)
   },
@@ -185,6 +198,12 @@ export const electronPlatform: PlatformAPI = {
   },
   async setPrefs(p) {
     await bridge().invoke('prefs:set', p)
+  },
+  async updateAnalysisBudget(update) {
+    return normalizeAnalysisPreferences(await bridge().invoke('prefs:analysisBudget', update))
+  },
+  onAnalysisBudgetChange(callback) {
+    bridge().on('analysisBudget:changed', (value) => callback(normalizeAnalysisPreferences(value)))
   },
 
   async loadSnapshot() {
@@ -239,6 +258,9 @@ export const electronPlatform: PlatformAPI = {
       path?: string
       error?: string
     }
+  },
+  async cancelUpdateDownload() {
+    await bridge().invoke('app:cancelDownloadUpdate')
   },
   onUpdateProgress(cb) {
     bridge().on('update:progress', (p) => cb(p as { received: number; total: number }))

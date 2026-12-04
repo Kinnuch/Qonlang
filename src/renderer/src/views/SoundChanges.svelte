@@ -416,7 +416,12 @@
     {@const rs = active}
     <div class="workspace">
       {#if evolveOpen}
-        <EvolvePanel ruleSet={rs} {program} onclose={() => (evolveOpen = false)} />
+        <EvolvePanel
+          ruleSet={rs}
+          {program}
+          languageId={baseLanguage?.id ?? null}
+          onclose={() => (evolveOpen = false)}
+        />
       {/if}
       {#if view === 'source'}
         <div class="editor-wrap">

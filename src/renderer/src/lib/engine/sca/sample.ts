@@ -84,6 +84,19 @@ function concretize(
 ): string | null {
   const chars = Array.from(firstAlternative(encodeEscapes(source), state))
   let out = ''
+  const constrained = (name: string, start: number): { members?: string[]; end: number } => {
+    let end = start
+    while (chars[end] === '[') {
+      let close = end + 1
+      while (close < chars.length && chars[close] !== ']') close++
+      if (close === chars.length || !/^\s*[+-]/u.test(chars.slice(end + 1, close).join(''))) break
+      end = close + 1
+    }
+    return {
+      members: rule.classIntersections?.[name + decodeEscapes(chars.slice(start, end).join(''))],
+      end
+    }
+  }
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]
     const decoded = literal(c)
@@ -113,28 +126,33 @@ function concretize(
       let end = i + 1
       while (end < chars.length && chars[end] !== '}') end++
       const name = chars.slice(i + 1, end).join('')
+      const narrowed = constrained(name, end + 1)
       const member = choose(
-        program.classes.get('{' + name + '}') ?? program.classes.get(name) ?? [],
+        narrowed.members ??
+          program.classes.get('{' + name + '}') ??
+          program.classes.get(name) ??
+          [],
         state
       )
       if (member === null || end === chars.length) return null
       out += member
-      i = end
+      i = narrowed.end - 1
       continue
     }
     if (c >= 'A' && c <= 'Z' && program.classes.has(c)) {
       let end = i + 1
       while (end < chars.length && /[0-9]/.test(chars[end])) end++
       const number = chars.slice(i + 1, end).join(''),
-        key = c + number
+        key = c + number,
+        narrowed = constrained(key, end)
       const member =
         number && state.numbered.has(key)
           ? state.numbered.get(key)!
-          : choose(program.classes.get(c)!, state)
+          : choose(narrowed.members ?? program.classes.get(c)!, state)
       if (member === null) return null
       if (number) state.numbered.set(key, member)
       out += member
-      i = end - 1
+      i = narrowed.end - 1
       continue
     }
     if (c === '@') {
@@ -147,7 +165,7 @@ function concretize(
       i = end - 1
       continue
     }
-    if ('#?*+^$σ'.includes(c) || (aligned && c === '_')) continue
+    if ('#?*+^$σ.'.includes(c) || (aligned && c === '_')) continue
     out += c
   }
   return out

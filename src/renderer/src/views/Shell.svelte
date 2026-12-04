@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { moduleWindows } from '$lib/state/moduleWindows.svelte'
+  import { moduleDrag } from '$lib/ui/moduleDrag'
+  import ContextMenu from '$lib/ui/ContextMenu.svelte'
+  import type { ContextAction } from '$lib/ui/contextActions'
+  import { platform } from '$lib/platform'
   import { hintTitles } from '$lib/ui/hintTitles'
   import markSvg from '../assets/brand/mark.svg?raw'
   import type { Component } from 'svelte'
@@ -31,7 +36,8 @@
     Copy,
     Sparkles,
     Languages as LanguagesIcon,
-    GraduationCap
+    GraduationCap,
+    LogIn
   } from '@lucide/svelte'
   import { refreshPage } from '$lib/ui/refresh'
   import { chars } from '$lib/state/chars.svelte'
@@ -124,6 +130,24 @@
     setTimeout(reset, 0)
   }
 
+  let moduleMenu = $state<{ items: ContextAction[]; x: number; y: number } | null>(null)
+  function moduleContext(event: MouseEvent, section: Section): void {
+    event.preventDefault()
+    event.stopPropagation()
+    moduleMenu = {
+      x: event.clientX,
+      y: event.clientY,
+      items: [
+        { id: 'module-navigate', label: t('moduleWindows.navigate'), run: () => ui.go(section) },
+        {
+          id: 'module-window',
+          label: t('moduleWindows.open'),
+          enabled: platform.kind === 'electron',
+          run: () => moduleWindows.open(section)
+        }
+      ]
+    }
+  }
   // 拖动分隔条调整检视器宽度
   const MIN_W = 280
   const MAX_W = 900
@@ -157,6 +181,10 @@
   }
 
   function closeProject(): void {
+    if (moduleWindows.isClient || moduleWindows.peerCount) {
+      void moduleWindows.closeProject()
+      return
+    }
     if (projectState.dirty) {
       ui.toast(t('dialog.unsavedBody'), {
         timeout: 0,
@@ -221,202 +249,288 @@
 </script>
 
 <SelectionMenu />
+{#if moduleMenu}
+  <ContextMenu
+    x={moduleMenu.x}
+    y={moduleMenu.y}
+    onclose={() => (moduleMenu = null)}
+    items={moduleMenu.items}
+  />
+{/if}
 
 <svelte:window bind:innerWidth={windowW} />
 
 <div
   class="shell"
   class:no-inspector={!ui.inspectorOpen}
+  class:module-window={moduleWindows.isClient}
   class:readonly={projectState.readOnly}
   class:dragging
   style:--inspector-w={`${inspectorW}px`}
   use:searchMark={ui.search}
 >
-  <nav class="nav">
-    <button class="nav-logo" title={t('nav.home')} onclick={closeProject}>{@html markSvg}</button>
-    {#each SECTIONS.filter((s) => s !== 'settings' && s !== 'skin') as s (s)}
-      {@const Icon = icons[s]}
+  {#if !moduleWindows.isClient}<nav class="nav">
+      <button
+        class="nav-logo"
+        title={t(moduleWindows.isClient ? 'native.closeWindow' : 'nav.home')}
+        onclick={closeProject}>{@html markSvg}</button
+      >
+      {#each SECTIONS.filter((s) => s !== 'settings' && s !== 'skin') as s (s)}
+        {@const Icon = icons[s]}
+        <button
+          class="nav-btn"
+          class:active={ui.section === s}
+          title={t(`nav.${s}`)}
+          data-module-nav={s}
+          use:moduleDrag={s}
+          oncontextmenu={(event) => moduleContext(event, s)}
+          onclick={() => ui.go(s)}
+        >
+          <Icon size={20} />
+          <span class="nav-label">{t(`nav.${s}`)}</span>
+        </button>
+      {/each}
+      {#each BUILTIN_PLUGINS.filter((b) => ui.builtinOn(b.id)) as b (b.id)}
+        <button
+          class="nav-btn"
+          class:active={ui.section === b.section}
+          title={t(b.nameKey)}
+          data-module-nav={b.section}
+          use:moduleDrag={b.section}
+          oncontextmenu={(event) => moduleContext(event, b.section)}
+          onclick={() => ui.go(b.section)}
+        >
+          <LanguagesIcon size={20} />
+          <span class="nav-label">{t(b.nameKey)}</span>
+        </button>
+      {/each}
+      {#each pluginPages as pv (pv.id)}
+        <button
+          class="nav-btn"
+          class:active={ui.pluginPage === pv.id}
+          title={pv.title}
+          onclick={() => ui.goPlugin(pv.id)}
+        >
+          <span class="pico">{pv.icon || pv.title.slice(0, 1)}</span>
+          <span class="nav-label">{pv.title}</span>
+        </button>
+      {/each}
+      <div class="grow"></div>
       <button
         class="nav-btn"
-        class:active={ui.section === s}
-        title={t(`nav.${s}`)}
-        onclick={() => ui.go(s)}
+        class:active={ui.section === 'skin'}
+        title={ui.section === 'skin' && ui.previousSection
+          ? t('nav.backTo', { name: t(`nav.${ui.previousSection}`) })
+          : t('nav.skin')}
+        data-module-nav="skin"
+        use:moduleDrag={'skin'}
+        oncontextmenu={(event) => moduleContext(event, 'skin')}
+        onclick={() => ui.go('skin')}
       >
-        <Icon size={20} />
-        <span class="nav-label">{t(`nav.${s}`)}</span>
+        <Shirt size={20} />
+        <span class="nav-label">{t('nav.skin')}</span>
       </button>
-    {/each}
-    {#each BUILTIN_PLUGINS.filter((b) => ui.builtinOn(b.id)) as b (b.id)}
       <button
         class="nav-btn"
-        class:active={ui.section === b.section}
-        title={t(b.nameKey)}
-        onclick={() => ui.go(b.section)}
+        class:active={chars.open}
+        title={t('chars.tooltip')}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => chars.toggle()}
       >
-        <LanguagesIcon size={20} />
-        <span class="nav-label">{t(b.nameKey)}</span>
+        <Keyboard size={20} />
+        <span class="nav-label">{t('chars.title')}</span>
       </button>
-    {/each}
-    {#each pluginPages as pv (pv.id)}
       <button
         class="nav-btn"
-        class:active={ui.pluginPage === pv.id}
-        title={pv.title}
-        onclick={() => ui.goPlugin(pv.id)}
+        class:active={ui.section === 'settings'}
+        title={ui.section === 'settings' && ui.previousSection
+          ? t('nav.backTo', { name: t(`nav.${ui.previousSection}`) })
+          : t('nav.settings')}
+        data-module-nav="settings"
+        use:moduleDrag={'settings'}
+        oncontextmenu={(event) => moduleContext(event, 'settings')}
+        onclick={() => ui.go('settings')}
       >
-        <span class="pico">{pv.icon || pv.title.slice(0, 1)}</span>
-        <span class="nav-label">{pv.title}</span>
+        <Settings size={20} />
+        <span class="nav-label">{t('nav.settings')}</span>
       </button>
-    {/each}
-    <div class="grow"></div>
-    <button
-      class="nav-btn"
-      class:active={ui.section === 'skin'}
-      title={ui.section === 'skin' && ui.previousSection
-        ? t('nav.backTo', { name: t(`nav.${ui.previousSection}`) })
-        : t('nav.skin')}
-      onclick={() => ui.go('skin')}
-    >
-      <Shirt size={20} />
-      <span class="nav-label">{t('nav.skin')}</span>
-    </button>
-    <button
-      class="nav-btn"
-      class:active={chars.open}
-      title={t('chars.tooltip')}
-      onmousedown={(e) => e.preventDefault()}
-      onclick={() => chars.toggle()}
-    >
-      <Keyboard size={20} />
-      <span class="nav-label">{t('chars.title')}</span>
-    </button>
-    <button
-      class="nav-btn"
-      class:active={ui.section === 'settings'}
-      title={ui.section === 'settings' && ui.previousSection
-        ? t('nav.backTo', { name: t(`nav.${ui.previousSection}`) })
-        : t('nav.settings')}
-      onclick={() => ui.go('settings')}
-    >
-      <Settings size={20} />
-      <span class="nav-label">{t('nav.settings')}</span>
-    </button>
-  </nav>
+    </nav>{/if}
 
-  <header class="topbar">
-    <div class="row grow">
+  <header class="topbar" class:compact={moduleWindows.isClient}>
+    {#if moduleWindows.isClient}
+      {@const CurrentIcon = icons[ui.section]}
       <button
-        class="btn ghost icon"
-        title={shortcutTitle('back', t('common.backPage'))}
-        disabled={!ui.canBack}
-        onclick={() => ui.back()}><ArrowLeft size={16} /></button
+        class="module-title"
+        data-module-title
+        title={t('moduleWindows.dragTitle')}
+        use:moduleDrag={ui.section}
+        ><CurrentIcon size={17} /><span>{t(`nav.${ui.section}`)}</span></button
       >
-      <button
-        class="btn ghost icon"
-        title={shortcutTitle('undo', t('common.undo'))}
-        data-project-undo
-        disabled={!projectState.canUndo}
-        onclick={() => projectState.undo()}><Undo2 size={16} /></button
-      >
-      <button
-        class="btn ghost icon"
-        title={shortcutTitle('redo', t('common.redo'))}
-        data-project-redo
-        disabled={!projectState.canRedo}
-        onclick={() => projectState.redo()}><Redo2 size={16} /></button
-      >
-      <button
-        class="btn ghost icon"
-        title={shortcutTitle('refresh', t('common.refreshPage'))}
-        onclick={refreshPage}><RotateCw size={16} /></button
-      >
-      <strong class="pname">{projectState.project?.meta.name || t('app.untitled')}</strong>
-      {#if projectState.readOnly}
-        <span class="badge ro" title={t('readonly.hint')}
-          ><Eye size={12} />{t('readonly.badge')}</span
-        >
-      {/if}
-      {#if projectState.example}
-        <span class="badge ro" title={t('example.hint')}
-          ><Sparkles size={12} />{t('example.badge')}</span
-        >
-      {/if}
-      {#if projectState.dirty}
-        <span class="badge">{t('common.unsaved')}</span>
-      {:else if projectState.lastSavedAt}
-        <span class="badge">{t('common.saved')}</span>
-      {/if}
-      {#if searchPlaceholder}
-        <SearchBar
-          bind:value={ui.search}
-          placeholder={searchPlaceholder}
-          compact
-          help={searchHelp}
-        />
-      {/if}
-    </div>
-    <div class="topbar-actions">
-      <label class="row small muted">
-        {t('topbar.currentLanguage')}
+      {#if searchPlaceholder}<div class="module-search">
+          <SearchBar
+            bind:value={ui.search}
+            placeholder={searchPlaceholder}
+            compact
+            help={searchHelp}
+          />
+        </div>{:else}<span class="grow"></span>{/if}
+      {#if (projectState.project?.languages.length ?? 0) > 1}
         <select
-          class="select lang-select"
-          data-tour="topbar-language"
+          class="select module-language"
           bind:value={projectState.currentLanguageId}
+          title={t('topbar.currentLanguage')}
+          aria-label={t('topbar.currentLanguage')}
+          data-module-language
         >
-          <option value={null}>{t('topbar.allLanguages')}</option>
-          {#each projectState.project?.languages ?? [] as l (l.id)}
-            <option value={l.id}>{l.name}</option>
-          {/each}
+          <option value={null}>{t('topbar.allLanguages')}</option
+          >{#each projectState.project?.languages ?? [] as language (language.id)}<option
+              value={language.id}>{language.abbr || language.name}</option
+            >{/each}
         </select>
-      </label>
-      {#if projectState.example}
-        <button
-          class="btn sm"
-          title={t('example.copyHint')}
-          disabled={projectState.saving}
-          onclick={() => projectState.save(true)}
-        >
-          <Copy size={14} />{t('example.copy')}
-        </button>
-      {:else if !projectState.readOnly}
-        <button
-          class="btn icon"
-          title={shortcutTitle('save', t('topbar.saveShortcut'))}
-          data-save-project
-          disabled={projectState.saving}
-          onclick={() => projectState.save()}
-        >
-          <Save size={16} />
-        </button>
       {/if}
+      <button
+        class="btn ghost icon"
+        data-module-dock
+        title={t('moduleWindows.dock')}
+        aria-label={t('moduleWindows.dock')}
+        disabled={!moduleWindows.connected || moduleWindows.conflict}
+        onclick={() => moduleWindows.dock()}><LogIn size={16} /></button
+      >
       <button
         class="btn ghost icon"
         title={t('nav.inspector')}
+        aria-label={t('nav.inspector')}
         class:active={ui.inspectorOpen}
-        onclick={() => (ui.inspectorOpen = !ui.inspectorOpen)}
+        onclick={() => (ui.inspectorOpen = !ui.inspectorOpen)}><PanelRight size={16} /></button
       >
-        <PanelRight size={16} />
-      </button>
       <button
         class="btn ghost icon"
-        title={t('syntax.hint')}
-        data-rule-syntax
-        class:syntax-reminder={!ui.syntaxSeenThisSession}
-        class:active={ui.syntaxOpen}
-        onclick={toggleSyntax}
+        data-module-close
+        title={t('native.closeWindow')}
+        aria-label={t('native.closeWindow')}
+        onclick={() => moduleWindows.closeProject()}><X size={16} /></button
       >
-        <BookOpenText size={16} />
-      </button>
-      <button
-        class="btn ghost icon"
-        data-close-project
-        title={shortcutTitle('closeProject', t('dialog.closeProject'))}
-        onclick={closeProject}><X size={16} /></button
-      >
-    </div>
+    {:else}
+      <div class="row grow">
+        <button
+          class="btn ghost icon"
+          title={shortcutTitle('back', t('common.backPage'))}
+          disabled={!ui.canBack}
+          onclick={() => ui.back()}><ArrowLeft size={16} /></button
+        >
+        <button
+          class="btn ghost icon"
+          title={shortcutTitle('undo', t('common.undo'))}
+          data-project-undo
+          disabled={!projectState.canUndo}
+          onclick={() => projectState.undo()}><Undo2 size={16} /></button
+        >
+        <button
+          class="btn ghost icon"
+          title={shortcutTitle('redo', t('common.redo'))}
+          data-project-redo
+          disabled={!projectState.canRedo}
+          onclick={() => projectState.redo()}><Redo2 size={16} /></button
+        >
+        <button
+          class="btn ghost icon"
+          title={shortcutTitle('refresh', t('common.refreshPage'))}
+          onclick={refreshPage}><RotateCw size={16} /></button
+        >
+        <strong class="pname">{projectState.project?.meta.name || t('app.untitled')}</strong>
+        {#if projectState.readOnly}
+          <span class="badge ro" title={t('readonly.hint')}
+            ><Eye size={12} />{t('readonly.badge')}</span
+          >
+        {/if}
+        {#if projectState.example}
+          <span class="badge ro" title={t('example.hint')}
+            ><Sparkles size={12} />{t('example.badge')}</span
+          >
+        {/if}
+        {#if projectState.dirty}
+          <span class="badge">{t('common.unsaved')}</span>
+        {:else if projectState.lastSavedAt}
+          <span class="badge">{t('common.saved')}</span>
+        {/if}
+        {#if searchPlaceholder}
+          <SearchBar
+            bind:value={ui.search}
+            placeholder={searchPlaceholder}
+            compact
+            help={searchHelp}
+          />
+        {/if}
+      </div>
+      <div class="topbar-actions">
+        <label class="row small muted">
+          {t('topbar.currentLanguage')}
+          <select
+            class="select lang-select"
+            data-tour="topbar-language"
+            bind:value={projectState.currentLanguageId}
+          >
+            <option value={null}>{t('topbar.allLanguages')}</option>
+            {#each projectState.project?.languages ?? [] as l (l.id)}
+              <option value={l.id}>{l.name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if projectState.example}
+          <button
+            class="btn sm"
+            title={t('example.copyHint')}
+            disabled={projectState.saving}
+            onclick={() => projectState.save(true)}
+          >
+            <Copy size={14} />{t('example.copy')}
+          </button>
+        {:else if !projectState.readOnly}
+          <button
+            class="btn icon"
+            title={shortcutTitle('save', t('topbar.saveShortcut'))}
+            data-save-project
+            disabled={projectState.saving}
+            onclick={() => projectState.save()}
+          >
+            <Save size={16} />
+          </button>
+        {/if}
+        <button
+          class="btn ghost icon"
+          title={t('nav.inspector')}
+          class:active={ui.inspectorOpen}
+          onclick={() => (ui.inspectorOpen = !ui.inspectorOpen)}
+        >
+          <PanelRight size={16} />
+        </button>
+        <button
+          class="btn ghost icon"
+          title={t('syntax.hint')}
+          data-rule-syntax
+          class:syntax-reminder={!ui.syntaxSeenThisSession}
+          class:active={ui.syntaxOpen}
+          onclick={toggleSyntax}
+        >
+          <BookOpenText size={16} />
+        </button>
+        <button
+          class="btn ghost icon"
+          data-close-project
+          title={moduleWindows.isClient
+            ? t('native.closeWindow')
+            : shortcutTitle('closeProject', t('dialog.closeProject'))}
+          onclick={closeProject}><X size={16} /></button
+        >
+      </div>
+    {/if}
   </header>
-
-  <main class="main">
+  <main
+    class="main"
+    data-working-scroll="shell-main"
+    id="module-workspace-panel"
+    aria-label={t(`nav.${ui.section}`)}
+  >
     <svelte:boundary onerror={onPageError}>
       {#snippet failed(error, reset)}
         <div class="crash card">
@@ -472,6 +586,13 @@
         {/if}
       {/key}
     </svelte:boundary>
+    {#if moduleWindows.dockPreview}<div
+        class="dock-target"
+        data-module-dock-target
+        aria-hidden="true"
+      >
+        <span>{t('moduleWindows.dropToDock')}</span>
+      </div>{/if}
   </main>
 
   <aside class="inspector" hidden={!ui.inspectorOpen}>
@@ -525,12 +646,82 @@
 </div>
 <CharPanel />
 <WordPopover />
-<GuideTour />
+{#if !moduleWindows.isClient}<GuideTour />{/if}
 <CommandPalette />
 <NewLexemeDialog />
 <SentenceMergeDialog />
 
 <style>
+  .shell.module-window {
+    grid-template-columns: minmax(0, 1fr) var(--inspector-w);
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'top top' 'main insp';
+    --page-max: none;
+  }
+  .shell.module-window.no-inspector {
+    grid-template-columns: minmax(0, 1fr) 0;
+  }
+  .compact {
+    min-height: 42px;
+    gap: 6px;
+    padding: 5px 10px;
+  }
+  .module-title {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 180px;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: grab;
+    touch-action: none;
+    padding: 5px;
+  }
+  .module-title span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .module-title:active {
+    cursor: grabbing;
+  }
+  .module-title:focus-visible {
+    outline: 2px solid var(--accent);
+    border-radius: 4px;
+  }
+  .module-search {
+    flex: 1;
+    min-width: 120px;
+  }
+  .module-language {
+    max-width: 130px;
+    width: auto;
+    padding: 4px 7px;
+  }
+  .dock-target {
+    position: absolute;
+    inset: 7px;
+    border: 2px dashed var(--accent);
+    background: var(--accent-soft);
+    border-radius: 8px;
+    z-index: 100;
+    pointer-events: none;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 14px;
+  }
+  .dock-target span {
+    background: var(--bg-elev);
+    border: 1px solid var(--accent);
+    color: var(--accent-text);
+    border-radius: 6px;
+    padding: 8px 14px;
+  }
   .pico {
     display: grid;
     place-items: center;
@@ -748,6 +939,7 @@
     color: var(--danger);
   }
   .main {
+    position: relative;
     grid-area: main;
     overflow: auto;
     min-width: 0;

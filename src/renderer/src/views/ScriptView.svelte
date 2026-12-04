@@ -151,6 +151,7 @@
   $effect(() =>
     ui.reportView('script', () => ({
       kind: 'script',
+      multiple: multiGlyphs.length > 1 ? '1' : '',
       lang: projectState.currentLanguageId,
       id: selectedScript,
       tab,
@@ -1004,7 +1005,7 @@
   {:else if !script}
     <p class="muted">{t('script.empty')}</p>
   {:else if tab === 'glyphs'}
-    <div class="scroll" use:navScroll={'script'}>
+    <div class="scroll" data-multiselect-active={multiGlyphs.length > 1} use:navScroll={'script'}>
       <div class="row wrap tools" data-tour="script-glyph-tools">
         <button
           class="btn sm"

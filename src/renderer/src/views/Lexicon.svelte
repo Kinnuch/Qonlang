@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import { scanAnalysisBatches } from '$lib/core/analysisBudget'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
   import { sortable } from '$lib/ui/sortable.svelte'
   import { removeLexemeSense, reorderLexemeSenses, restoreLexemeSense } from '$lib/core/recordOrder'
@@ -420,6 +421,7 @@
   $effect(() =>
     ui.reportView('lexicon', () => ({
       kind: 'lexeme',
+      multiple: multiIds.length > 1 ? '1' : '',
       lang: projectState.currentLanguageId,
       id: selectedId,
       mode,
@@ -437,7 +439,7 @@
     editMode = v.edit === '1'
     if (r.history) {
       multiIds = []
-      if (selectedId && !list.some((item) => item.id === selectedId)) {
+      if (selectedId && !matchesCurrentSearch(selectedId)) {
         ui.search = ''
         colFilters = {}
         endingFilter = null
@@ -446,7 +448,7 @@
       }
       if (selectedId) flash(selectedId)
     }
-    if (!r.history && mainView === 'list' && sameGraphOrigin(graphListReturn)) {
+    if (!r.history && !r.working && mainView === 'list' && sameGraphOrigin(graphListReturn)) {
       ui.cancelScrollRestore('lexicon')
       listReturnRequest = { ...graphListReturn }
     } else ui.restoreScroll('lexicon', r.scroll)
@@ -512,14 +514,86 @@
       aliases: [...Object.values(f.name).filter(Boolean), ...f.aliases]
     }))
   ])
+  const parsedSearch = $derived(parseQuery(query, searchFields))
+  const searchScope = $derived(JSON.stringify([project.meta.id, langId, query]))
+  let completedSearch = $state.raw<{ scope: string; ids: Set<Id> } | null>(null),
+    searchBusy = $state(false),
+    searchDone = $state(0)
+  // 同一查询在编辑后重扫时保留上一批完整结果，避免虚拟表格暂时清空并把滚动位置夹回顶部。
+  const searchMatches = $derived(
+    completedSearch?.scope === searchScope ? completedSearch.ids : null
+  )
+  $effect(() => {
+    const owner = project,
+      revision = projectState.revision,
+      scope = searchScope,
+      pq = parsedSearch,
+      entries = inLang,
+      batchSize = ui.analysis.values.searchBatch
+    if (!pq.terms.length) {
+      completedSearch = null
+      searchBusy = false
+      searchDone = 0
+      return
+    }
+    const controller = new AbortController()
+    searchBusy = true
+    searchDone = 0
+    void untrack(() =>
+      scanAnalysisBatches(entries, (l) => matchQuery(pq, (f) => lexemeFieldValues(l, f)), {
+        batchSize,
+        signal: controller.signal,
+        progress: (done) => {
+          if (!controller.signal.aborted) searchDone = done
+        }
+      })
+    )
+      .then((hits) => {
+        if (
+          !hits ||
+          controller.signal.aborted ||
+          scope !== searchScope ||
+          owner !== projectState.project ||
+          revision !== projectState.revision
+        )
+          return
+        completedSearch = { scope, ids: new Set(hits.map((l) => l.id)) }
+        searchBusy = false
+      })
+      .catch((error) => {
+        if (
+          !controller.signal.aborted &&
+          scope === searchScope &&
+          owner === projectState.project &&
+          revision === projectState.revision
+        ) {
+          searchBusy = false
+          ui.error(t('analysisBudget.searchFailed', { message: String(error) }))
+        }
+      })
+    return () => controller.abort()
+  })
+  function matchesCurrentSearch(id: Id): boolean {
+    const l = project.lexemes.find((item) => item.id === id)
+    return (
+      !!l &&
+      (!langId || l.languageId === langId) &&
+      (!favOnly || !!l.favorite) &&
+      (!markedOnly || !!l.marked) &&
+      activeFilters.every(([key, selected]) =>
+        filterValues(l, key).some((value) => selected.has(value))
+      ) &&
+      matchQuery(parsedSearch, (f) => lexemeFieldValues(l, f))
+    )
+  }
   const list = $derived.by(() => {
-    const pq = parseQuery(query, searchFields)
+    const pq = parsedSearch
     const arr = inLang.filter((l) => {
       if (favOnly && !l.favorite) return false
       if (markedOnly && !l.marked) return false
       for (const [key, sel] of activeFilters)
         if (!filterValues(l, key).some((v) => sel.has(v))) return false
-      if (pq.terms.length && !matchQuery(pq, (f) => lexemeFieldValues(l, f))) return false
+      if (pq.terms.length && !searchMatches?.has(l.id)) return false
       return true
     })
     // custom：保持项目里的数组顺序
@@ -598,7 +672,9 @@
     const known = new Set(lg.orthographies.map((ortho) => ortho.id))
     // 搜索和排序仍读取存储字段；显式全库重标音后其索引随项目更新。
     return [
-      ...lg.orthographies.map((ortho) => pronunciationOf(lg, ortho, l, project)?.ipa ?? ''),
+      ...lg.orthographies
+        .filter((o) => lg.orthographies.length < 2 || !l.hiddenPronunciationIds?.includes(o.id))
+        .map((ortho) => pronunciationOf(lg, ortho, l, project)?.ipa ?? ''),
       ...Object.entries(l.pronunciations)
         .filter(([id]) => !known.has(id))
         .map(([, pron]) => pron.ipa)
@@ -1936,7 +2012,10 @@
     <p class="muted">{t('lexicon.empty')}</p>
   {:else}
     <div class="row small muted">
-      <span>{t('lexicon.count', { n: list.length })}</span>
+      <span data-analysis-search-count>{t('lexicon.count', { n: list.length })}</span>
+      {#if searchBusy}<span role="status" data-analysis-search-progress
+          >{t('analysisBudget.searchProgress', { done: searchDone, total: inLang.length })}</span
+        >{/if}
       {#if duplicateColumnLabels.length}
         <span class="warn"
           ><AlertTriangle size={12} />
@@ -2052,6 +2131,7 @@
     <!-- svelte-ignore a11y_no_noninteractive_tabindex (键盘用户可将焦点留在滚动区，虚拟行换出后仍能逐条导航) -->
     <div
       class="scroll lexicon-list"
+      data-multiselect-active={multiIds.length > 1}
       bind:this={listScroller}
       tabindex="0"
       role="region"
@@ -2813,9 +2893,26 @@
         {#each selLang.orthographies as o (o.id)}
           {@const pronunciation = pronunciationOf(selLang, o, l, project)}
           <div class="row kv">
-            <span class="small oname" title={o.name}
-              >{orthoIpaLabel(o.name, selLang.orthographies.length)}</span
-            >
+            {#if selLang.orthographies.length > 1}
+              <label class="small oname row" title={o.name}>
+                <input
+                  type="checkbox"
+                  data-pronunciation-visible={o.id}
+                  aria-label={t('sourceOrtho.showPronunciation', { name: o.name })}
+                  checked={!l.hiddenPronunciationIds?.includes(o.id)}
+                  disabled={projectState.readOnly}
+                  onchange={(event) => {
+                    const hidden = new Set(l.hiddenPronunciationIds)
+                    if (event.currentTarget.checked) hidden.delete(o.id)
+                    else hidden.add(o.id)
+                    if (hidden.size) l.hiddenPronunciationIds = [...hidden]
+                    else delete l.hiddenPronunciationIds
+                    touch(l)
+                  }}
+                />
+                {orthoIpaLabel(o.name, selLang.orthographies.length)}
+              </label>
+            {:else}<span class="small oname" title={o.name}>{orthoIpaLabel(o.name, 1)}</span>{/if}
             <input
               class="input data"
               data-lexeme-ipa={o.id}
@@ -2979,11 +3076,13 @@
               slots={grp.slots}
               layout={formsLayout as 'table' | 'tree'}
               paradigmId={grp.lp.paradigm.id}
-              paradigmLabel={groups.length > 1 ? paraName(grp.lp.paradigm.id) : ''}
-              variantLabel={grp.lp.variantId
-                ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
-                  t('paradigms.variantBase'))
-                : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
+              paradigmLabel={paraName(grp.lp.paradigm.id)}
+              variantLabel={!grp.lp.paradigm.variants.length
+                ? ''
+                : grp.lp.variantId
+                  ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
+                    t('paradigms.variantBase'))
+                  : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
             >
               {#snippet cell(s: LexemeSlot | null)}
                 {#if s}

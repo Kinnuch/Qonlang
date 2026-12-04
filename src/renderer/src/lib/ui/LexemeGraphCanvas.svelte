@@ -541,6 +541,9 @@
               {@const loopSize = (card ? 58 * frameScale : 24) * nodeScale + Math.abs(s.bend) / 2}
               <path
                 class="edge"
+                data-edge-key={s.edge.key}
+                data-edge-from={s.edge.from}
+                data-edge-to={s.edge.to}
                 data-edge-semantic={graphEdgeSemantic(s.edge)}
                 style:--edge-color={s.style.color}
                 d={loop

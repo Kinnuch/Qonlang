@@ -49,7 +49,90 @@
     folderView: boolean
     directoryRoot: boolean
     sidebarOpen: boolean
+    editorPositions: Map<
+      string,
+      {
+        start: number
+        end: number
+        direction: 'forward' | 'backward' | 'none'
+        top: number
+        left: number
+      }
+    >
   }>('docs')
+  const editorPositions =
+    memo.editorPositions instanceof Map
+      ? memo.editorPositions
+      : new Map<
+          string,
+          {
+            start: number
+            end: number
+            direction: 'forward' | 'backward' | 'none'
+            top: number
+            left: number
+          }
+        >()
+  memo.editorPositions = editorPositions
+  function docEditor(
+    node: HTMLTextAreaElement,
+    id: string
+  ): { update: (value: string) => void; destroy: () => void } {
+    let current = id,
+      last = {
+        start: node.selectionStart,
+        end: node.selectionEnd,
+        direction: node.selectionDirection,
+        top: node.scrollTop,
+        left: node.scrollLeft
+      },
+      frame = 0
+    const remember = (): void => {
+      last = {
+        start: node.selectionStart,
+        end: node.selectionEnd,
+        direction: node.selectionDirection,
+        top: node.scrollTop,
+        left: node.scrollLeft
+      }
+      editorPositions.set(current, last)
+      if (editorPositions.size > 256) editorPositions.delete(editorPositions.keys().next().value!)
+      ui.saveWorkingStateSoon()
+    }
+    const restore = (): void => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const saved = editorPositions.get(current)
+        if (saved) {
+          node.setSelectionRange(
+            Math.min(saved.start, node.value.length),
+            Math.min(saved.end, node.value.length),
+            saved.direction
+          )
+          node.scrollTop = saved.top
+          node.scrollLeft = saved.left
+          last = saved
+        }
+      })
+    }
+    for (const type of ['input', 'select', 'keyup', 'pointerup', 'scroll', 'blur'])
+      node.addEventListener(type, remember)
+    restore()
+    return {
+      update: (value) => {
+        if (value === current) return
+        editorPositions.set(current, last)
+        current = value
+        restore()
+      },
+      destroy: () => {
+        cancelAnimationFrame(frame)
+        editorPositions.set(current, last)
+        for (const type of ['input', 'select', 'keyup', 'pointerup', 'scroll', 'blur'])
+          node.removeEventListener(type, remember)
+      }
+    }
+  }
   let selectedId = $state<Id | null>(
     memo.lang === projectState.currentLanguageId ? (memo.selectedId ?? null) : null
   )
@@ -540,6 +623,7 @@
             </div>
             <textarea
               id="doc-md"
+              use:docEditor={d.id}
               class="textarea md"
               bind:value={d.markdown}
               readonly={projectState.readOnly}
@@ -555,6 +639,7 @@
         {#if view !== 'edit'}
           <div
             class="pane preview md-body"
+            data-working-scroll="docs-preview"
             data-tour="docs-preview"
             role="presentation"
             onclick={onPreviewClick}

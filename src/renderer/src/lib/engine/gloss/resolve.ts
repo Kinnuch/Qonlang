@@ -164,13 +164,16 @@ export class WordResolver {
     }
     const idx = this.index()
     // 2. 同一个写法在别处被确认过，照搬那次的结论
-    const confirmed = (idx?.confirmed.get(tk.surface) ?? []).filter(
+    const confirmed = (idx?.confirmed.get(tk.lookupSurface ?? tk.surface) ?? []).filter(
       (analysis) => analysis.lexemeId && this.lexemeById().has(analysis.lexemeId)
     )
     const elsewhere =
       new Set(confirmed.map((analysis) => analysis.lexemeId)).size === 1 ? confirmed[0] : undefined
     if (elsewhere?.lexemeId) return { lexemeId: elsewhere.lexemeId }
-    const exact = this.exactReference(tk.surface, a?.morphs.map((m) => m.gloss).join(' ') ?? '')
+    const exact = this.exactReference(
+      tk.lookupSurface ?? tk.surface,
+      a?.morphs.map((m) => m.gloss).join(' ') ?? ''
+    )
     if (exact !== undefined) return exact
     const direct = this.lexemeOf(tk)
     if (direct && a?.guess !== 'fold') return { lexemeId: direct }
@@ -180,14 +183,14 @@ export class WordResolver {
       elsewhere?.morphs.find((m) => m.morphemeId)?.morphemeId
     if (idx) {
       const gloss = a?.morphs.map((m) => m.gloss).join(' ') ?? ''
-      const byForm = this.lookupByForm(tk.surface, gloss)
+      const byForm = this.lookupByForm(tk.lookupSurface ?? tk.surface, gloss)
       if (byForm) return { lexemeId: byForm }
-      const rev = reverseDerive(tk.surface, this.affixes(), (form) =>
+      const rev = reverseDerive(tk.lookupSurface ?? tk.surface, this.affixes(), (form) =>
         this.lookupByForm(form, gloss)
       )
       if (rev) return { lexemeId: rev.lexemeId }
       // 再试剥一个语素前缀 / 后缀（语流前缀、格缀这些都在语素表里）
-      const byAffix = this.stripMorphemeAffix(tk.surface, gloss)
+      const byAffix = this.stripMorphemeAffix(tk.lookupSurface ?? tk.surface, gloss)
       if (byAffix) return { lexemeId: byAffix }
       // 还不行就逐段试：已确认的切分里，词干那一段往往才是词典里的形式
       for (const m of a?.morphs ?? []) {
@@ -202,7 +205,7 @@ export class WordResolver {
         if (hit) return { lexemeId: hit }
       }
       // 词条里找不到就查语素：限定词、小品词这类都在语素表里
-      const key = surfaceKey(tk.surface)
+      const key = surfaceKey(tk.lookupSurface ?? tk.surface)
       const morphs = [
         ...new Map(
           (idx.morphemes.get(key) ?? []).map((morpheme) => [morpheme.id, morpheme])
@@ -309,7 +312,7 @@ export class WordResolver {
     const idx = this.index()
     const a =
       (tk.confirmed ? tk.analyses[tk.chosen] : null) ??
-      idx?.confirmed.get(tk.surface)?.[0] ??
+      idx?.confirmed.get(tk.lookupSurface ?? tk.surface)?.[0] ??
       tk.analyses[tk.chosen]
     if (!a || a.morphs.length < 2) return []
     return a.morphs.map((m) => {
@@ -357,8 +360,11 @@ export class WordResolver {
     return l ? piecesOf(l.senses.flatMap((se) => Object.values(se.definition)).join('；')) : []
   }
   private rankOf(tk: Token, s: Sentence, ids: Id[]): Id[] {
-    return rankHomographs(ids, s, this.evidence().get(surfaceKey(tk.surface)), (id) =>
-      this.definitionPieces(id)
+    return rankHomographs(
+      ids,
+      s,
+      this.evidence().get(surfaceKey(tk.lookupSurface ?? tk.surface)),
+      (id) => this.definitionPieces(id)
     )
   }
 
@@ -369,7 +375,7 @@ export class WordResolver {
       const one = this.resolveWord(tk)
       return one ? [one] : []
     }
-    const { words: exact, morphemes } = this.exactCandidates(tk.surface)
+    const { words: exact, morphemes } = this.exactCandidates(tk.lookupSurface ?? tk.surface)
     if (!exact.length) {
       if (morphemes.length)
         return morphemes.slice(0, 4).map((morpheme) => ({ morphemeId: morpheme.id }))
@@ -385,7 +391,7 @@ export class WordResolver {
   /** 几个候选分不出来：这个词在列表里用警告色标出来（与悬浮时并排给候选是同一个判断） */
   ambiguous(tk: Token, s: Sentence): boolean {
     if (tk.confirmed) return false
-    const { words: exact, morphemes } = this.exactCandidates(tk.surface)
+    const { words: exact, morphemes } = this.exactCandidates(tk.lookupSurface ?? tk.surface)
     if (!exact.length && morphemes.length > 1) return true
     const ids = exact.length
       ? exact.map((word) => word.id)

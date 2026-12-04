@@ -1,5 +1,9 @@
 <script lang="ts">
   import { ruleMsg } from '$lib/ui/engineText'
+  import { onDestroy, tick } from 'svelte'
+  import SoundFeatureFields from './SoundFeatureFields.svelte'
+  import { soundFeatureMembers, validSoundFeatureName } from '$lib/core/soundFeatures'
+  import { moveRuleBlock, ruleEdgeScroll } from '$lib/core/ruleMove'
   import { matchText, parseQuery } from '$lib/core/query'
   /**
    * 规则列表视图：把规则文本投影成可逐条编辑的卡片。
@@ -59,7 +63,8 @@
     ChevronRight,
     ChevronsDownUp,
     ChevronsUpDown,
-    Link2
+    Link2,
+    GripVertical
   } from '@lucide/svelte'
   import { sectionCollapsed, setSectionsCollapsed, toggleSection } from './section.svelte'
 
@@ -136,35 +141,123 @@
   }
   // ───── 拖动：同一段里换位置，也可以拖到别的阶段 ─────
   let dragLine = $state<number | null>(null)
+  let dragEndLine = $state<number | null>(null)
+  let listRoot = $state<HTMLElement | null>(null)
+  let dragSnapshot: { text: string; owner: unknown; key: string } | null = null
+  let dragPoint: { x: number; y: number } | null = null
+  let scrollFrame = 0
   let dropStage = $state<number | null>(null)
   /** 松手会插到哪一行前面：拖动时那儿空出一行，用户一眼看得到落点 */
   let dropBefore = $state<number | null>(null)
   /** 把某一行挪到 before 那一行前面（before 比末行大就是放到最后） */
   function moveLineBefore(from: number, before: number): void {
-    const ls = lines()
-    if (from < 1 || from > ls.length || from === before) return
-    const [s] = ls.splice(from - 1, 1)
-    const at = from < before ? before - 2 : before - 1
-    const dest = Math.max(0, Math.min(ls.length, at)) + 1
-    ls.splice(dest - 1, 0, s)
-    remapOpenLines((n) => {
-      if (n === from) return dest
-      if (from < n && n <= dest) return n - 1
-      if (dest <= n && n < from) return n + 1
-      return n
-    })
-    commit(ls)
+    if (projectState.readOnly) return
+    const moved = moveRuleBlock(text, from, from, before)
+    if (!moved) return
+    remapOpenLines((n) => moved.lineMap.get(n) ?? null)
+    text = moved.text
+    onchange?.()
   }
-  function dropOnLine(before: number): void {
-    const from = dragLine
+  function endDrag(): void {
     dragLine = null
+    dragEndLine = null
     dropStage = null
     dropBefore = null
-    if (from !== null) moveLineBefore(from, before)
+    dragSnapshot = null
+    dragPoint = null
+    cancelAnimationFrame(scrollFrame)
+    scrollFrame = 0
+  }
+  function beginDrag(event: DragEvent, line: number, end = line): void {
+    if (
+      projectState.readOnly ||
+      (event.target as Element)?.closest('input,textarea,select,[contenteditable]')
+    ) {
+      event.preventDefault()
+      return
+    }
+    dragLine = line
+    dragEndLine = end
+    dragSnapshot = { text, owner: projectState.project, key: foldKey }
+    dragPoint = { x: event.clientX, y: event.clientY }
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move'
+      event.dataTransfer.setData('text/plain', String(line))
+    }
+    scrollFrame = requestAnimationFrame(scrollDrag)
+  }
+  function updateDrop(host: HTMLElement, y: number): void {
+    const index = Number(host.dataset.ruleSection)
+    const section = sections[index]
+    if (!section) return
+    dropStage = index
+    let before = dropTargetLine(host, y, section.endLine + 1)
+    const kind = program?.lines.find((item) => item.line === dragLine)?.kind
+    if (dragEndLine !== dragLine || (kind !== 'rule' && kind !== 'comment' && kind !== 'feature')) {
+      // 同时组不能嵌套；整组落在另一组内时，选择更近的组外边界。
+      for (const item of program?.lines ?? [])
+        if (
+          item.kind === 'simultaneous-start' &&
+          before > item.line &&
+          before <= item.group.endLine
+        )
+          before =
+            before - item.line < item.group.endLine + 1 - before
+              ? item.line
+              : item.group.endLine + 1
+    }
+    dropBefore = before
+  }
+  function scrollDrag(): void {
+    if (dragLine === null || !dragPoint || !listRoot) return
+    for (let host: HTMLElement | null = listRoot; host; host = host.parentElement) {
+      if (
+        host.scrollHeight <= host.clientHeight ||
+        !/(auto|scroll)/.test(getComputedStyle(host).overflowY)
+      )
+        continue
+      const box = host.getBoundingClientRect()
+      if (dragPoint.x < box.left || dragPoint.x > box.right) continue
+      const amount = ruleEdgeScroll(
+          dragPoint.y,
+          Math.max(0, box.top),
+          Math.min(innerHeight, box.bottom)
+        ),
+        old = host.scrollTop
+      host.scrollTop += amount
+      if (host.scrollTop !== old) break
+    }
+    const under = document
+      .elementFromPoint(dragPoint.x, dragPoint.y)
+      ?.closest<HTMLElement>('[data-rule-section]')
+    if (under && listRoot.contains(under)) updateDrop(under, dragPoint.y)
+    scrollFrame = requestAnimationFrame(scrollDrag)
+  }
+  onDestroy(endDrag)
+  function dropOnLine(before: number): void {
+    const from = dragLine,
+      end = dragEndLine,
+      snapshot = dragSnapshot
+    endDrag()
+    if (
+      from === null ||
+      end === null ||
+      !snapshot ||
+      projectState.readOnly ||
+      snapshot.text !== text ||
+      snapshot.owner !== projectState.project ||
+      snapshot.key !== foldKey
+    )
+      return
+    const moved = moveRuleBlock(text, from, end, before)
+    if (!moved) return
+    remapOpenLines((n) => moved.lineMap.get(n) ?? null)
+    text = moved.text
+    onchange?.()
   }
   /** 现在这个占位空白把它后面的内容推下去了多少（自身高度 + 上下外边距 + 栏间距） */
   function gapShift(host: HTMLElement): number {
-    const el = document.querySelector<HTMLElement>('.drop-gap')
+    const el = host.querySelector<HTMLElement>('.drop-gap')
     if (!el) return 0
     const cs = getComputedStyle(el)
     const my = (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0)
@@ -188,7 +281,11 @@
   }
   /** 松手真能挪位置才空出一行：落回自己原来的地方等于没动，不必让人以为会变 */
   function gapAt(line: number): boolean {
-    return dragLine !== null && dropBefore === line && line !== dragLine && line !== dragLine + 1
+    return (
+      dragLine !== null &&
+      dropBefore === line &&
+      !(line >= dragLine && line <= (dragEndLine ?? dragLine) + 1)
+    )
   }
 
   /** 圆框拖到另一个圆框上：这一行挪到那一行的位置（往后拖放在它后面，往前拖放在它前面） */
@@ -246,16 +343,21 @@
   const digraphLines = $derived(
     program ? program.lines.filter((l) => l.kind === 'replacement' && lineHit(l.raw)) : []
   )
+  const featureLines = $derived(
+    program?.lines.filter(
+      (line): line is FeatureLine => line.kind === 'feature' && lineHit(line.raw)
+    ) ?? []
+  )
   const classNames = $derived(program ? [...new Set(program.classes.keys())] : [])
   /** 规则里定义过的特征（插入时写成 [+名]、[-名]） */
   const featureNames = $derived(
-    program
-      ? [
-          ...new Set(
-            program.lines.filter((l): l is FeatureLine => l.kind === 'feature').map((l) => l.name)
-          )
-        ]
-      : []
+    program?.featureNames ?? [
+      ...new Set(
+        program?.lines
+          .filter((line): line is FeatureLine => line.kind === 'feature')
+          .map((line) => line.name) ?? []
+      )
+    ]
   )
 
   // ───── 编辑状态 ─────
@@ -276,7 +378,8 @@
   let digraphDraft = $state({ from: '', to: '' })
   let editingStress = $state<number | null>(null)
   let stressDraft = $state({ level: 'primary' as 'primary' | 'secondary', text: '', comment: '' })
-  let editingFeature = $state<number | null>(null)
+  let editingFeature = $state<number | 'new' | null>(null)
+  let choosingDefinition = $state(false)
   let featureDraft = $state({ sign: '+' as '+' | '-', name: '', members: '', comment: '' })
   let replayKey = $state(0)
 
@@ -286,7 +389,7 @@
     if (editingLine !== null) editingLine = remap(editingLine)
     if (editingMarker !== null) editingMarker = remap(editingMarker)
     if (editingStress !== null) editingStress = remap(editingStress)
-    if (editingFeature !== null) editingFeature = remap(editingFeature)
+    if (typeof editingFeature === 'number') editingFeature = remap(editingFeature)
     if (typeof editingClass === 'number') editingClass = remap(editingClass)
     if (typeof editingDigraph === 'number') editingDigraph = remap(editingDigraph)
   }
@@ -402,26 +505,46 @@
     editingStress = null
   }
   function openFeature(f: FeatureLine): void {
+    if (projectState.readOnly) return
+    choosingDefinition = false
+    editingClass = null
     editingFeature = f.line
     featureDraft = { sign: f.sign, name: f.name, members: f.members.join(' '), comment: f.comment }
+    void tick().then(() =>
+      listRoot?.querySelector('[data-local-feature-editor]')?.scrollIntoView({ block: 'nearest' })
+    )
   }
-  function addFeatureAfter(line: number): void {
-    const name = t('stressRule.newFeature')
-    const l = insertAfter(line, formatFeatureLine('+', name, []))
-    editingFeature = l
-    featureDraft = { sign: '+', name, members: '', comment: '' }
+  function addFeature(): void {
+    if (projectState.readOnly) return
+    choosingDefinition = false
+    editingClass = null
+    editingFeature = 'new'
+    featureDraft = { sign: '+', name: '', members: '', comment: '' }
+  }
+  function declarationEnd(): number {
+    if (!text.trim()) return 0
+    let end = 0
+    for (const line of program?.lines ?? []) {
+      if (!['blank', 'comment', 'class', 'replacement', 'feature'].includes(line.kind)) break
+      end = line.line
+    }
+    return end
   }
   function saveFeature(): void {
-    if (editingFeature == null || !featureDraft.name.trim()) return
-    replaceLine(
-      editingFeature,
-      formatFeatureLine(
-        featureDraft.sign,
-        featureDraft.name.replace(/[\s[\]+=-]/g, ''),
-        featureDraft.members.split(/[\s,，、]+/),
-        featureDraft.comment
-      )
+    if (
+      projectState.readOnly ||
+      editingFeature == null ||
+      !validSoundFeatureName(featureDraft.name.trim())
     )
+      return
+    const value = formatFeatureLine(
+      featureDraft.sign,
+      featureDraft.name.trim(),
+      soundFeatureMembers(featureDraft.members),
+      featureDraft.comment
+    )
+    if (editingFeature === 'new') insertAfter(declarationEnd(), value)
+    else replaceLine(editingFeature, value)
     editingFeature = null
   }
   function removeRule(line: number): void {
@@ -528,6 +651,9 @@
 
   // 音类
   function openClass(line: number | 'new'): void {
+    if (projectState.readOnly) return
+    choosingDefinition = false
+    editingFeature = null
     editingClass = line
     if (line === 'new') classDraft = { name: '', members: '' }
     else {
@@ -561,7 +687,7 @@
     }
   }
   function saveDigraph(): void {
-    if (!digraphDraft.from.trim() || !digraphDraft.to.trim()) return
+    if (!digraphDraft.to.trim()) return
     const s = formatReplacementLine(digraphDraft.from, digraphDraft.to)
     if (editingDigraph === 'new') {
       const last = digraphLines[digraphLines.length - 1] ?? classLines[classLines.length - 1]
@@ -633,45 +759,39 @@
   </div>
 {/snippet}
 
-{#snippet featureForm(line: number)}
-  <div class="form card">
-    <div class="form-row">
-      <label class="f">
-        <span>{t('stressRule.featureSign')}</span>
-        <select class="select" bind:value={featureDraft.sign}>
-          <option value="+">{t('stressRule.featurePlus')}</option>
-          <option value="-">{t('stressRule.featureMinus')}</option>
-        </select>
-      </label>
-      <label class="f">
-        <span>{t('stressRule.featureName')}</span>
-        <input class="input" bind:value={featureDraft.name} />
-      </label>
-      <label class="f grow">
-        <span>{t('stressRule.featureMembers')}</span>
-        <input class="input data" bind:value={featureDraft.members} placeholder="ph th kh" />
-      </label>
-      <HelpDot tip={t('stressRule.featureHint')} />
-    </div>
+{#snippet featureForm(line: number | 'new')}
+  <div class="form card" data-local-feature-editor={line}>
+    <SoundFeatureFields
+      bind:sign={featureDraft.sign}
+      bind:name={featureDraft.name}
+      bind:members={featureDraft.members}
+      disabled={projectState.readOnly}
+    />
+    {#if typeof line === 'number'}<span class="small muted"
+        >{t('soundDefinitionScope.localFeatureLine', { line })}</span
+      >{/if}
     <label class="f">
       <span>{t('soundChanges.comment')}</span>
       <input class="input" bind:value={featureDraft.comment} />
     </label>
     <div class="row">
-      <button class="btn primary sm" onclick={saveFeature}
-        ><Check size={14} />{t('soundChanges.done')}</button
+      <button
+        class="btn primary sm"
+        data-local-feature-done
+        disabled={projectState.readOnly || !validSoundFeatureName(featureDraft.name.trim())}
+        onclick={saveFeature}><Check size={14} />{t('soundChanges.done')}</button
       >
-      <button class="btn ghost sm" onclick={() => (editingFeature = null)}
+      <button class="btn ghost sm" data-local-feature-cancel onclick={() => (editingFeature = null)}
         >{t('common.cancel')}</button
       >
       <span class="grow"></span>
-      <button
-        class="btn ghost sm danger"
-        onclick={() => {
-          editingFeature = null
-          removeRule(line)
-        }}><Trash2 size={14} />{t('soundChanges.deleteRule')}</button
-      >
+      {#if typeof line === 'number'}<button
+          class="btn ghost sm danger"
+          onclick={() => {
+            editingFeature = null
+            removeRule(line)
+          }}><Trash2 size={14} />{t('soundChanges.deleteRule')}</button
+        >{/if}
     </div>
   </div>
 {/snippet}
@@ -793,13 +913,31 @@
   </div>
 {/snippet}
 
-<div class="list">
+<svelte:window
+  ondragenter={(event) => {
+    if (dragLine !== null) dragPoint = { x: event.clientX, y: event.clientY }
+  }}
+  ondragover={(event) => {
+    if (dragLine !== null) dragPoint = { x: event.clientX, y: event.clientY }
+  }}
+  ondragend={endDrag}
+/>
+<div class="list" bind:this={listRoot} data-rule-list>
   <!-- 音类与多合字母 -->
   <section class="decl">
     <div class="row decl-head">
-      <h3 class="grow">{t('soundChanges.classes')}</h3>
-      <button class="btn ghost sm" onclick={() => openClass('new')}
-        ><Plus size={14} />{t('soundChanges.addClass')}</button
+      <h3 class="grow">
+        {t('soundChanges.classes')}<HelpDot tip={t('soundDefinitionScope.localHint')} />
+      </h3>
+      <button
+        class="btn ghost sm"
+        data-add-temporary-definition
+        disabled={projectState.readOnly ||
+          choosingDefinition ||
+          editingClass !== null ||
+          editingFeature !== null}
+        onclick={() => (choosingDefinition = true)}
+        ><Plus size={14} />{t('soundDefinitionScope.addLocal')}</button
       >
     </div>
     <div class="chips wrap" use:fiveRows>
@@ -823,26 +961,59 @@
           </button>
         {/if}
       {/each}
+      {#each featureLines as feature (feature.line)}
+        <button
+          class="chip feat"
+          data-local-feature={feature.line}
+          class:active={editingFeature === feature.line}
+          disabled={projectState.readOnly}
+          title={t('soundDefinitionScope.localFeatureLine', { line: feature.line })}
+          use:deletable={{ identity: feature, remove: () => deleteLine(feature.line) }}
+          onclick={() => openFeature(feature)}
+        >
+          <b>[{feature.sign}{feature.name}]</b><span class="data"
+            >{feature.members.join(' ') || '∅'}</span
+          ><span class="small muted">L{feature.line}</span>
+        </button>
+      {/each}
     </div>
+    {#if choosingDefinition}
+      <div class="mini-form card row wrap" data-temporary-definition-kind>
+        <span>{t('soundDefinitionScope.chooseKind')}</span>
+        <button class="btn" data-definition-class onclick={() => openClass('new')}
+          >{t('soundDefinitionScope.classKind')}</button
+        >
+        <button class="btn" data-definition-feature onclick={addFeature}
+          >{t('soundDefinitionScope.featureKind')}</button
+        >
+        <span class="grow"></span><button
+          class="btn ghost"
+          onclick={() => (choosingDefinition = false)}>{t('common.cancel')}</button
+        >
+      </div>
+    {/if}
+    {#if editingFeature !== null}{@render featureForm(editingFeature)}{/if}
     {#if editingClass !== null}
       <div class="mini-form card">
         <label class="f"
           ><span>{t('soundChanges.className')}</span><input
             class="input"
+            data-local-class-name
             bind:value={classDraft.name}
           /><span class="hint">{t('soundChanges.classNameHint')}</span></label
         >
         <label class="f grow"
           ><span>{t('soundChanges.classMembers')}</span><input
             class="input data"
+            data-local-class-members
             bind:value={classDraft.members}
           /><span class="hint">{t('soundChanges.membersHint')}</span></label
         >
         <div class="row">
-          <button class="btn primary sm" onclick={saveClass}
+          <button class="btn primary sm" data-local-class-done onclick={saveClass}
             ><Check size={14} />{t('soundChanges.done')}</button
           >
-          <button class="btn ghost sm" onclick={() => (editingClass = null)}
+          <button class="btn ghost sm" data-local-class-cancel onclick={() => (editingClass = null)}
             >{t('common.cancel')}</button
           >
           {#if typeof editingClass === 'number'}
@@ -877,10 +1048,11 @@
               moveLineOnto(digraphLines[from].line, digraphLines[to].line)
             )}
             onclick={() => openDigraph(l.line)}
-            ><span class="data">{p.from}</span><span class="muted">→</span><span class="data"
-              >{p.to}</span
-            ></button
           >
+            {#if p.from}<span class="data">{p.from}</span><span class="muted">→</span>{/if}
+            <span class="data">{p.to}</span>
+            {#if !p.from}<span class="small muted">{t('sourceOrtho.atomic')}</span>{/if}
+          </button>
         {/if}
       {/each}
     </div>
@@ -889,6 +1061,7 @@
         <label class="f"
           ><span>{t('soundChanges.digraphFrom')}</span><input
             class="input data"
+            placeholder={t('sourceOrtho.atomicHint')}
             bind:value={digraphDraft.from}
           /></label
         >
@@ -940,12 +1113,13 @@
       class="stage"
       class:drop={dropStage === si && dragLine !== null}
       data-stage={sec.marker?.name}
+      data-rule-section={si}
       role="list"
       ondragover={(e) => {
         if (dragLine === null) return
         e.preventDefault()
-        dropStage = si
-        dropBefore = dropTargetLine(e.currentTarget as HTMLElement, e.clientY, sec.endLine + 1)
+        dragPoint = { x: e.clientX, y: e.clientY }
+        updateDrop(e.currentTarget as HTMLElement, e.clientY)
       }}
       ondragleave={(e) => {
         // 真的移出这一段才清掉：在段里的行之间移动时 dragleave 也会冒上来
@@ -1060,16 +1234,9 @@
               class:dragging={dragLine === r.line}
               role="button"
               tabindex="0"
-              draggable="true"
-              ondragstart={(e) => {
-                dragLine = r.line
-                e.dataTransfer?.setData('text/plain', String(r.line))
-              }}
-              ondragend={() => {
-                dragLine = null
-                dropStage = null
-                dropBefore = null
-              }}
+              draggable={!projectState.readOnly}
+              ondragstart={(e) => beginDrag(e, r.line)}
+              ondragend={endDrag}
               onclick={() => (selectedLine = selectedLine === r.line ? null : r.line)}
               ondblclick={() => openRule(r)}
               onkeydown={(e) => e.key === 'Enter' && openRule(r)}
@@ -1223,16 +1390,9 @@
               class:dragging={dragLine === st.line}
               role="button"
               tabindex="0"
-              draggable="true"
-              ondragstart={(e) => {
-                dragLine = st.line
-                e.dataTransfer?.setData('text/plain', String(st.line))
-              }}
-              ondragend={() => {
-                dragLine = null
-                dropStage = null
-                dropBefore = null
-              }}
+              draggable={!projectState.readOnly}
+              ondragstart={(e) => beginDrag(e, st.line)}
+              ondragend={endDrag}
               ondblclick={() => openStress(st)}
               onkeydown={(e) => e.key === 'Enter' && openStress(st)}
             >
@@ -1299,91 +1459,89 @@
           {/if}
         {:else if item.kind === 'feature'}
           {@const f = item}
-          {#if editingFeature === f.line}
-            {@render featureForm(f.line)}
-          {:else}
-            <div
-              class="rule card special"
-              data-line={f.line}
-              use:deletable={{
-                identity: f,
-                selected: selectedLine === f.line,
-                select: () => {
-                  selectedLine = f.line
-                },
-                remove: () => removeRule(f.line)
-              }}
-              class:dragging={dragLine === f.line}
-              role="button"
-              tabindex="0"
-              draggable="true"
-              ondragstart={(e) => {
-                dragLine = f.line
-                e.dataTransfer?.setData('text/plain', String(f.line))
-              }}
-              ondragend={() => {
-                dragLine = null
-                dropStage = null
-                dropBefore = null
-              }}
-              ondblclick={() => openFeature(f)}
-              onkeydown={(e) => e.key === 'Enter' && openFeature(f)}
-            >
-              <div class="rule-main row">
-                <span class="kind feat" title={t('stressRule.feature')}>±</span>
-                <span class="rule-body data">
-                  <b class="feat-name">[{f.sign}{f.name}]</b>
-                  <span class="muted">=</span>
-                  <span>{f.members.join(' ') || '∅'}</span>
-                </span>
-                {#if f.comment}<span class="small muted comment">{f.comment}</span>{/if}
-                <span class="actions">
-                  <button
-                    class="btn ghost icon sm"
-                    title={t('soundChanges.editRule')}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      openFeature(f)
-                    }}><Pencil size={14} /></button
-                  >
-                  <button
-                    class="btn ghost icon sm"
-                    title={t('soundChanges.moveUp')}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      moveRule(f.line, -1)
-                    }}><ChevronUp size={14} /></button
-                  >
-                  <button
-                    class="btn ghost icon sm"
-                    title={t('soundChanges.moveDown')}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      moveRule(f.line, 1)
-                    }}><ChevronDown size={14} /></button
-                  >
-                  <button
-                    class="btn ghost icon sm danger"
-                    title={t('soundChanges.deleteRule')}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      removeRule(f.line)
-                    }}><Trash2 size={14} /></button
-                  >
-                </span>
-              </div>
+          <div
+            class="rule card special"
+            data-line={f.line}
+            use:deletable={{
+              identity: f,
+              selected: selectedLine === f.line,
+              select: () => {
+                selectedLine = f.line
+              },
+              remove: () => removeRule(f.line)
+            }}
+            class:dragging={dragLine === f.line}
+            role="button"
+            tabindex="0"
+            draggable={!projectState.readOnly}
+            ondragstart={(e) => beginDrag(e, f.line)}
+            ondragend={endDrag}
+            ondblclick={() => openFeature(f)}
+            onkeydown={(e) => e.key === 'Enter' && openFeature(f)}
+          >
+            <div class="rule-main row">
+              <span class="kind feat" title={t('stressRule.feature')}>±</span>
+              <span class="rule-body data">
+                <b class="feat-name">[{f.sign}{f.name}]</b>
+                <span class="muted">=</span>
+                <span>{f.members.join(' ') || '∅'}</span>
+              </span>
+              {#if f.comment}<span class="small muted comment">{f.comment}</span>{/if}
+              <span class="actions">
+                <button
+                  class="btn ghost icon sm"
+                  title={t('soundChanges.editRule')}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    openFeature(f)
+                  }}><Pencil size={14} /></button
+                >
+                <button
+                  class="btn ghost icon sm"
+                  title={t('soundChanges.moveUp')}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    moveRule(f.line, -1)
+                  }}><ChevronUp size={14} /></button
+                >
+                <button
+                  class="btn ghost icon sm"
+                  title={t('soundChanges.moveDown')}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    moveRule(f.line, 1)
+                  }}><ChevronDown size={14} /></button
+                >
+                <button
+                  class="btn ghost icon sm danger"
+                  title={t('soundChanges.deleteRule')}
+                  onclick={(e) => {
+                    e.stopPropagation()
+                    removeRule(f.line)
+                  }}><Trash2 size={14} /></button
+                >
+              </span>
             </div>
-          {/if}
+          </div>
         {:else if item.kind === 'simultaneous-start'}
           <div
             class="card simultaneous-head row"
+            role="listitem"
+            class:dragging={dragLine === item.line}
+            data-line={item.line}
             data-simultaneous-group={item.group.line}
+            draggable={!projectState.readOnly && item.group.valid}
+            ondragstart={(event) => beginDrag(event, item.group.line, item.group.endLine)}
+            ondragend={endDrag}
             use:deletable={{
               identity: item.group,
               remove: () => removeSimultaneous(item.group, true)
             }}
           >
-            <span class="badge accent">{t('soundChanges.simultaneousShort')}</span>
+            <GripVertical size={14} /><span class="badge accent"
+              >{t('soundChanges.simultaneousShort')}</span
+            >
+            <HelpDot tip={t('ruleEditing.dragHint')} />
             <button
               class="link grow"
               disabled={projectState.readOnly}
@@ -1411,7 +1569,11 @@
             >
           </div>
         {:else if item.kind === 'simultaneous-end'}
-          <div class="simultaneous-end small muted" data-simultaneous-end={item.group.line}>
+          <div
+            class="simultaneous-end small muted"
+            data-line={item.line}
+            data-simultaneous-end={item.group.line}
+          >
             {t('soundChanges.simultaneousEnd')}
           </div>
         {:else if item.kind === 'error'}
@@ -1434,6 +1596,11 @@
         {:else if item.kind === 'comment'}
           <div
             class="note row"
+            role="listitem"
+            class:dragging={dragLine === item.line}
+            draggable={!projectState.readOnly}
+            ondragstart={(event) => beginDrag(event, item.line)}
+            ondragend={endDrag}
             class:selected={selectedLine === item.line}
             data-line={item.line}
             use:deletable={{
@@ -1445,7 +1612,7 @@
               remove: () => removeNote(item.line)
             }}
           >
-            <button
+            <GripVertical size={12} /><button
               type="button"
               class="small muted note-text"
               onclick={() => (selectedLine = item.line)}
@@ -1548,9 +1715,6 @@
         <button class="btn ghost sm" onclick={() => addStressAfter(sec.endLine)}
           ><Plus size={14} />{t('stressRule.add')}</button
         >
-        <button class="btn ghost sm" onclick={() => addFeatureAfter(sec.endLine)}
-          ><Plus size={14} />{t('stressRule.addFeature')}</button
-        >
         <button class="btn ghost sm" onclick={() => addStageAfter(sec.endLine)}
           ><Plus size={14} />{t('soundChanges.addStage')}</button
         >
@@ -1631,7 +1795,12 @@
     gap: 6px;
   }
   .decl-head {
+    flex-wrap: wrap;
     margin-top: 4px;
+  }
+  .decl-head h3 {
+    white-space: nowrap;
+    min-inline-size: max-content;
   }
   /* 音类、语素那排按钮排不下时换行，别横着溢出去盖住别的 */
   .chips {
@@ -1801,6 +1970,14 @@
   }
   .rule.dragging {
     opacity: 0.45;
+  }
+  .note.dragging,
+  .simultaneous-head.dragging {
+    opacity: 0.45;
+  }
+  .note[draggable='true'],
+  .simultaneous-head[draggable='true'] {
+    cursor: grab;
   }
   .stage.drop {
     background: var(--accent-soft);

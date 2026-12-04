@@ -78,8 +78,11 @@
   } = $props()
   const project = $derived(projectState.project!)
   const lz = lazy(80)
-  const metadata = $derived(project.settings.folderMetadata ?? ['tags', 'createdAt', 'size'])
-  const mode = $derived(project.settings.folderView ?? 'icons')
+  const metadata = $derived(
+    project.settings.folderMetadata ??
+      ui.prefs.defaultFolderMetadata ?? ['tags', 'createdAt', 'size']
+  )
+  const mode = $derived(project.settings.folderView ?? ui.prefs.defaultFolderView ?? 'icons')
   const projection: ProjectDirectoryProjection = $derived(
     navigationOnly
       ? { rows: [], byId: new Map(), rootCount: 0, rootBytes: 0 }

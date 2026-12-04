@@ -8,7 +8,7 @@
   import wordmarkAr from '../assets/brand/wordmark-ar.svg?raw'
   import DailyGallery from '$lib/ui/DailyGallery.svelte'
   import RecentProjects from '$lib/ui/RecentProjects.svelte'
-  import AppSettings from '$lib/ui/AppSettings.svelte'
+  import SettingsView from './Settings.svelte'
   import WordPopover from '$lib/ui/WordPopover.svelte'
   import GuideTour from '$lib/ui/GuideTour.svelte'
   import GamePanel, { type GameId } from '$lib/games/GamePanel.svelte'
@@ -46,8 +46,9 @@
     Shirt,
     Settings2,
     Sparkles,
-    HeartHandshake,
     BookText,
+    CircleHelp,
+    HeartHandshake,
     Copy,
     Bug
   } from '@lucide/svelte'
@@ -132,6 +133,7 @@
     | 'friends'
     | 'credits'
     | 'syntax'
+    | 'faq'
     | 'locale'
     | 'skin'
     | 'settings'
@@ -603,6 +605,13 @@
           onclick={() => (footerPanel = footerPanel === 'syntax' ? null : 'syntax')}
           ><BookText size={16} />{t('welcome.syntax')}</button
         >
+        <button
+          class="btn"
+          data-welcome-faq
+          class:active={footerPanel === 'faq'}
+          onclick={() => (footerPanel = footerPanel === 'faq' ? null : 'faq')}
+          ><CircleHelp size={16} />{t('welcome.faq')}</button
+        >
       </div>
     </div>
   </main>
@@ -748,7 +757,7 @@
             <p class="small muted">{t('welcome.skinMore')}</p>
           </div>
         {:else if footerPanel === 'settings'}
-          <AppSettings />
+          <SettingsView compact />
         {:else if footerPanel === 'syntax'}
           <RuleSyntax />
         {:else if footerPanel === 'credits'}

@@ -1,4 +1,8 @@
 <script lang="ts">
+  import {
+    analyzeSentenceAdaptive,
+    analyzeSentenceBatchAdaptive
+  } from '$lib/engine/gloss/accelerated'
   import { onDestroy } from 'svelte'
   import { deletable } from '$lib/ui/deletable'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
@@ -46,7 +50,7 @@
   import {
     analyzeSentence,
     analyzeToken,
-    buildIndex,
+    glossIndexFor,
     interlinear,
     toLeipzig,
     toMarkdown,
@@ -152,7 +156,7 @@
     exportFormat: 'leipzig' | 'markdown' | 'html' | 'latex' | 'template'
     templateId: string
     /** 开着的工作台：填回哪一句、拼到哪儿了（跳去词库新建词条再回来，照原样摆回去） */
-    bench: { targetId: Id | null; initial: string; saved?: BenchSaved } | null
+    bench: { targetId: Id | null; initial: string; glossLang?: string; saved?: BenchSaved } | null
   }>('corpus')
   const sameLang = memo.lang === projectState.currentLanguageId
   let mode = $state<'entries' | 'stats' | 'abbr'>(memo.mode ?? 'entries')
@@ -266,16 +270,43 @@
       selectedId = ids[0] ?? null
     }
   }
-  function confirmBatch(ids: readonly Id[]): void {
+  async function confirmBatch(ids: readonly Id[]): Promise<void> {
     if (projectState.readOnly) return
+    const owner = project,
+      revision = projectState.revision
     const wanted = new Set(ids.filter((id) => visibleIds.includes(id)))
-    for (const sentence of project.sentences)
-      if (wanted.has(sentence.id)) {
-        if (!sentence.tokens.length && sentence.text.trim()) analyzeSentence(project, sentence)
-        for (const token of sentence.tokens)
-          if (token.analyses[token.chosen]) token.confirmed = true
-      }
-    if (wanted.size) touch()
+    const records = project.sentences.filter((s) => wanted.has(s.id))
+    const pending = records.filter((s) => !s.tokens.length && s.text.trim())
+    try {
+      const drafts = await analyzeSentenceBatchAdaptive(
+        owner,
+        pending.map((s) => ({
+          languageId: s.languageId,
+          text: s.text,
+          sourceOrthographyId: s.sourceOrthographyId,
+          translation: { ...s.translation },
+          tokens: [] as Token[]
+        }))
+      )
+      if (
+        owner !== projectState.project ||
+        projectState.readOnly ||
+        revision !== projectState.revision ||
+        pending.some(
+          (s, i) =>
+            s.text !== drafts[i].text ||
+            s.tokens.length ||
+            s.sourceOrthographyId !== drafts[i].sourceOrthographyId
+        )
+      )
+        return
+      pending.forEach((s, i) => (s.tokens = drafts[i].tokens))
+      for (const s of records)
+        for (const token of s.tokens) if (token.analyses[token.chosen]) token.confirmed = true
+      if (records.length) touch()
+    } catch (error) {
+      ui.error(String(error))
+    }
   }
   const sentenceClipboardActions = $derived([
     {
@@ -391,6 +422,7 @@
   $effect(() =>
     ui.reportView('corpus', () => ({
       kind: 'sentence',
+      multiple: multiIds.length > 1 ? '1' : '',
       lang: projectState.currentLanguageId,
       id: selectedId,
       mode,
@@ -425,7 +457,11 @@
     explicitEditorId = v.editor === selectedId ? selectedId : null
     bench =
       v.bench === '1' && memo.bench
-        ? { targetId: memo.bench.targetId, initial: memo.bench.initial }
+        ? {
+            targetId: memo.bench.targetId,
+            initial: memo.bench.initial,
+            glossLang: memo.bench.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base)
+          }
         : null
     ui.restoreScroll('corpus', r.scroll)
   })
@@ -499,12 +535,12 @@
       !projectState.restoringHistory &&
       !projectState.readOnly &&
       sentence &&
+      !runningAnalysis.has(sentence) &&
       needsInitialAnalysis(project, sentence)
     ) {
       // 分析和touch都会读写项目状态；它们不是此effect的触发条件。
       untrack(() => {
-        analyzeSentence(project, sentence)
-        projectState.touch()
+        void analyze(false, sentence)
       })
     }
   })
@@ -602,8 +638,14 @@
   }
   // ───── 译文工作台 ─────
   /** 开着工作台：填回哪一句（原文还空着的那句；原文已经写了就另加一句） */
-  let bench = $state<{ targetId: Id | null; initial: string } | null>(
-    sameLang && memo.bench ? { targetId: memo.bench.targetId, initial: memo.bench.initial } : null
+  let bench = $state<{ targetId: Id | null; initial: string; glossLang: string } | null>(
+    sameLang && memo.bench
+      ? {
+          targetId: memo.bench.targetId,
+          initial: memo.bench.initial,
+          glossLang: memo.bench.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base)
+        }
+      : null
   )
   const benchSource = $derived.by(() => {
     const id = bench?.targetId
@@ -613,15 +655,21 @@
     bench = null
     memo.bench = null
   }
-  /** 工作台里的译文按界面语言写（跟释义输入框默认给的那种一致） */
-  const benchGloss = $derived(uiGlossCode(i18n.locale, i18n.custom?.base))
+  /** 打开时固定译文语言，回嵌或更换界面语言不改已有草稿的归属。 */
+  const benchGloss = $derived(bench?.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base))
   function openBench(s: Sentence): void {
     folderId = corpusFolderOf(project, s)
     folderView = false
     directoryRoot = false
-    if (memo.bench?.targetId === s.id) bench = { targetId: s.id, initial: memo.bench.initial }
+    if (memo.bench?.targetId === s.id)
+      bench = {
+        targetId: s.id,
+        initial: memo.bench.initial,
+        glossLang: memo.bench.glossLang ?? uiGlossCode(i18n.locale, i18n.custom?.base)
+      }
     else {
-      bench = { targetId: s.id, initial: s.translation[benchGloss] ?? '' }
+      const glossLang = uiGlossCode(i18n.locale, i18n.custom?.base)
+      bench = { targetId: s.id, initial: s.translation[glossLang] ?? '', glossLang }
       memo.bench = { ...bench }
     }
     mode = 'entries'
@@ -639,6 +687,7 @@
     const { tokens } = analyzeSentence(project, {
       languageId: langId,
       text: r.text,
+      sourceOrthographyId: existing?.sourceOrthographyId,
       translation,
       tokens: [] as Token[]
     })
@@ -712,10 +761,50 @@
       selectedVisibleSet.has(s.id) && selectedVisibleIds.length > 1 ? selectedVisibleIds : [s.id]
     )
   }
-  function analyze(force = false): void {
-    if (!selected) return
-    analyzeSentence(project, selected, { force })
-    touch()
+  const runningAnalysis = new WeakMap<Sentence, AbortController>()
+  async function analyze(force = false, sentence = selected): Promise<void> {
+    if (!sentence || projectState.readOnly) return
+    runningAnalysis.get(sentence)?.abort()
+    const controller = new AbortController()
+    runningAnalysis.set(sentence, controller)
+    const owner = project,
+      originalText = sentence.text,
+      originalOrth = sentence.sourceOrthographyId
+    const revision = projectState.revision,
+      initialTokens = sentence.tokens
+    const draft = {
+      languageId: sentence.languageId,
+      text: originalText,
+      translation: { ...sentence.translation },
+      sourceOrthographyId: originalOrth,
+      tokens: initialTokens
+    }
+    try {
+      const result = await analyzeSentenceAdaptive(owner, draft, {
+        force,
+        signal: controller.signal
+      })
+      if (
+        controller.signal.aborted ||
+        projectState.readOnly ||
+        owner !== projectState.project ||
+        !owner.sentences.includes(sentence) ||
+        sentence.text !== originalText ||
+        sentence.sourceOrthographyId !== originalOrth ||
+        sentence.tokens !== initialTokens
+      )
+        return
+      if (revision !== projectState.revision) {
+        if (!projectState.restoringHistory) void analyze(force, sentence)
+        return
+      }
+      sentence.tokens = result.tokens
+      touch()
+    } catch (error) {
+      if (!controller.signal.aborted) ui.error(String(error))
+    } finally {
+      if (runningAnalysis.get(sentence) === controller) runningAnalysis.delete(sentence)
+    }
   }
   async function runDedup(): Promise<void> {
     if (projectState.readOnly) return
@@ -1049,6 +1138,7 @@
     const surface = tk.surface
     return {
       languageId: s.languageId,
+      lookupSurface: tk.lookupSurface,
       surface,
       onAssign: (index, c) => assignWord(sid, at, surface, index, c)
     }
@@ -1177,7 +1267,7 @@
   }
   function newLexeme(tk: Token): void {
     if (!selected) return
-    const l = createLexeme(selected.languageId, tk.surface)
+    const l = createLexeme(selected.languageId, tk.lookupSurface ?? tk.surface)
     project.lexemes.push(l)
     const a: Analysis = {
       lexemeId: l.id,
@@ -1188,12 +1278,16 @@
     tk.chosen = 0
     tk.confirmed = true
     touch()
-    ui.toast(t('corpus.lexemeCreated', { w: tk.surface }))
+    ui.toast(t('corpus.lexemeCreated', { w: l.lemma }))
   }
   function refreshCandidates(tk: Token): void {
     if (!selected) return
-    const idx = buildIndex(project, selected.languageId)
-    const fresh = analyzeToken(idx, tk.surface, project.settings.morphemeBoundaries)
+    const idx = glossIndexFor(project, selected.languageId)
+    const fresh = analyzeToken(
+      idx,
+      tk.lookupSurface ?? tk.surface,
+      project.settings.morphemeBoundaries
+    )
     const cur = tk.analyses[tk.chosen]
     tk.analyses = cur
       ? [cur, ...fresh.filter((a) => JSON.stringify(a) !== JSON.stringify(cur))]
@@ -1572,7 +1666,7 @@
           </table>
         </div>
       {:else}
-        <div class="scroll" use:navScroll={'corpus'}>
+        <div class="scroll" data-multiselect-active={multiIds.length > 1} use:navScroll={'corpus'}>
           {#if movingSentence}<div class="corpus-drop-targets">
               {@render folderPanel(true)}
             </div>{/if}
@@ -1960,11 +2054,34 @@
         bind:value={s.text}
         onpaste={(event) => void pasteSentenceText(event, s)}
         onchange={() => {
-          analyzeSentence(project, s)
           touch()
+          void analyze(false, s)
         }}
       ></textarea>
     </div>
+    {#if language && language.orthographies.length > 1}
+      {@const primary =
+        language.orthographies.find((o) => o.isPrimary) ?? language.orthographies[0]}
+      <div class="field">
+        <label for="st-source-ortho">{t('sourceOrtho.label')}</label>
+        <select
+          id="st-source-ortho"
+          class="select"
+          disabled={projectState.readOnly}
+          value={language.orthographies.some((o) => o.id === s.sourceOrthographyId)
+            ? s.sourceOrthographyId
+            : primary.id}
+          onchange={(event) => {
+            if (event.currentTarget.value === primary.id) delete s.sourceOrthographyId
+            else s.sourceOrthographyId = event.currentTarget.value
+            touch()
+            analyze()
+          }}
+        >
+          {#each language.orthographies as o (o.id)}<option value={o.id}>{o.name}</option>{/each}
+        </select>
+      </div>
+    {/if}
     <div class="field">
       <div class="row tr-head">
         <span class="small muted grow">{t('corpus.translation')}</span>

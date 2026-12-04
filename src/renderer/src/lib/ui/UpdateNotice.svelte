@@ -12,10 +12,11 @@
   import { Download, X } from '@lucide/svelte'
 
   const info = $derived(updates.info)
-  let phase = $state<'idle' | 'downloading' | 'installing' | 'manual' | 'failed'>('idle')
+  let phase = $state<'idle' | 'downloading' | 'saving' | 'installing' | 'manual' | 'failed'>('idle')
   let received = $state(0)
   let total = $state(0)
   let error = $state('')
+  let cancelRequested = $state(false)
 
   // 正在下载或安装时不再查
   $effect(() => {
@@ -72,18 +73,34 @@
       if (giveUp) return false
     }
   }
+  async function cancelDownload(): Promise<void> {
+    cancelRequested = true
+    try {
+      await platform.cancelUpdateDownload()
+    } catch (err) {
+      ui.error(String(err))
+    }
+  }
   async function install(): Promise<void> {
     if (!info?.installer) return openPage()
     // 真正开始下载（增量要先比对出要下多少）之前没有进度，显示「校验中」，进度条等第一次进度来了才出
+    cancelRequested = false
     phase = 'downloading'
     received = 0
     total = 0
-    const r = await platform.downloadUpdate(info.installer.url, info.installer.name, info.version)
+    const r = await platform
+      .downloadUpdate(info.installer.url, info.installer.name, info.version)
+      .catch((error) => ({ ok: false, path: undefined, cancelled: false, error: String(error) }))
+    if (r.cancelled || cancelRequested) {
+      phase = 'idle'
+      return
+    }
     if (!r.ok || !r.path) {
       phase = 'failed'
       error = r.error ?? ''
       return
     }
+    phase = 'saving'
     if (projectState.dirty && !(await saveBeforeInstall())) {
       phase = 'idle'
       received = 0
@@ -118,6 +135,8 @@
         {t('update.downloading', { pct, done: mb(received), total: mb(total) })}
       </p>
       <div class="bar"><div class="fill" style:width="{pct}%"></div></div>
+    {:else if phase === 'saving'}
+      <p class="small muted">{t('common.save')}</p>
     {:else if phase === 'installing'}
       <p class="small muted">{t('update.installing')}</p>
     {:else if phase === 'manual'}
@@ -150,6 +169,16 @@
         <button class="btn ghost sm" onclick={later}>{t('update.later')}</button>
         <span class="grow"></span>
         <button class="btn ghost sm" onclick={skip}>{t('update.skip')}</button>
+      </div>
+    {/if}
+    {#if phase === 'downloading'}
+      <div>
+        <button
+          class="btn ghost sm"
+          data-cancel-update
+          disabled={cancelRequested}
+          onclick={cancelDownload}>{t('common.cancel')}</button
+        >
       </div>
     {/if}
   </div>

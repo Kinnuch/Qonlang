@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 整库演化：选源 / 目标语言与阶段，预览全部词条的推导结果，再写入目标语言并建词源链接。 */
+  import { onDestroy } from 'svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { t, pickText, i18n } from '$lib/i18n/index.svelte'
@@ -7,15 +8,18 @@
   import HelpDot from './HelpDot.svelte'
   import type { Id, Lexeme, Morpheme, RuleSet } from '$lib/core/model'
   import type { RuleProgram } from '$lib/engine/sca'
-  import { planEvolution, applyEvolution, type EvolveRow } from '$lib/engine/evolve'
+  import { prepareEvolutionWrites, type EvolveRow } from '$lib/engine/evolve'
+  import { computeParadigm } from '$lib/core/paradigmBackground'
   import { flashOn } from '$lib/ui/flash'
   import { Play, Check, X } from '@lucide/svelte'
 
   let {
     ruleSet,
     program,
+    languageId,
     onclose
-  }: { ruleSet: RuleSet; program: RuleProgram | null; onclose: () => void } = $props()
+  }: { ruleSet: RuleSet; program: RuleProgram | null; languageId: Id | null; onclose: () => void } =
+    $props()
 
   const project = $derived(projectState.project!)
   const posOptions = $derived(
@@ -67,36 +71,123 @@
       : project.lexemes.filter((l) => l.languageId === sourceLang).length
   )
 
-  function preview(): void {
+  const progressLife = new AbortController()
+  onDestroy(() => progressLife.abort())
+  const previewScope = $derived(
+    JSON.stringify([
+      ruleSet.id,
+      languageId,
+      sourceLang,
+      targetLang,
+      startAt,
+      stopAt,
+      inputKind,
+      posFilter
+    ])
+  )
+  let completedScope = ''
+  let previewRevision = ''
+  async function preview(): Promise<void> {
     if (!program || !sourceLang || !targetLang) return
-    rows = planEvolution(project, {
-      ruleSet,
-      program,
-      sourceLanguageId: sourceLang,
-      targetLanguageId: targetLang,
-      startAt: startAt || undefined,
-      stopAt: stopAt || undefined,
-      inputField:
-        inputKind === 'lemma'
-          ? { kind: 'lemma' }
-          : inputKind === 'morpheme'
-            ? { kind: 'morpheme' }
-            : { kind: 'stem', name: inputKind },
-      posIds: posFilter ? [posFilter] : undefined
-    })
+    const owner = project,
+      revision = projectState.calculationRevision,
+      scope = previewScope,
+      selectedRule = ruleSet.id
+    const job = await ui.withProgress(
+      t('evolve.preview'),
+      sourceCount,
+      (signal, progress) =>
+        computeParadigm(
+          owner,
+          {
+            kind: 'evolve',
+            ruleSetId: selectedRule,
+            languageId,
+            sourceLanguageId: sourceLang,
+            targetLanguageId: targetLang,
+            startAt: startAt || undefined,
+            stopAt: stopAt || undefined,
+            inputField:
+              inputKind === 'lemma'
+                ? { kind: 'lemma' }
+                : inputKind === 'morpheme'
+                  ? { kind: 'morpheme' }
+                  : { kind: 'stem', name: inputKind },
+            posIds: posFilter ? [posFilter] : undefined
+          },
+          (v) => projectState.serializeRecord(v),
+          signal,
+          progress
+        ),
+      progressLife.signal
+    )
+    if (
+      job?.kind !== 'evolve' ||
+      owner !== projectState.project ||
+      revision !== projectState.calculationRevision ||
+      scope !== previewScope
+    )
+      return
+    const words = new Map(owner.lexemes.map((l) => [l.id, l])),
+      morphs = new Map(owner.morphemes.map((m) => [m.id, m]))
+    rows = job.rows.map((r) => ({
+      ...r,
+      source: (r.sourceKind === 'lexeme' ? words.get(r.source) : morphs.get(r.source))!,
+      existing: r.existing ? (words.get(r.existing) ?? null) : null,
+      collision: r.collision ? (words.get(r.collision) ?? null) : null
+    }))
+    previewRevision = revision
+    completedScope = scope
   }
-  function apply(): void {
-    if (!rows || !program) return
-    const r = applyEvolution(
+  async function apply(): Promise<void> {
+    if (!rows || !program || projectState.readOnly) return
+    if (previewRevision !== projectState.calculationRevision || completedScope !== previewScope) {
+      await preview()
+      return
+    }
+    const owner = project,
+      revision = projectState.calculationRevision,
+      pending = rows,
+      scope = previewScope
+    const writes = prepareEvolutionWrites(
       project,
-      rows,
       { ruleSet, program, sourceLanguageId: sourceLang as Id, targetLanguageId: targetLang as Id },
       { copySenses, updateExisting, createOnCollision }
     )
-    projectState.touch()
+    const ready = await ui.withProgress(
+      t('evolve.apply'),
+      pending.length,
+      async (signal, progress) => {
+        let start = performance.now()
+        for (const [i, row] of pending.entries()) {
+          signal.throwIfAborted()
+          writes.stage(row)
+          if (performance.now() - start >= 10 || i === pending.length - 1) {
+            progress(i + 1)
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            start = performance.now()
+          }
+        }
+        return true
+      },
+      progressLife.signal
+    )
+    if (
+      !ready ||
+      scope !== previewScope ||
+      projectState.project !== owner ||
+      projectState.calculationRevision !== revision ||
+      projectState.readOnly
+    )
+      return
+    const result = projectState.transaction(() => {
+      const stats = writes.commit()
+      if (stats.updated || stats.created) projectState.touch()
+      return stats
+    })
     doneFlash++
-    ui.toast(t('evolve.done', r))
-    preview()
+    ui.toast(t('evolve.done', result))
+    await preview()
   }
   const summary = $derived.by(() => {
     if (!rows) return null
@@ -185,7 +276,14 @@
     >
     <button
       class="btn primary sm"
-      disabled={!rows || !summary || summary.create + summary.update === 0}
+      disabled={projectState.readOnly ||
+        !rows ||
+        !summary ||
+        !(
+          summary.create ||
+          summary.update ||
+          (createOnCollision && rows.some((r) => r.collision && r.output))
+        )}
       onclick={apply}><Check size={14} />{t('evolve.apply')}</button
     >
   </div>

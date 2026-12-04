@@ -1,3 +1,4 @@
+import { mayMatchSpan, type SpanMask } from './spanScreen'
 /**
  * 一个词切成几块：前缀* 词干（词缀* 词干）* 后缀*。每一块从词典里找（词头、词干、屈折形、构形推出来的形式、
  * 词根与各类语素），逐块记代价，代价小的排前面——
@@ -8,6 +9,7 @@
 import type { Analysis, Id, Lexeme, Morpheme } from '$lib/core/model'
 import { piecesOverlap } from './candidates'
 import { canonicalG } from '$lib/ipa/equivalence'
+import { analysisLimits } from '$lib/core/analysisBudget'
 
 /** 一块的词典来源 */
 export interface Piece {
@@ -63,6 +65,7 @@ export interface SegmentSource {
 }
 
 export interface SegmentOptions {
+  mask?: SpanMask
   /** 整个词至少要有一个词干（按边界切开的段可以只有词缀：动词头 dáfes· 的词干在点后面） */
   requireStem: boolean
   /** 本句译文切好的片段 */
@@ -87,10 +90,6 @@ const COST = {
   envMiss: 0.5,
   floor: 0.4
 }
-const BEAM = 16
-const MAX_PIECES = 8
-/** 太长的词不做切分（只查整词），免得一句长串卡住 */
-const MAX_LEN = 48
 
 /** 学习用的键：语素 id、词条 id，都没有时退到 gloss 文字 */
 export function pieceKeys(p: {
@@ -129,9 +128,10 @@ export function segmentWord(
   opts: SegmentOptions
 ): Segmentation[] {
   const cps = Array.from(word)
+  const { beam: BEAM, pieces: MAX_PIECES, wordLength: MAX_LEN, candidates } = analysisLimits()
   const n = cps.length
   if (!n) return []
-  const limit = opts.limit ?? 12
+  const limit = Math.min(opts.limit ?? candidates, candidates)
   // 附加符前面不切
   const cuttable = (i: number): boolean => i === 0 || i === n || !/\p{M}/u.test(cps[i])
   const pieceCache = new Map<number, Piece[]>()
@@ -220,7 +220,7 @@ export function segmentWord(
     for (const st of here) {
       if (st.pieces.length >= MAX_PIECES || st.last === 'whole') continue
       for (let j = i + 1; j <= n; j++) {
-        if (!cuttable(j)) continue
+        if (!cuttable(j) || (opts.mask && !mayMatchSpan(opts.mask, i, j))) continue
         for (const { p, cost: base, keys, last: lastKeys } of scored(i, j)) {
           if (p.role === 'whole' && !(i === 0 && j === n)) continue
           if (p.role === 'suf' && st.last !== 'stem' && st.last !== 'suf') {

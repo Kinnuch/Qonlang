@@ -410,6 +410,7 @@
     const err = entry.builtin
       ? await fontLibrary.install(entry)
       : await fontLibrary.download(entry, skin.mirror)
+    if (err === false) return
     if (err) ui.toast(t('skin.downloadFailed', { err }), { kind: 'error' })
     else ui.toast(t('skin.downloaded', { name: entry.family }))
   }
@@ -1082,9 +1083,17 @@
                       onclick={() => fontLibrary.remove(f.file)}><Trash2 size={13} /></button
                     >
                   {:else if fontLibrary.isDownloading(f)}
-                    <span class="badge"
-                      ><Loader size={12} />{t('skin.downloading', { pct: pct(f.file) })}</span
-                    >
+                    <div class="font-download-progress">
+                      <span class="badge"
+                        ><Loader size={12} />{t('skin.downloading', { pct: pct(f.file) })}</span
+                      >
+                      <button
+                        class="btn ghost sm"
+                        data-cancel-font={f.file}
+                        onclick={() => platform.cancelFontDownload(f.file)}
+                        >{t('common.cancel')}</button
+                      >
+                    </div>
                   {:else}
                     <button class="btn sm" onclick={() => download(f)}
                       ><Download size={13} />{f.builtin
@@ -1240,6 +1249,12 @@ a > e / _i</span
 </Portal>
 
 <style>
+  .font-download-progress {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
   .page {
     padding: 20px 24px;
     display: flex;

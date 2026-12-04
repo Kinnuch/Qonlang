@@ -7,6 +7,7 @@
 import type { Analysis, Id, Language, Phrase, Project, Sentence, Token } from '$lib/core/model'
 import { createPhrase, createSentence } from '$lib/core/factory'
 import { normalizeSentence } from '$lib/core/sentenceDedup'
+import { primaryOrthography } from '$lib/core/sourceOrthography'
 import { stripTextBom } from '$lib/core/textLines'
 import { createProjectScriptScopes } from '$lib/core/scriptScope'
 import { interlinear, toHtml, toLatex, toLeipzig, toMarkdown } from '$lib/engine/gloss'
@@ -54,6 +55,9 @@ export function sentenceFields(glossLangs: string[], language?: Language): Impor
   return [
     { key: 'text', hints: ['原文', '例句', '句子', 'text', 'sentence', 'original'] },
     ...glossLangs.map((l) => ({ key: `tr:${l}`, hints: [] })),
+    ...(language && language.orthographies.length > 1
+      ? [{ key: 'sourceOrthography', hints: ['原文正字法', 'orthography'] }]
+      : []),
     ...(language?.orthographies ?? [])
       .filter((o) => !o.isPrimary)
       .map((o) => ({ key: `ortho:${o.id}`, label: o.name, hints: [o.name.toLowerCase()] })),
@@ -165,19 +169,19 @@ const translationOf = (rec: Record<string, string>): Record<string, string> => {
  * 按原文去重着往列表前面加：原文为空的、这门语言里已经有了的（忽略大小写与多余空白）跳过，
  * 新的按原来的顺序排在最前。
  */
-function addUnique<T extends { id: Id; languageId: Id; text: string }>(
+function addUnique<T extends { id: Id; languageId: Id; text: string; sourceOrthographyId?: Id }>(
   list: T[],
   languageId: Id,
   items: T[]
 ): ImportResult {
-  const seen = new Set(
-    list.filter((x) => x.languageId === languageId).map((x) => normalizeSentence(x.text))
-  )
+  const key = (item: T): string =>
+    JSON.stringify([item.sourceOrthographyId ?? '', normalizeSentence(item.text)])
+  const seen = new Set(list.filter((x) => x.languageId === languageId).map(key))
   const fresh: T[] = []
   let skipped = 0
   for (const item of items) {
-    const k = normalizeSentence(item.text)
-    if (!k || seen.has(k)) {
+    const k = key(item)
+    if (!item.text.trim() || seen.has(k)) {
       skipped++
       continue
     }
@@ -194,8 +198,14 @@ export function importSentenceRecords(
   languageId: Id,
   records: Record<string, string>[]
 ): ImportResult {
+  const language = project.languages.find((l) => l.id === languageId)
+  const primary = language && primaryOrthography(language)
   const items = records.map((rec) => {
     const s = createSentence(languageId)
+    const source = language?.orthographies.find(
+      (o) => o.id === rec.sourceOrthography || o.name === rec.sourceOrthography
+    )
+    if (source && source !== primary) s.sourceOrthographyId = source.id
     s.text = (rec.text ?? '').trim()
     s.translation = translationOf(rec)
     s.source = rec.source ?? ''
@@ -355,7 +365,13 @@ function cleanTokens(v: unknown): Token[] {
     }
     const chosen =
       typeof t.chosen === 'number' && t.chosen >= 0 && t.chosen < analyses.length ? t.chosen : 0
-    out.push({ surface: t.surface, analyses, chosen, confirmed: t.confirmed === true })
+    out.push({
+      surface: t.surface,
+      ...(typeof t.lookupSurface === 'string' ? { lookupSurface: t.lookupSurface } : {}),
+      analyses,
+      chosen,
+      confirmed: t.confirmed === true
+    })
   }
   return out
 }
@@ -402,6 +418,13 @@ export function importSentencesJson(
     )
     const s = createSentence(languageId)
     s.text = str(raw.text).trim()
+    if (
+      typeof raw.sourceOrthographyId === 'string' &&
+      orthos.has(raw.sourceOrthographyId) &&
+      lang &&
+      primaryOrthography(lang)?.id !== raw.sourceOrthographyId
+    )
+      s.sourceOrthographyId = raw.sourceOrthographyId
     s.orthoTexts = keepKnown(textMap(raw.orthoTexts), orthos)
     s.scriptForms = keepKnown(textMap(raw.scriptForms), scripts)
     if (Array.isArray(raw.hiddenScriptIds))
@@ -409,7 +432,13 @@ export function importSentencesJson(
     s.translation = textMap(raw.translation)
     s.source = str(raw.source)
     s.tags = strings(raw.tags)
-    s.tokens = refsOk ? tokens : []
+    s.tokens =
+      refsOk &&
+      (!raw.sourceOrthographyId ||
+        s.sourceOrthographyId ||
+        raw.sourceOrthographyId === lang?.orthographies.find((o) => o.isPrimary)?.id)
+        ? tokens
+        : []
     s.extraLines = Array.isArray(raw.extraLines)
       ? raw.extraLines.filter(isObj).map((x) => ({ label: str(x.label), text: str(x.text) }))
       : []
@@ -467,6 +496,7 @@ export function importPhrasesJson(
 export function sentenceRecord(s: Sentence): Record<string, string> {
   const rec: Record<string, string> = { text: s.text }
   for (const [lang, v] of Object.entries(s.translation)) if (v) rec[`tr:${lang}`] = v
+  if (s.sourceOrthographyId) rec.sourceOrthography = s.sourceOrthographyId
   if (s.source) rec.source = s.source
   if (s.tags.length) rec.tags = s.tags.join('、')
   if (s.notes) rec.notes = s.notes

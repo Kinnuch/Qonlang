@@ -145,6 +145,7 @@
   const pron = $derived(
     lang
       ? lang.orthographies
+          .filter((o) => lang.orthographies.length < 2 || !l.hiddenPronunciationIds?.includes(o.id))
           .map((o) => ({ id: o.id, name: o.name, p: pronunciationOf(lang, o, l, project) }))
           .filter((x): x is { id: string; name: string; p: Pronunciation } => !!x.p?.ipa)
       : []
@@ -153,7 +154,14 @@
     lang?.orthographies.find((o) => o.isPrimary) ?? lang?.orthographies[0]
   )
   const toneIpa = $derived(lang ? lexemePitchIpa(lang, l, project) : '')
-  const tone = $derived(lang ? resolveWordTone(project, lang, toneIpa, l) : null)
+  const tone = $derived(
+    lang &&
+      (lang.orthographies.length < 2 ||
+        !primaryOrtho ||
+        !l.hiddenPronunciationIds?.includes(primaryOrtho.id))
+      ? resolveWordTone(project, lang, toneIpa, l)
+      : null
+  )
   const dialects = $derived(lang ? lang.dialects.filter((d) => l.dialectIds.includes(d.id)) : [])
   const scripts = $derived(
     lang
@@ -261,10 +269,11 @@
           />{/if}
         {#each pron.filter((p) => !tone || p.id !== primaryOrtho?.id) as p, pi (pi)}<span
             class="ipa data"
-            title={orthoIpaLabel(p.name, pron.length)}
+            title={orthoIpaLabel(p.name, lang?.orthographies.length ?? 0)}
             >{pronText(
               displayStressSymbols(p.p.ipa, stressSymbols(lang, project))
-            )}{#if pron.length > 1}<span class="tiny">{p.name}</span>{/if}</span
+            )}{#if (lang?.orthographies.length ?? 0) > 1}<span class="tiny">{p.name}</span
+              >{/if}</span
           >{/each}
       </div>
       {#if features.length || dialects.length}
@@ -374,7 +383,7 @@
       <section>
         <h4>{t('lexicon.etymology')}</h4>
         <p class="ety">
-          {#if l.etymology.type !== 'unknown'}<span class="muted"
+          {#if l.etymology.type !== 'unknown'}<span class="muted kind-label"
               >{etymologyTypeLabel(l.etymology.type)}</span
             >{/if}
           {#each l.etymology.sources as s, i (i)}
@@ -474,13 +483,13 @@
                   {layout}
                   cell={formCell}
                   paradigmId={grp.lp.paradigm.id}
-                  paradigmLabel={groups.length > 1
-                    ? pickText(grp.lp.paradigm.name, glossLangs)
-                    : ''}
-                  variantLabel={grp.lp.variantId
-                    ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
-                      t('paradigms.variantBase'))
-                    : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
+                  paradigmLabel={pickText(grp.lp.paradigm.name, glossLangs)}
+                  variantLabel={!grp.lp.paradigm.variants.length
+                    ? ''
+                    : grp.lp.variantId
+                      ? (grp.lp.paradigm.variants.find((v) => v.id === grp.lp.variantId)?.name ??
+                        t('paradigms.variantBase'))
+                      : grp.lp.paradigm.baseVariantName?.trim() || t('paradigms.variantBase')}
                 />
               {/if}
             {/each}
@@ -515,7 +524,7 @@
         <ul class="rel">
           {#each l.relations as r, i (i)}
             <li>
-              <span class="muted">{relationLabel(r.kind)}</span>
+              <span class="muted kind-label">{relationLabel(r.kind)}</span>
               <button class="link data" onclick={() => onselect?.(r.lexemeId)}
                 >{lemmaOf(r.lexemeId)}</button
               >
@@ -757,6 +766,12 @@
     text-transform: uppercase;
     color: var(--text-3);
     margin-bottom: 4px;
+  }
+  .kind-label {
+    font-family: var(--font-ui-locale, var(--font-ui));
+    font-size: 0.85em;
+    font-weight: 500;
+    letter-spacing: normal;
   }
   .ety {
     display: flex;

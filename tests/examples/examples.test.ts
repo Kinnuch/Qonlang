@@ -50,7 +50,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     expect(p.docs.find((doc) => doc.title === '关于这个示例')!.markdown).toContain('徽章颜色')
   })
   it.each([
-    ['Aelith', 19],
+    ['Aelith', 20],
     ['Tsahun', 18]
   ] as const)(
     '%s counts all three record kinds in folder ancestors and the separate project root',
@@ -408,7 +408,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     expect(run('sepe').output).toBe('ˈsepə')
     expect(run('sörmek').stages.map((x) => x.form)).toEqual(['ˈsörmek', 'ˈsörmək'])
     expect(run('kamsa').output).toBe('ˈkãmsa')
-    // 临时音类按位置对应：[r.r] 的两个 r 分别对上 t、d。
+    // 应急音类按位置对应：[r.r] 的两个 r 分别对上 t、d。
     expect(run('kasoda').output).toBe('ˈkasora')
     expect(run('kata').output).toBe('ˈkara')
     expect(transcribe(L, L.orthographies[0], 'sörmek')).toBe('ˈsørmek')
@@ -442,7 +442,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     expect(lexiconIssues(p.lexemes).some((x) => x.lexemeId === vesa.id)).toBe(true)
   })
 
-  it('示例里的临时音类保留原映射，并能从现有词库找到实际变化的示例', () => {
+  it('示例里的应急音类保留原映射，并能从现有词库找到实际变化的示例', () => {
     const aelith = load('Aelith.laim.json')
     const ae = aelith.languages.find((l) => l.name === 'Aelith')!
     const spoken = aelith.ruleSets.find((r) => r.name === '书面语 → 口语')!

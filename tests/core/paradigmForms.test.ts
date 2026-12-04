@@ -31,6 +31,7 @@ import {
   projectToFolder,
   serializeProject
 } from '$lib/core/serialize'
+import { runParadigmJob, restoreWorkerPlans } from '$lib/core/paradigmJob'
 function fixture() {
   const project = createProject({
     name: 'Paradigm QA',
@@ -328,4 +329,24 @@ describe('multiple defaults, stable form rows and derivation retention', () => {
     expect(word.forms.OldLabel).toBeUndefined()
     expect(word.forms.History.surface).toBe('history')
   })
+})
+
+describe('后台构形推导与原有三种保留方式一致', () => {
+  for (const retention of ['preserve-all', 'replace-matching', 'replace-all'] as const) {
+    it(retention, () => {
+      const { project, first, word, other, ctx } = fixture()
+      word.forms.Singular = stored('hand')
+      const old = structuredClone(project)
+      const expected = [word, other].map((w) => planParadigmDerivation(ctx, w, first, retention)!)
+      const actual = runParadigmJob(
+        structuredClone(project),
+        { kind: 'derive', paradigmId: first.id, ids: [word.id, other.id], retention },
+        () => {}
+      )
+      expect(actual.kind).toBe('derive')
+      if (actual.kind !== 'derive') throw Error('wrong result')
+      expect(project).toEqual(old)
+      expect(restoreWorkerPlans(project, structuredClone(actual.plans))).toEqual(expected)
+    })
+  }
 })

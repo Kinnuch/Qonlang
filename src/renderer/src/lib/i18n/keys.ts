@@ -44,11 +44,13 @@ export const paramsOf = (s: string): string[] => [...new Set(s.match(/\{[^{}]+\}
  * 翻译台按模块分类，把它们并进所属的那一类；没列在这里的，第一段本身就是一类（名字在 uiTranslate.groups 里）
  */
 const GROUP_OF: Record<string, string> = {
+  moduleWindows: 'common',
   toneConstraints: 'phonology',
   shortcutStatus: 'settings',
   shortcuts: 'settings',
   toneFlow: 'phonology',
   taxonomy: 'lexicon',
+  gpuAnalysis: 'analysisBudget',
   morphemeSlots: 'paradigms',
   newLexeme: 'lexicon',
   images: 'lexicon',
@@ -57,6 +59,7 @@ const GROUP_OF: Record<string, string> = {
   stressSettings: 'lexicon',
   glyphPad: 'script',
   stressRule: 'soundChanges',
+  sourceOrtho: 'phonology',
   consistency: 'paradigms',
   example: 'welcome',
   update: 'settings',

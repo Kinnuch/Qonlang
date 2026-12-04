@@ -1,5 +1,16 @@
 import type { AccountOperation, AccountInput, AccountResult } from '../../../../shared/account'
 import type { SupportOperation, SupportInput, SupportResult } from '../../../../shared/support'
+import type {
+  AnalysisHardware,
+  AnalysisPreferences,
+  AnalysisBudgetUpdate
+} from '../../../../shared/analysis-budget'
+import type { WorkspaceRequest, WorkspaceState } from '../../../../shared/workspace'
+import type {
+  ModuleInvoke,
+  ModuleMessage,
+  ModuleWindowInfo
+} from '../../../../shared/module-windows'
 export type {
   SupportOperation,
   SupportInput,
@@ -62,12 +73,16 @@ export interface OpenResult {
 }
 
 export interface Prefs {
+  analysisBudget?: AnalysisPreferences
   locale: string
   theme: 'system' | 'light' | 'dark'
   /** 仅文档页新建页面的默认格式，不转换已有文档或导入内容。 */
   defaultDocFormat?: 'markdown' | 'html'
   autosaveSeconds: number
   backupCount: number
+  defaultProjectDirectory?: string
+  defaultFolderView?: 'icons' | 'details'
+  defaultFolderMetadata?: ('tags' | 'createdAt' | 'size' | 'type')[]
   /** 上次打开的项目，启动时自动恢复 */
   reopenLast: boolean
   /** 右侧检视器宽度（px）：拖过分隔条之后才用它 */
@@ -248,6 +263,9 @@ export interface UpdateCheck {
 }
 
 export interface AppInfo {
+  analysisHardware?: AnalysisHardware
+  windowId?: number
+  moduleWindow?: ModuleWindowInfo | null
   version: string
   platform: 'electron' | 'web'
   userDataPath: string | null
@@ -283,8 +301,10 @@ export interface PlatformAPI {
     target: SaveTarget | null,
     content: string,
     suggestedName: string,
-    force?: boolean
+    force?: boolean,
+    sourceTarget?: SaveTarget | null
   ): Promise<SaveTarget | 'conflict' | null>
+  chooseProjectDirectory?(): Promise<string | null>
   /** 导出为文件夹格式；用户取消返回 false */
   exportFolder(files: Record<string, string>, suggestedName: string): Promise<boolean>
   /** 让用户选若干文本文件并读出内容（导入用） */
@@ -317,7 +337,11 @@ export interface PlatformAPI {
   readFont(file: string): Promise<string | null>
   saveFont(file: string, base64: string): Promise<boolean>
   deleteFont(file: string): Promise<void>
-  downloadFont(url: string, file: string): Promise<{ ok: boolean; error?: string }>
+  downloadFont(
+    url: string,
+    file: string
+  ): Promise<{ ok: boolean; cancelled?: boolean; error?: string }>
+  cancelFontDownload(file: string): Promise<void>
   /** 安装随软件带的字体（桌面版）；网页版返回 false */
   installBuiltinFont(file: string): Promise<boolean>
   onFontProgress(cb: (p: { file: string; received: number; total: number }) => void): void
@@ -338,10 +362,15 @@ export interface PlatformAPI {
   setActiveProject(target: SaveTarget | null): Promise<void>
   setShortcutCapture(active: boolean): Promise<void>
   setTextEditing(state: TextEditingState): Promise<void>
+  workspace(request: WorkspaceRequest): Promise<WorkspaceState | null | boolean>
+  moduleRequest(request: ModuleInvoke): Promise<unknown>
+  onModuleMessage(cb: (message: ModuleMessage) => void): void
   viewZoom(action: import('../../../../shared/view-zoom').ZoomAction): Promise<void>
 
   getPrefs(): Promise<Prefs>
   setPrefs(p: Prefs): Promise<void>
+  updateAnalysisBudget(update: AnalysisBudgetUpdate): Promise<AnalysisPreferences>
+  onAnalysisBudgetChange(callback: (value: AnalysisPreferences) => void): void
 
   /** 崩溃恢复用的快照（不等于保存） */
   loadSnapshot(): Promise<string | null>
@@ -371,7 +400,8 @@ export interface PlatformAPI {
     url: string,
     name: string,
     version?: string
-  ): Promise<{ ok: boolean; path?: string; error?: string }>
+  ): Promise<{ ok: boolean; path?: string; cancelled?: boolean; error?: string }>
+  cancelUpdateDownload(): Promise<void>
   onUpdateProgress(cb: (p: { received: number; total: number }) => void): void
   /**
    * 装好并重开（Windows 静默安装；macOS 能替换时换掉旧的应用）；做不到时打开安装包，返回 manual。

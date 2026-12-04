@@ -206,6 +206,25 @@ describe('首页单文件工程管理', () => {
     })
     expect(f.trash).not.toHaveBeenCalled()
   })
+  it.runIf(process.platform === 'win32')(
+    'VirtIO 路径回退保留工程占用保护及最近项目管理',
+    async () => {
+      const f = await fixture()
+      const other = new ProjectActivity(f.markers)
+      activities.push(other)
+      vi.spyOn(fs, 'realpath').mockRejectedValue(
+        Object.assign(Error('realpath'), { code: 'UNKNOWN' })
+      )
+      await other.setActive(f.source)
+      expect((await f.manager.handle({ action: 'inspect', entry: f.entry })).info?.busy).toBe(true)
+      expect(await f.run('move')).toMatchObject({ ok: false, error: 'busy' })
+      await other.setActive(null)
+      expect(await f.run('rename', { name: 'Renamed' })).toMatchObject({ ok: true })
+      expect(await f.run('move')).toMatchObject({ ok: true })
+      expect(f.recent()[0].path).toBe(f.target)
+      expect(JSON.parse(await fs.readFile(f.target, 'utf8')).meta.name).toBe('Renamed')
+    }
+  )
   it('打开中的工程（含另一个实例标记）不能改名/移动/回收', async () => {
     const f = await fixture(),
       other = new ProjectActivity(f.markers)

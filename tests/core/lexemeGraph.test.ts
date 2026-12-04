@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { createLanguage, createLexeme, createMorpheme, createProject } from '$lib/core/factory'
 import type { Lexeme, Project } from '$lib/core/model'
 import { resolveFormInLanguage } from '$lib/core/etymology'
@@ -26,6 +27,55 @@ const model = (p: Project) => createLexemeGraph(p, ['zh', 'en'])
 const keys = (graph: ReturnType<typeof collectLexemeGraph>) => graph.nodes.map((x) => x.node.key)
 
 describe('词关系纯拓扑与遍历', () => {
+  it('真实Aelith的kaso与kasolu只保留一条派生线，telikaso两个来源不合并', () => {
+    const p = JSON.parse(
+      readFileSync(new URL('../../examples/Aelith.laim.json', import.meta.url), 'utf8')
+    ) as Project
+    const a = p.lexemes.find((l) => l.lemma === 'kaso')!,
+      b = p.lexemes.find((l) => l.lemma === 'kasolu')!,
+      compound = p.lexemes.find((l) => l.lemma === 'telikaso')!
+    const graph = collectLexemeGraph(model(p), 'l:' + a.id, { depth: 1 })
+    const pair = graph.edges.filter(
+      (e) => [e.from, e.to].includes('l:' + a.id) && [e.from, e.to].includes('l:' + b.id)
+    )
+    expect(pair).toHaveLength(1)
+    expect(pair[0]).toMatchObject({
+      type: 'source',
+      from: 'l:' + a.id,
+      to: 'l:' + b.id,
+      label: { value: 'derivation' }
+    })
+    const all = collectLexemeGraph(model(p), 'l:' + compound.id, { depth: 1 })
+    expect(
+      all.edges.filter((e) => e.to === 'l:' + compound.id && e.type === 'source')
+    ).toHaveLength(2)
+  })
+  it('来源方向的显式同名关系只画一次，多来源与不同关系方向仍保留', () => {
+    const p = project(),
+      a = lex(p, 'a'),
+      b = lex(p, 'b', [a]),
+      other = lex(p, 'other')
+    b.etymology.type = 'derivation'
+    b.etymology.sources.push({ kind: 'lexeme', id: other.id })
+    a.relations = [
+      { kind: 'derivation', lexemeId: b.id },
+      { kind: 'contrast', lexemeId: b.id }
+    ]
+    b.relations = [{ kind: 'contrast', lexemeId: a.id }]
+    const graph = collectLexemeGraph(model(p), 'l:a', { depth: 2 })
+    expect(graph.edges.filter((e) => e.type === 'source')).toHaveLength(2)
+    expect(
+      graph.edges.filter((e) => e.type === 'relation').map((e) => [e.from, e.to, e.label.value])
+    ).toEqual(
+      expect.arrayContaining([
+        ['l:a', 'l:b', 'contrast'],
+        ['l:b', 'l:a', 'contrast']
+      ])
+    )
+    expect(graph.edges.some((e) => e.type === 'relation' && e.label.value === 'derivation')).toBe(
+      false
+    )
+  })
   it('按真实最短距离BFS，保留多父边与边界节点之间的非树连线', () => {
     const p = project(),
       a = lex(p, 'a'),

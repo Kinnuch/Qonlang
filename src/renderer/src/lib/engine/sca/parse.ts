@@ -29,6 +29,8 @@ export interface ClassRef {
   outputMembers?: readonly string[]
   /** 可供匹配的另一写法，对应原成员的同一个替换位置。 */
   alias?: ClassAlias
+  /** 特征交集前的命名音类；替换中原音类仍可保留实际捕获。 */
+  sourceMembers?: readonly string[]
 }
 
 export interface Context {
@@ -81,6 +83,8 @@ export interface ParsedRule {
   featureMembers?: Record<string, string[]>
   /** 只定义了特征另一面时，本行补集匹配排除的成员（供示例使用）。 */
   featureExclusions?: Record<string, string[]>
+  /** 紧接命名音类的特征交集已经求得完整成员，供示例构造同一个音。 */
+  classIntersections?: Record<string, string[]>
   /** 目标编出来是一串固定的字（没有音类、没有可选、不隔记号）：词里没有这串字，这条规则就不用跑正则 */
   literal?: string
 }
@@ -336,6 +340,14 @@ export interface Diagnostic {
 export interface RuleProgram {
   stressSymbols?: Pick<StressSymbols, 'primary' | 'secondary'>
   classes: Map<string, string[]>
+  /** 通用与当前文本定义过的特征名称，仅供插入控件；匹配仍按各规则行的快照。 */
+  featureNames?: string[]
+  /** 只在有透明单位时存在。发生私用区碰撞时按原声明重新编译。 */
+  atoms?: {
+    pairs: [string, string][]
+    source: string
+    options: Omit<ParseOptions, 'resolveInclude'>
+  }
   replacements: [string, string][]
   lines: ParsedLine[]
   /** 只含规则、重音规则、标记和引用，按出现顺序 */
@@ -354,6 +366,8 @@ export interface ParseOptions {
   caseInsensitive?: boolean
   /** 外部提供的音类（如来自语言的音系页） */
   classes?: Record<string, string[]>
+  /** 语言的通用特征；当前规则文本的特征定义按行覆盖同名的相应一面。 */
+  features?: Record<string, Partial<FeatureDef>>
   /** 语言提供的按特征生成的音类的匹配别名。规则文字里的定义优先。 */
   classAliases?: readonly (readonly [name: string, alias: ClassAlias])[]
   /** 外部提供的多合字母 */
@@ -441,7 +455,7 @@ export function escapeRuleText(s: string, classNames?: ReadonlySet<string>): str
 
 // 冒号后需有空白，且不能是替换/音变规则，例如 P: > R。
 const CLASS_LINE = /^(\{[^}]+\}|[A-Z])\s*(?:=|[:：](?=\s)(?![^\n]*[>|→]))(.*)$/
-const REPL_LINE = /^(\S+)\s*\|\s*(\S+)$/
+const REPL_LINE = /^(\S*)\s*\|\s*(\S+)$/
 /** 重音规则行：ˈ = …（打不出 ˈ 可以写 '），次重音 ˌ = … */
 const STRESS_LINE = /^([ˈˌ'])\s*=(.*)$/su
 /** 特征定义行：[+送气] = ph th kh */
@@ -518,6 +532,54 @@ function resolveFeatures(
       missing
     }
   return { members: null, except: except.size ? [...except] : null, missing }
+}
+
+/** 特征紧接音类时收窄同一个完整成员，不额外消耗一个音；成员顺序仍由音类决定。 */
+function intersectClass(
+  ref: ClassRef,
+  chars: readonly string[],
+  start: number,
+  features?: FeatureTable,
+  warn?: (message: string) => void
+): { ref: ClassRef; end: number } {
+  let end = start,
+    members = ref.members
+  while (chars[end] === '[') {
+    let close = end + 1
+    while (close < chars.length && chars[close] !== ']') close++
+    if (close === chars.length) break
+    const shown = decodeEscapes(chars.slice(end + 1, close).join(''))
+    if (!FEATURE_REF.test(shown)) break
+    const feature = resolveFeatures(shown, features)
+    for (const missing of feature.missing) warn?.(`未定义的特征 ${missing}`)
+    members = feature.missing.length
+      ? []
+      : members.filter(
+          (member) =>
+            (!feature.members || feature.members.some((value) => gEquivalent(member, value))) &&
+            (!feature.except || !feature.except.some((value) => gEquivalent(member, value)))
+        )
+    end = close + 1
+  }
+  if (end === start) return { ref, end }
+  const alias =
+    ref.alias && members.some((value) => gEquivalent(value, ref.alias!.member))
+      ? ref.alias
+      : undefined
+  return {
+    ref: {
+      name: ref.name + decodeEscapes(chars.slice(start, end).join('')),
+      members,
+      sourceMembers: ref.members,
+      ...(alias ? { alias } : {}),
+      ...(ref.outputMembers
+        ? {
+            outputMembers: members.map((member) => ref.outputMembers![ref.members.indexOf(member)])
+          }
+        : {})
+    },
+    end
+  }
 }
 
 /** 特征的成员总是用空格或逗号隔开（ph 是一个成员，不拆成 p、h） */
@@ -609,8 +671,13 @@ export function applyReplacements(
     if (!classLists) return keepDots ? t : t.split('.').join('')
     return keepDots
       ? t
-      : t.replace(/\[[^\]]*\]|\./gu, (part) => {
-          if (part === '.') return ''
+      : t.replace(/\[[^\]]*\]|\./gu, (part, offset: number) => {
+          if (part === '.')
+            // V.[+特征] 明确写成两个相邻单位；其余点号仍只用于隔开多合字母。
+            return /(?:[A-Z]\d*|\{[^}]*\})$/u.test(prefix + t.slice(0, offset)) &&
+              /^\[\s*[+-]/u.test(t.slice(offset + 1))
+              ? '.'
+              : ''
           return temporaryClassMembers(part.slice(1, -1)) ? part : part.split('.').join('')
         })
   }
@@ -715,6 +782,7 @@ interface ExpandOptions {
   warn: (m: string) => void
   /** 编号音类第 k 次出现时是定义捕获组还是回指（见 planNumbered） */
   numbered?: (name: string, k: number) => 'def' | 'ref'
+  numberedMembers?: ReadonlyMap<string, ClassRef>
   /** 编号音类已经出现过几次（嵌套的括号里接着数） */
   seen?: Map<string, number>
   /** 音与音之间允许隔着重音记号、音节边界（重音规则之后，或规则里用了 σ） */
@@ -727,6 +795,7 @@ interface ExpandOptions {
   featureHits?: Record<string, string[]>
   featureExclusions?: Record<string, string[]>
   classAliases?: ReadonlyMap<string[], ClassAlias>
+  classIntersections?: Record<string, string[]>
 }
 
 /**
@@ -751,7 +820,7 @@ function expand(s: string, classes: Map<string, string[]>, opts: ExpandOptions):
     lead = false
   }
   const pushClass = (ref: ClassRef, raw: string | null): void => {
-    const alias = opts.classAliases?.get(ref.members)
+    const alias = ref.alias ?? opts.classAliases?.get(ref.members)
     let body = raw ?? classRegex(ref.members, opts.marks, alias)
     if (raw) {
       // 保留用户字符组/范围本身，只补另一种g字形；不改范围端点或正则语法。
@@ -772,10 +841,24 @@ function expand(s: string, classes: Map<string, string[]>, opts: ExpandOptions):
       unit('(?<tc>' + body + ')')
     } else unit(body)
   }
+  const constrained = (ref: ClassRef, start: number): { ref: ClassRef; end: number } => {
+    const result = intersectClass(
+      { ...ref, alias: opts.classAliases?.get(ref.members) },
+      chars,
+      start,
+      opts.features,
+      opts.warn
+    )
+    if (result.end > start && opts.classIntersections)
+      opts.classIntersections[result.ref.name] = result.ref.members
+    return result
+  }
   while (i < chars.length) {
     const c = chars[i]
     const lit = escapedChar(c)
-    if (lit !== null) {
+    if (c === '.') {
+      // 预处理仅为明确的“音类 . 特征”保留此点；它是零宽分隔，不是通配符。
+    } else if (lit !== null) {
       unit(gLiteralPattern(lit))
     } else if (c === '#' && opts.boundary) {
       out += opts.boundary
@@ -804,8 +887,11 @@ function expand(s: string, classes: Map<string, string[]>, opts: ExpandOptions):
       const name = chars.slice(i + 1, j).join('')
       // 长名音类存成 {名字}；@语素 也常被写成 {@名字}，两种键都试
       const members = classes.get('{' + name + '}') ?? classes.get(name)
-      if (members) pushClass({ name, members }, null)
-      else {
+      if (members) {
+        const match = constrained({ name, members }, j + 1)
+        pushClass(match.ref, match.ref.members.length ? null : '(?!)')
+        j = match.end - 1
+      } else {
         opts.warn(`未定义的音类 {${name}}`)
         unit('\\{' + name.replace(RE_ESCAPE, '\\$&') + '\\}')
       }
@@ -831,7 +917,10 @@ function expand(s: string, classes: Map<string, string[]>, opts: ExpandOptions):
         for (const m of f.missing) opts.warn(`未定义的特征 ${m}`)
         if (f.members) {
           if (opts.featureHits) opts.featureHits[shown] = f.members
-          pushClass({ name: '[' + shown + ']', members: f.members }, null)
+          pushClass(
+            { name: '[' + shown + ']', members: f.members },
+            f.members.length ? null : '(?!)'
+          )
         } else if (f.except) {
           if (opts.featureExclusions) opts.featureExclusions[shown] = f.except
           // 「其余的音」：不是这些成员开头，也不是多字母成员（ph）中间的那个字母（h）
@@ -867,19 +956,20 @@ function expand(s: string, classes: Map<string, string[]>, opts: ExpandOptions):
     } else if (c >= 'A' && c <= 'Z' && classes.has(c)) {
       let j = i + 1
       while (j < chars.length && chars[j] >= '0' && chars[j] <= '9') j++
-      if (j > i + 1 && opts.numbered) {
+      const number = chars.slice(i + 1, j).join('')
+      const match = constrained({ name: c + number, members: classes.get(c)! }, j)
+      if (number && opts.numbered) {
         // C1、V2：编号相同的是同一个音——第一次定义捕获组，之后回指
-        const name = c + chars.slice(i + 1, j).join('')
+        const name = c + number
         const k = seen.get(name) ?? 0
         seen.set(name, k + 1)
-        const members = classes.get(c)!
-        unit(
-          opts.numbered(name, k) === 'def'
-            ? `(?<n${name}>${classRegex(members, opts.marks, opts.classAliases?.get(members))})`
-            : `\\k<n${name}>`
-        )
-        i = j - 1
-      } else pushClass({ name: c, members: classes.get(c)! }, null)
+        const ref = opts.numberedMembers?.get(name) ?? match.ref
+        const body = ref.members.length
+          ? classRegex(ref.members, opts.marks, ref.alias ?? opts.classAliases?.get(ref.members))
+          : '(?!)'
+        unit(opts.numbered(name, k) === 'def' ? `(?<n${name}>${body})` : `\\k<n${name}>`)
+      } else pushClass(match.ref, match.ref.members.length ? null : '(?!)')
+      i = match.end - 1
     } else if (opts.marks && '|*+^$})]'.includes(c)) {
       // 正则里的记号原样放；| 后面是另一支，开头同样不加跳过
       out += c
@@ -915,7 +1005,9 @@ function parseReplacement(
   for (let i = 0; i < chars.length; i++) {
     const c = chars[i]
     const lit = escapedChar(c)
-    if (lit !== null) {
+    if (c === '.') {
+      // 与目标/环境的显式单位分隔一致，替换中也不输出这个点。
+    } else if (lit !== null) {
       text += lit
     } else if (c === '{') {
       let j = i + 1
@@ -925,7 +1017,15 @@ function parseReplacement(
       if (members) {
         if (text) parts.push({ kind: 'text', text })
         text = ''
-        parts.push({ kind: 'class', ref: { name, members } })
+        const match = intersectClass(
+          { name, members, outputMembers: surfaceMembers?.get(members) },
+          chars,
+          j + 1,
+          features,
+          warn
+        )
+        parts.push({ kind: 'class', ref: match.ref })
+        j = match.end - 1
       } else text += '{' + name + '}'
       i = j
     } else if (c === '[') {
@@ -963,7 +1063,18 @@ function parseReplacement(
       if (j > i + 1) {
         parts.push({ kind: 'ref', name: c + chars.slice(i + 1, j).join('') })
         i = j - 1
-      } else parts.push({ kind: 'class', ref: { name: c, members: classes.get(c)! } })
+      } else {
+        const members = classes.get(c)!,
+          match = intersectClass(
+            { name: c, members, outputMembers: surfaceMembers?.get(members) },
+            chars,
+            j,
+            features,
+            warn
+          )
+        parts.push({ kind: 'class', ref: match.ref })
+        i = match.end - 1
+      }
     } else if (c === '@') {
       let j = i + 1
       while (j < chars.length && /[\p{L}\p{N}_\-.]/u.test(chars[j])) j++
@@ -998,7 +1109,12 @@ function numberedNames(s: string, classes: Map<string, string[]>): string[] {
   return out
 }
 
-type NumberedPlan = Record<'left' | 'target' | 'right', (name: string, k: number) => 'def' | 'ref'>
+type NumberedPlan = Record<
+  'left' | 'target' | 'right',
+  (name: string, k: number) => 'def' | 'ref'
+> & {
+  members: Map<string, ClassRef>
+}
 
 /**
  * 编号音类在哪一次出现时定义捕获组：正则按「左环境 → 目标 → 右环境」的顺序匹配，
@@ -1008,8 +1124,51 @@ function planNumbered(
   left: string,
   target: string,
   right: string,
-  classes: Map<string, string[]>
+  classes: Map<string, string[]>,
+  features?: FeatureTable,
+  aliases?: ReadonlyMap<string[], ClassAlias>
 ): NumberedPlan {
+  // 同一编号的任一次出现都约束同一个成员，包括约束写在后续回指上的情形。
+  const members = new Map<string, ClassRef>()
+  for (const source of [left, target, right]) {
+    const chars = Array.from(source)
+    for (let i = 0; i < chars.length; i++) {
+      if (chars[i] === '{' || chars[i] === '[') {
+        const close = chars[i] === '{' ? '}' : ']'
+        while (i < chars.length && chars[i] !== close) i++
+        continue
+      }
+      const base = classes.get(chars[i])
+      if (!base || !/[A-Z]/u.test(chars[i])) continue
+      let end = i + 1
+      while (end < chars.length && /[0-9]/u.test(chars[end])) end++
+      if (end === i + 1) continue
+      const name = chars.slice(i, end).join(''),
+        match = intersectClass(
+          { name, members: base, alias: aliases?.get(base) },
+          chars,
+          end,
+          features
+        )
+      if (match.end > end) {
+        const prior = members.get(name)
+        const narrowed = prior
+          ? prior.members.filter((member) =>
+              match.ref.members.some((value) => gEquivalent(member, value))
+            )
+          : match.ref.members
+        members.set(name, {
+          ...match.ref,
+          members: narrowed,
+          alias:
+            match.ref.alias && narrowed.includes(match.ref.alias.member)
+              ? match.ref.alias
+              : undefined
+        })
+      }
+      i = match.end - 1
+    }
+  }
   const defined = new Set<string>()
   const decide = (names: string[], fromEnd: boolean): Map<string, number> => {
     const counts = new Map<string, number>()
@@ -1029,7 +1188,7 @@ function planNumbered(
     (m: Map<string, number>) =>
     (name: string, k: number): 'def' | 'ref' =>
       m.get(name) === k ? 'def' : 'ref'
-  return { left: by(l), target: by(t), right: by(r) }
+  return { left: by(l), target: by(t), right: by(r), members }
 }
 
 /** 目标的正则里只有普通字符和转义的标点时，还原成它要找的那串字；否则 undefined */
@@ -1306,7 +1465,26 @@ function parseInclude(
   return out
 }
 
+const atomicResolvers = new WeakMap<RuleProgram, NonNullable<ParseOptions['resolveInclude']>>()
+
+/** 避开用户定义和输入中的真实字符。只在输入碰巧用到同一私用字符时重新编译。 */
+export function programForInput(program: RuleProgram, input: string): RuleProgram {
+  if (!program.atoms?.pairs.some(([, symbol]) => input.includes(symbol))) return program
+  return compileRuleText(
+    program.atoms.source,
+    {
+      ...program.atoms.options,
+      resolveInclude: atomicResolvers.get(program)
+    },
+    input
+  )
+}
+
 export function parseRuleText(text: string, options: ParseOptions = {}): RuleProgram {
+  return compileRuleText(text, options, '')
+}
+
+function compileRuleText(text: string, options: ParseOptions, reserved: string): RuleProgram {
   const classes = new Map<string, string[]>()
   const importedAliases = new Map<string, ClassAlias>()
   const sourceAliases = new Map(options.classAliases)
@@ -1391,7 +1569,50 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     }
     kinds.push('rule')
   })
+  let atoms: RuleProgram['atoms']
+  if (replacements.some(([written, internal]) => !written && internal)) {
+    const serializable = { ...options }
+    delete serializable.resolveInclude
+    // 词库取样 Worker 也会带走声明；只存可克隆的数据，不携带项目引用或解析回调。
+    const saved = JSON.stringify(serializable)
+    const occupied = new Set(text + saved + reserved)
+    const pairs: [string, string][] = []
+    let code = 0xe000
+    for (let i = 0; i < replacements.length; i++) {
+      const [written, internal] = replacements[i]
+      if (written || !internal) continue
+      let symbol: string
+      do {
+        if (code === 0xf900) code = 0xf0000
+        if (code === 0xffffe) code = 0x100000
+        if (code >= ESCAPE_BASE) throw new RangeError('Too many atomic multigraphs')
+        symbol = String.fromCodePoint(code++)
+      } while (occupied.has(symbol))
+      const pair: [string, string] = [internal, symbol]
+      pairs.push(pair)
+      replacements[i] = pair
+    }
+    atoms = { pairs, source: text, options: JSON.parse(saved) as ParseOptions }
+  }
   replacements.sort((a, b) => b[0].length - a[0].length)
+  // 引用的规则可能生成真实私用字符，编译引用的同时收集它们，避免回到外层时误解码。
+  const nestedChars = new Set<string>()
+  const resolve = options.resolveInclude
+  const includeOptions =
+    atoms && resolve
+      ? {
+          ...options,
+          resolveInclude: (name: string) => {
+            const found = resolve(name)
+            if (found)
+              for (const c of (found.text + JSON.stringify(found.options ?? {})).match(
+                /\p{Co}/gu
+              ) ?? [])
+                nestedChars.add(c)
+            return found
+          }
+        }
+      : options
   // 音类成员也要过一遍多合字母替换（用户在音类里写 th，等价于写 θ）
   const classAliases = new Map<string[], ClassAlias>()
   const surfaceMembers = new Map<string[], string[]>()
@@ -1424,8 +1645,10 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
   // 切音节的设置：语言给的，加上规则文本里名为 V / C 的音类、多字母的音类成员、多合字母的内部符号
   const base = options.syllables
   const units = new Set(base?.units ?? [])
-  const nuclei = new Set(base?.nuclei ?? [])
-  const consonants = new Set(base?.consonants ?? [])
+  const atomize = (s: string): string =>
+    atoms ? applyReplacements(s, atoms.pairs, true, false, options.caseInsensitive) : s
+  const nuclei = new Set((base?.nuclei ?? []).map(atomize))
+  const consonants = new Set((base?.consonants ?? []).map(atomize))
   for (const [, to] of replacements) units.add(to)
   for (const [k, v] of classes) {
     if (k.startsWith('@')) continue
@@ -1512,6 +1735,29 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
   const markers: string[] = []
   /** 特征按行生效：每遇到一行定义换一张新表，前面的规则仍用旧表 */
   let features: FeatureTable = new Map()
+  const prepareFeatureMembers = (written: readonly string[]): string[] => {
+    const members = dedupe(
+      written.map((member) =>
+        applyReplacements(member, replacements, false, false, options.caseInsensitive)
+      )
+    )
+    if (options.caseInsensitive)
+      surfaceMembers.set(
+        members,
+        members.map((member) =>
+          written.find(
+            (value) => applyReplacements(value, replacements, false, false, true) === member
+          )!
+        )
+      )
+    return members
+  }
+  for (const [name, definition] of Object.entries(options.features ?? {})) {
+    features.set(name, {
+      plus: Array.isArray(definition?.plus) ? prepareFeatureMembers(definition.plus) : null,
+      minus: Array.isArray(definition?.minus) ? prepareFeatureMembers(definition.minus) : null
+    })
+  }
   /** 前面出现过重音规则：之后的规则都要跳过词里的重音记号 */
   let stressScope = false
 
@@ -1546,7 +1792,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       return
     }
     if (kind === 'include') {
-      const inc = parseInclude(content, line, raw, comment, options, (msg) =>
+      const inc = parseInclude(content, line, raw, comment, includeOptions, (msg) =>
         diagnostics.push({ line, severity: 'error', message: msg })
       )
       lines.push(inc)
@@ -1569,20 +1815,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       const sign = fm[1] as '+' | '-'
       // 显示、再写回用原来的写法（ng）；匹配用换过多合字母的（ŋ）
       const written = dedupe(featureMembers(fm[3]).map(literalEscapes))
-      const members = dedupe(
-        written.map((m) =>
-          applyReplacements(m, replacements, false, false, options.caseInsensitive)
-        )
-      )
-      if (options.caseInsensitive)
-        surfaceMembers.set(
-          members,
-          members.map((member) =>
-            written.find(
-              (value) => applyReplacements(value, replacements, false, false, true) === member
-            )!
-          )
-        )
+      const members = prepareFeatureMembers(written)
       if (!members.length) warn(`特征 [${sign}${name}] 没有成员`)
       const prev = features.get(name) ?? { plus: null, minus: null }
       features = new Map(features)
@@ -1699,6 +1932,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     const sigma = content.includes('σ')
     const marks = stressScope || sigma
     const featureHits: Record<string, string[]> = {}
+    const classIntersections: Record<string, string[]> = {}
     const featureExclusions: Record<string, string[]> = {}
 
     const contexts: Context[] = []
@@ -1750,7 +1984,14 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     const quiet = (): void => {}
     // 左环境里定义了几个编号捕获组：目标的捕获组要往后数这么多
     const groupsIn = (re: string): number => (re.match(/\(\?<n[A-Z]\d+>/g) ?? []).length
-    const common = { marks, features, featureHits, featureExclusions, classAliases }
+    const common = {
+      marks,
+      features,
+      featureHits,
+      featureExclusions,
+      classAliases,
+      classIntersections
+    }
     /** 左环境：按音节、重音匹配时，环境和目标之间也可以隔着记号 */
     const leftOf = (re: string): string => (marks && re ? `(?:${re})${SKIP}` : re)
     /** 某个目标在各个环境里的匹配（带排除）；环境的警告只报一次 */
@@ -1761,13 +2002,14 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     ): CompiledContext[] => {
       const out: CompiledContext[] = []
       for (const ctx of contexts) {
-        const plan = planNumbered(ctx.left, tgt, ctx.right, classes)
+        const plan = planNumbered(ctx.left, tgt, ctx.right, classes, features, classAliases)
         const l = expand(ctx.left, classes, {
           ...common,
           boundary: '^',
           captureFirst: false,
           warn: envWarn,
-          numbered: plan.left
+          numbered: plan.left,
+          numberedMembers: plan.members
         }).re
         const tt = segments
           ? expandSegmentTarget(segments, marks)
@@ -1777,6 +2019,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
               captureFirst: true,
               warn: quiet,
               numbered: plan.target,
+              numberedMembers: plan.members,
               noLeadSkip: marks
             }).re
         const r = expand(ctx.right, classes, {
@@ -1784,18 +2027,27 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
           boundary: '$',
           captureFirst: false,
           warn: envWarn,
-          numbered: plan.right
+          numbered: plan.right,
+          numberedMembers: plan.members
         }).re
         const main = compile(leftOf(l), tt, r)
         const excludes: RegExp[] = []
         for (const exception of exceptions) {
-          const ep = planNumbered(exception.left, tgt, exception.right, classes)
+          const ep = planNumbered(
+            exception.left,
+            tgt,
+            exception.right,
+            classes,
+            features,
+            classAliases
+          )
           const el = expand(exception.left, classes, {
             ...common,
             boundary: '^',
             captureFirst: false,
             warn: envWarn,
-            numbered: ep.left
+            numbered: ep.left,
+            numberedMembers: ep.members
           }).re
           const et = segments
             ? expandSegmentTarget(segments, marks)
@@ -1805,6 +2057,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
                 captureFirst: true,
                 warn: quiet,
                 numbered: ep.target,
+                numberedMembers: ep.members,
                 noLeadSkip: marks
               }).re
           const er = expand(exception.right, classes, {
@@ -1812,7 +2065,8 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
             boundary: '$',
             captureFirst: false,
             warn: envWarn,
-            numbered: ep.right
+            numbered: ep.right,
+            numberedMembers: ep.members
           }).re
           excludes.push(compile(leftOf(el), et, er))
         }
@@ -1856,7 +2110,8 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
         features,
         featureHits,
         featureExclusions,
-        classAliases
+        classAliases,
+        classIntersections
       })
     /** 只对成对的纯音类/已定义特征段启用；普通文字下划线、转义和正则原样保留。 */
     const segmentsOf = (tgt: string, rep: string): RuleSegment[] | undefined => {
@@ -1928,7 +2183,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       compiled = compileFor(thenTarget, warn, thenSegments)
       if (branching) {
         const e = firstClassOf(elseTarget)
-        const anywherePlan = planNumbered('', elseTarget, '', classes)
+        const anywherePlan = planNumbered('', elseTarget, '', classes, features, classAliases)
         const anywhere = compile(
           '',
           elseSegments
@@ -1939,6 +2194,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
                 captureFirst: true,
                 warn: quiet,
                 numbered: anywherePlan.target,
+                numberedMembers: anywherePlan.members,
                 noLeadSkip: marks
               }).re,
           ''
@@ -2005,6 +2261,7 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
       ...(literal ? { literal } : {}),
       ...(branches ? { branches } : {}),
       ...(Object.keys(featureHits).length ? { featureMembers: featureHits } : {}),
+      ...(Object.keys(classIntersections).length ? { classIntersections } : {}),
       ...(Object.keys(featureExclusions).length ? { featureExclusions } : {})
     }
     lines.push(rule)
@@ -2024,8 +2281,13 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     )
       group.valid = false
   }
-  return {
+  if (atoms?.pairs.some(([, unit]) => nestedChars.has(unit))) {
+    return compileRuleText(text, options, reserved + [...nestedChars].join(''))
+  }
+  const program: RuleProgram = {
+    ...(atoms ? { atoms } : {}),
     classes,
+    featureNames: [...features.keys()],
     replacements,
     lines,
     steps,
@@ -2035,4 +2297,6 @@ export function parseRuleText(text: string, options: ParseOptions = {}): RulePro
     ...(options.stressSymbols ? { stressSymbols: options.stressSymbols } : {}),
     hasStress: steps.some((x) => x.kind === 'stress')
   }
+  if (atoms && options.resolveInclude) atomicResolvers.set(program, options.resolveInclude)
+  return program
 }

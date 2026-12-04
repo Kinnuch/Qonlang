@@ -1,4 +1,125 @@
 export default {
+  sourceOrtho: {
+    label: 'Ortografía del texto',
+    showPronunciation: 'Mostrar la pronunciación de {name}',
+    atomic: 'Unidad indivisible',
+    atomicHint: 'Deja este campo vacío para tratar el símbolo interno como una unidad'
+  },
+  gpuAnalysis: {
+    toggle: 'Aceleración por GPU de la segmentación',
+    balance: 'Calibrar CPU y GPU',
+    unavailable: 'No hay un adaptador WebGPU de hardware disponible',
+    detecting: 'Detectando la GPU…',
+    cpuBest: 'La CPU fue más rápida en las cargas probadas.',
+    threshold: 'Se usará la GPU a partir de {n} segmentos candidatos.',
+    failed: 'No se pudo completar la calibración de la GPU.'
+  },
+  analysisBudget: {
+    title: 'Ajustes de análisis',
+    cores: 'Núcleos lógicos: {n}',
+    parallelism: 'Paralelismo disponible: {n}',
+    memory: 'Memoria total: {n} GiB',
+    freeMemory: 'Memoria libre: {n} GiB',
+    unknown: 'No disponible',
+    browserHardware:
+      'El navegador puede ofrecer solo los núcleos y una memoria aproximada. Si faltan datos se usan recomendaciones conservadoras.',
+    recommendationHint:
+      'Las recomendaciones parten de la CPU y la memoria de este dispositivo de forma conservadora; no garantizan fluidez en todos los proyectos.',
+    restoreAll: 'Restaurar todo a automático',
+    restoreOne: 'Restaurar este valor automático',
+    recommended: 'Recomendado: {n}',
+    automatic: 'Automático',
+    manual: 'Manual',
+    warning:
+      'Este valor supera la configuración recomendada y puede provocar lentitud o falta de respuesta durante el análisis. ¿Quieres aplicarlo?',
+    needsConfirmation:
+      'Este valor no se ha confirmado en el hardware actual. Se usa el recomendado; ajústalo y confírmalo de nuevo.',
+    protection:
+      'Son preferencias locales, ajenas al proyecto. Los nuevos presupuestos se aplican al siguiente análisis. Las palabras exactas, formas guardadas, análisis confirmados y búsquedas completas del léxico se mantienen al margen de los límites de conjetura.',
+    confirmTitle: 'Confirmar aumento de {name}',
+    saveFailed: 'No se pudieron guardar los ajustes: {message}',
+    searchProgress: 'Buscando {done}/{total} entradas…',
+    searchFailed: 'Error de búsqueda: {message}',
+    beam: 'Anchura del haz de segmentación',
+    beamHint:
+      'Máximo de estados retenidos en cada posición. Aumentarlo conserva más ambigüedad, pero consume más tiempo y memoria.',
+    wordLength: 'Longitud máxima para segmentar',
+    wordLengthHint:
+      'Se cuenta en puntos de código Unicode, incluidos los diacríticos combinantes. Las palabras más largas conservan la búsqueda exacta completa, sin segmentación interna.',
+    pieces: 'Máximo de segmentos',
+    piecesHint:
+      'Máximo de segmentos en una propuesta automática. No reescribe segmentaciones manuales ni resultados confirmados.',
+    candidates: 'Candidatos de segmentación',
+    candidatesHint:
+      'Limita las segmentaciones enumeradas automáticamente. Los homógrafos exactos y sus acepciones, las formas guardadas y los análisis confirmados se conservan por separado.',
+    virtualForms: 'Presupuesto de flexiones virtuales',
+    virtualFormsHint:
+      'Máximo de casillas de paradigma no guardadas cuya generación se intenta por lengua. Los lemas, temas y flexiones guardados siguen siendo consultables por completo.',
+    searchBatch: 'Lote de búsqueda del léxico',
+    searchBatchHint:
+      'Entradas revisadas antes de ceder el hilo a la interfaz. Los lotes pequeños ceden más a menudo; se revisan todos y no se recortan los resultados finales.'
+  },
+  soundDefinitionScope: {
+    globalHeading: 'Clases generales',
+    addDefinition: 'Añadir clase o rasgo general',
+    addLocal: 'Añadir clase o rasgo temporal',
+    chooseKind: 'Elija qué crear',
+    classKind: 'Clase',
+    featureKind: 'Rasgo',
+    localHeading: 'Clases temporales',
+    globalHint:
+      'Las clases y rasgos generales de esta lengua pueden usarse en sus ortografías, cambios de sonido, paradigmas, reglas de escritura y entornos alomórficos. No afectan a otras lenguas. Un texto de reglas puede redefinirlos localmente.',
+    localHint:
+      'Estas clases y rasgos temporales pertenecen solo a este texto. No cambian las definiciones generales ni otros conjuntos, ortografías o paneles de sentido inverso. Las clases se aplican a todo el texto; un rasgo sustituye el lado positivo o negativo homónimo desde su línea. Una clase puntual como [ptk] pertenece a una expresión y no crea un elemento con nombre.',
+    membersHint:
+      'Separe los miembros con espacios o comas; ph es un miembro completo. Los dos lados pueden declararse por separado. Un lado no definido es el complemento del otro; uno explícitamente vacío no coincide con nada.',
+    invalidName: 'Empiece con una letra y omita espacios, corchetes, comentarios y escapes.',
+    duplicateFeature:
+      'Ya existe un rasgo general con ese nombre y signo. Edítelo o cambie el nombre.',
+    removedFeature: 'Rasgo general {name} eliminado',
+    localFeatureLine:
+      'Declarado en la línea {line}, efectivo desde ella. Al editarlo conserva su posición.',
+    empty: 'Aún no hay clases ni rasgos generales.'
+  },
+  moduleWindows: {
+    draftConflictTitle: 'Este taller tiene otro borrador',
+    draftConflictBody:
+      'La ventana principal tiene contenido distinto. Reemplazarlo descarta su borrador aún no añadido al corpus o al libro de frases. ¿Usar el de esta ventana?',
+    replaceDraft: 'Usar este borrador y descartar el principal',
+    closeDraftBody:
+      'Este módulo ya está abierto en la ventana principal. Acopla esta ventana para conservar su borrador o descártalo explícitamente antes de cerrar.',
+    discardDraft: 'Descartar este borrador y cerrar',
+    dock: 'Acoplar en la ventana principal',
+    detach: 'Separar en una ventana nueva',
+    dropToDock: 'Suelta para volver a este módulo en la ventana principal',
+    dragTitle: 'Arrastra el título para acoplar en la ventana principal o mover esta ventana.',
+    dockFailed: 'No se pudo acoplar el módulo. Su ventana y sus cambios se conservan.',
+    navigate: 'Ir a este módulo',
+    open: 'Abrir este módulo en otra ventana',
+    conflictTitle: 'Otra ventana también modificó este campo',
+    conflictBody:
+      'Se conserva lo escrito. Mantén los cambios de esta ventana o descarta todos sus cambios sin sincronizar para usar el contenido actual.',
+    keepMine: 'Mantener mis cambios',
+    useLatest: 'Usar contenido actual',
+    disconnected: 'Desconectado de la ventana principal',
+    recoveryBody:
+      'Se conserva el contenido. Exporta una copia de recuperación antes de cerrar. Esta ventana es temporalmente de solo lectura.',
+    recovery: 'Exportar copia de recuperación',
+    syncStopped:
+      'Se pausó la sincronización. Mantén abierta la ventana y exporta una copia de recuperación.',
+    openFailed: 'No se pudo abrir la ventana del módulo.',
+    unsyncedTitle: 'Hay cambios sin sincronizar',
+    unsyncedClose:
+      'Exporta una copia de recuperación o descarta explícitamente los cambios antes de cerrar.',
+    positionSaveFailed:
+      'No se pudo guardar la posición de trabajo. Comprueba el almacenamiento local.'
+  },
+  ruleEditing: {
+    dragHint:
+      'Arrastre el encabezado para mover todo el grupo simultáneo. También puede arrastrar comentarios. Suelte una regla antes del encabezado, dentro del grupo o encima de su línea final para colocarla antes, dentro o al final. Acerque el puntero a los bordes superior o inferior de la lista para desplazarla automáticamente.',
+    intersectionHint:
+      'Un rasgo entre corchetes inmediatamente después de una clase filtra el mismo miembro completo: V[+back] solo coincide con miembros de V que tengan el rasgo back. También admite clases de nombre largo y numeradas. Defina primero el rasgo; un rasgo desconocido o una intersección vacía no coincide con nada. Para dos unidades adyacentes, escriba V.[+back]; el punto separador no aparece en la salida.'
+  },
   paradigmTools: {
     deriveDone:
       '{n} formas escritas, {kept} conservadas, {removed} eliminadas; {words} entradas modificadas.',
@@ -807,6 +928,7 @@ export default {
     imported: 'Importación con «{name}» completada'
   },
   welcome: {
+    faq: 'FAQ',
     title: 'Inicio',
     newProject: 'Nuevo proyecto',
     openProject: 'Abrir proyecto',
@@ -850,9 +972,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases temporales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases temporales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer.'
+        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -1077,7 +1199,7 @@ export default {
     moveDown: 'Bajar',
     dragHint: 'Las reglas se pueden arrastrar de una etapa a otra',
     hits: '{n} aciertos',
-    classes: 'Clases de sonidos',
+    classes: 'Clases temporales',
     digraphs: 'Dígrafos',
     addClass: 'Añadir clase de sonidos',
     addDigraph: 'Añadir dígrafo',
@@ -2753,7 +2875,7 @@ export default {
     search: 'Buscar fonemas o clases de sonidos',
     tabs: {
       phonemes: 'Fonemas',
-      classes: 'Clases',
+      classes: 'Clases generales',
       orthography: 'Ortografía',
       syllable: 'Sílabas y prosodia',
       phonotactics: 'Fonotáctica y generación'
@@ -2773,10 +2895,10 @@ export default {
     inferFeatures: 'Deducir de nuevo los rasgos del IPA',
     graphemes: 'Grafía en cada ortografía',
     classesHint:
-      'Las clases de sonidos definidas pueden usarse en cualquier regla de los módulos posteriores.',
+      'Las clases y rasgos generales de esta lengua pueden usarse en sus ortografías, cambios de sonido, paradigmas, reglas de escritura y entornos alomórficos. No afectan a otras lenguas. Un texto de reglas puede redefinirlos localmente.',
     quickClasses: 'Generar C / V',
     addClass: 'Añadir clase',
-    noClasses: 'Todavía no hay clases de sonidos.',
+    noClasses: 'Aún no hay clases ni rasgos generales.',
     removedClass: 'Se ha eliminado la clase de sonidos «{name}»',
     byFeature: 'Por rasgo:',
     dimension: 'Dimensión',
@@ -3598,6 +3720,10 @@ export default {
     importBad: 'Esto no es un archivo de traducción de la interfaz',
     untitled: 'Traducción sin título',
     groups: {
+      analysisBudget: 'Ajustes de análisis',
+      soundDefinitionScope: 'Ámbito de clases y rasgos',
+      settingsSections: 'Secciones de ajustes e inicio',
+      ruleEditing: 'Arrastre e intersecciones de reglas',
       paradigmTools: 'Paradigmas asignados',
       compoundWholeRules: 'Cambios de palabra completa',
       evolvePosLabels: 'Nombres de las clases de palabra',
@@ -3812,6 +3938,19 @@ export default {
     language: 'Idioma {n}',
     columnsHint:
       'Los idiomas de definición se eligen en Ajustes. La vista anterior restaura las columnas previas.'
+  },
+  settingsSections: {
+    project: 'Proyecto',
+    general: 'General',
+    analysis: 'Ajustes de análisis',
+    extensions: 'MCP y complementos',
+    shortcuts: 'Atajos',
+    other: 'Otros ajustes',
+    folders: 'Vista de carpetas',
+    directory: 'Carpeta predeterminada de proyectos',
+    documents: 'Carpeta Documentos del sistema',
+    choose: 'Elegir carpeta',
+    resetDirectory: 'Restablecer'
   },
   settings: {
     scriptShowSpaces: 'Conservar espacios en la escritura creada',

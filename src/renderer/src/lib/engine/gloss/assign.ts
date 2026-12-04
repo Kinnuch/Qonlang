@@ -6,6 +6,7 @@ import type { Analysis, Id, Project, Token } from '$lib/core/model'
 import { analyzeToken, glossIndexFor, lexemeGloss, senseGloss, wordCharsFor } from './index'
 import type { TokenizeOptions } from './tokens'
 import { matchCase, replaceWordAt, wordAt, wordRangeOfToken } from './rewrite'
+import { spellingConverter } from '$lib/core/sourceOrthography'
 import { gEquivalent } from '$lib/ipa/equivalence'
 
 /** 挑中的词条、语素或一种切法（悬浮卡的 HoverChoice，这里只用得到这几项） */
@@ -19,6 +20,7 @@ export interface AssignChoice {
 
 /** 一段带分析的原文：例句、短语都是这个样子（短语的分析是改过词才存下来的，可以没有） */
 export interface AnalyzedText {
+  sourceOrthographyId?: Id
   languageId: Id
   text: string
   tokens?: Token[]
@@ -118,7 +120,9 @@ export function analysisSpelling(project: Project, a: Analysis | undefined): str
 export function rewriteWordInText(project: Project, s: AnalyzedText, at: number): boolean {
   const tokens = s.tokens
   const tk = tokens?.[at]
-  const spelling = analysisSpelling(project, tk?.analyses[tk.chosen])
+  const baseSpelling = analysisSpelling(project, tk?.analyses[tk.chosen])
+  const language = project.languages.find((lang) => lang.id === s.languageId)
+  const spelling = spellingConverter(language, s.sourceOrthographyId, true)(baseSpelling)
   if (!tokens || !tk || !spelling) return false
   const range = wordRangeOfToken(
     tokens.map((x) => x.surface),
@@ -132,12 +136,14 @@ export function rewriteWordInText(project: Project, s: AnalyzedText, at: number)
   if (next === s.text) return false
   s.text = next
   tk.surface = matchCase(tk.surface, spelling)
+  if (s.sourceOrthographyId && baseSpelling !== tk.surface) tk.lookupSurface = baseSpelling
+  else delete tk.lookupSurface
   // 分析里的形式跟着新写法走，另外把按新写法分出来的几种排在后面备选
   const cur = tk.analyses[tk.chosen] ? plain(tk.analyses[tk.chosen]) : null
   if (cur && cur.morphs.length === 1) cur.morphs[0].form = tk.surface
   const fresh = analyzeToken(
     glossIndexFor(project, s.languageId),
-    tk.surface,
+    baseSpelling,
     project.settings.morphemeBoundaries
   )
   // 跟刚挑的那条一样的（词条、槽位、每一段的形式与 gloss 都一样）不再重复列一遍

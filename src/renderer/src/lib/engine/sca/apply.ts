@@ -3,6 +3,7 @@ import {
   BOUNDARY,
   revertReplacements,
   matchingRegex,
+  programForInput,
   sameCaseInsensitive,
   type RuleEdit,
   type ObserveRuleEdits,
@@ -124,7 +125,14 @@ function substitute(
   for (const part of rule.replacementParts) {
     if (part.kind === 'text') out += part.text
     else if (part.kind === 'ref') out += named?.['n' + part.name] ?? ''
-    else if (part.ref.members === rule.targetClass?.members) out += captured
+    else if (
+      part.ref.members === rule.targetClass?.members ||
+      part.ref.members === rule.targetClass?.sourceMembers ||
+      (part.ref.sourceMembers &&
+        part.ref.sourceMembers === rule.targetClass?.sourceMembers &&
+        part.ref.name === rule.targetClass.name)
+    )
+      out += captured
     else out += (part.ref.outputMembers ?? part.ref.members)[pos] ?? ''
   }
   return out
@@ -557,6 +565,7 @@ function applySimultaneous(
 
 /** 对一个词运行整套规则 */
 export function runRules(program: RuleProgram, word: string, options: RunOptions = {}): RunResult {
+  program = programForInput(program, word)
   const input = word
   if (program.stressSymbols && options.recognizeStressSymbols !== false)
     word = recognizeStressSymbols(word, program.stressSymbols)
@@ -575,6 +584,8 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
   )
   const stages: StageForm[] = []
   const trace: TraceEntry[] = []
+  const visible = (text: string): string =>
+    program.atoms ? revertReplacements(text, program.atoms.pairs) : text
   let stage = ''
   let active = !options.startAt
   const visitedGroups = new Set<number>()
@@ -640,8 +651,8 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
           trace.push({
             line: member.line,
             stage,
-            before: current,
-            after: result.output,
+            before: visible(current),
+            after: visible(result.output),
             target: member.target,
             replacement: member.replacement,
             simultaneous: { line: group.line, name: group.name }
@@ -660,8 +671,8 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
             ? {
                 line: step.line,
                 stage,
-                before: current,
-                after: next,
+                before: visible(current),
+                after: visible(next),
                 target: step.level === 'secondary' ? 'ˌ' : 'ˈ',
                 replacement: step.text,
                 kind: 'stress'
@@ -669,8 +680,8 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
             : {
                 line: step.line,
                 stage,
-                before: current,
-                after: next,
+                before: visible(current),
+                after: visible(next),
                 target: step.target,
                 replacement: step.replacement
               }
@@ -731,6 +742,13 @@ export function runSingleRule(
   word: string,
   options: RunOptions = {}
 ): string {
+  const safe = programForInput(program, word)
+  if (safe !== program) {
+    const current = safe.steps.find(
+      (step): step is ParsedRule => step.kind === 'rule' && step.line === rule.line
+    )
+    return current ? runSingleRule(safe, current, word, options) : word
+  }
   if (program.stressSymbols && options.recognizeStressSymbols !== false)
     word = recognizeStressSymbols(word, program.stressSymbols)
   const inner = applyReplacements(
@@ -766,6 +784,13 @@ export function changedRuleResult(
   word: string,
   options: RunOptions = {}
 ): string | null {
+  const safe = programForInput(program, word)
+  if (safe !== program) {
+    const current = safe.steps.find(
+      (step): step is ParsedRule => step.kind === 'rule' && step.line === rule.line
+    )
+    return current ? changedRuleResult(safe, current, word, options) : null
+  }
   if (program.stressSymbols && options.recognizeStressSymbols !== false)
     word = recognizeStressSymbols(word, program.stressSymbols)
   const inner = applyReplacements(
