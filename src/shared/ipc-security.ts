@@ -63,6 +63,7 @@ export const IPC_INVOKE_CHANNELS: ReadonlySet<string> = new Set([
 export const IPC_EVENT_CHANNELS: ReadonlySet<string> = new Set([
   'menu',
   'app:save-and-close',
+  'app:historyFunctionKey',
   'fonts:progress',
   'update:progress',
   'mcp:request',

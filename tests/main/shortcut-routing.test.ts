@@ -16,6 +16,7 @@ function harness(
     on: vi.fn((_name: string, callback: typeof handle) => {
       handle = callback
     }),
+    send: vi.fn(),
     setIgnoreMenuShortcuts: vi.fn()
   }
   installShortcutRouting(
@@ -54,6 +55,36 @@ function harness(
   }
 }
 describe('原生菜单只显示应用键，renderer唯一分派', () => {
+  it('Mac已绑定的项目历史功能键在非编辑焦点只传一次，松键不再执行', () => {
+    const bindings: ShortcutOverrides = { undo: ['F6'], redo: ['Shift+F7'] }
+    const h = harness(bindings, false, true)
+    const f6 = { key: 'F6', code: 'F6', control: false }
+    expect(h.input(f6).preventDefault).toHaveBeenCalledOnce()
+    expect(h.contents.send).toHaveBeenCalledWith('app:historyFunctionKey', {
+      action: 'undo',
+      event: expect.objectContaining({ key: 'F6' })
+    })
+    h.input({ ...f6, type: 'keyUp' })
+    expect(h.contents.send).toHaveBeenCalledTimes(1)
+    h.input({ key: 'F7', code: 'F7', shift: true, control: false })
+    expect(h.contents.send).toHaveBeenLastCalledWith('app:historyFunctionKey', {
+      action: 'redo',
+      event: expect.objectContaining({ key: 'F7', shiftKey: true })
+    })
+    h.focus({ editable: true, selectedText: false })
+    h.input(f6)
+    h.focus({ editable: false, selectedText: false })
+    h.capture(true)
+    h.input(f6)
+    h.capture(false)
+    h.input({ ...f6, isComposing: true })
+    bindings.undo = []
+    h.input(f6)
+    expect(h.contents.send).toHaveBeenCalledTimes(2)
+    const win = harness({ undo: ['F6'] })
+    expect(win.input(f6).preventDefault).not.toHaveBeenCalled()
+    expect(win.contents.send).not.toHaveBeenCalled()
+  })
   it('当前新键和原默认键都屏蔽菜单，避免重绑后原生旧键残留', () => {
     const h = harness({ save: ['Ctrl+Alt+S'] })
     expect(h.input({ alt: true }).preventDefault).not.toHaveBeenCalled()

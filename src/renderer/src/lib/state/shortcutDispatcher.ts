@@ -1,4 +1,4 @@
-import { SHORTCUT_ACTIONS } from '../../../../shared/shortcuts'
+import { SHORTCUT_ACTIONS, type NativeHistoryKey } from '../../../../shared/shortcuts'
 import { ui } from './ui.svelte'
 import { projectState } from './project.svelte'
 import {
@@ -10,6 +10,30 @@ import {
 } from './shortcuts.svelte'
 import { selectedTextCopy } from '$lib/ui/nativeEditing'
 import { menuActionAvailable, runMenuAction } from './menuActions'
+
+function dialogBlocksShortcuts(): boolean {
+  return !!(
+    document.querySelector('dialog[open],[aria-modal="true"],[role="menu"],[role="listbox"]') ||
+    ui.confirmReq ||
+    ui.promptReq ||
+    ui.chooseReq ||
+    ui.syntaxOpen
+  )
+}
+
+export function dispatchHistoryFunctionKey({ action, event }: NativeHistoryKey): void {
+  if (
+    !projectState.project ||
+    isEditableTarget(document.activeElement) ||
+    ui.paletteOpen ||
+    ui.supportOpen ||
+    dialogBlocksShortcuts() ||
+    !matchesShortcut(action, event) ||
+    !menuActionAvailable(action)
+  )
+    return
+  runMenuAction(action)
+}
 
 export function dispatchShortcut(event: KeyboardEvent): void {
   if (
@@ -43,14 +67,7 @@ export function dispatchShortcut(event: KeyboardEvent): void {
     }
     return
   }
-  if (
-    document.querySelector('dialog[open],[aria-modal="true"],[role="menu"],[role="listbox"]') ||
-    ui.confirmReq ||
-    ui.promptReq ||
-    ui.chooseReq ||
-    ui.syntaxOpen
-  )
-    return
+  if (dialogBlocksShortcuts()) return
   if (ui.supportOpen) {
     if (matchesShortcut('back', event) || matchesShortcut('closeProject', event)) {
       event.preventDefault()

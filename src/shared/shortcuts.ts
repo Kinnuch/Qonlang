@@ -229,6 +229,10 @@ export interface ShortcutKeyEvent {
   isComposing?: boolean
   getModifierState?: (key: string) => boolean
 }
+export interface NativeHistoryKey {
+  action: 'undo' | 'redo'
+  event: Omit<ShortcutKeyEvent, 'getModifierState'>
+}
 export function eventShortcut(event: ShortcutKeyEvent): string | null {
   const key = event.key
   if (

@@ -150,6 +150,11 @@ export const electronPlatform: PlatformAPI = {
   onFontProgress(cb) {
     bridge().on('fonts:progress', (p) => cb(p as { file: string; received: number; total: number }))
   },
+  onHistoryFunctionKey(cb) {
+    bridge().on('app:historyFunctionKey', (key) =>
+      cb(key as import('../../../../shared/shortcuts').NativeHistoryKey)
+    )
+  },
   onMenu(cb) {
     bridge().on('menu', (a) => cb(a as MenuAction))
   },

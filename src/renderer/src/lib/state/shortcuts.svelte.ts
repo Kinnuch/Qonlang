@@ -12,7 +12,8 @@ import {
   shortcutBindings as bindings,
   shortcutConflicts,
   nativeAccelerator,
-  type ShortcutAction
+  type ShortcutAction,
+  type ShortcutKeyEvent
 } from '../../../../shared/shortcuts'
 
 export const shortcutCapture = $state({ active: false })
@@ -21,7 +22,10 @@ export const shortcutMac = (): boolean =>
 export function shortcutBindings(id: ShortcutAction): readonly string[] {
   return bindings(id, normalizeShortcuts(ui.prefs.shortcuts, shortcutMac()))
 }
-export function matchesShortcut(id: ShortcutAction, event: KeyboardEvent): boolean {
+export function matchesShortcut(
+  id: ShortcutAction,
+  event: ShortcutKeyEvent & { defaultPrevented?: boolean }
+): boolean {
   if (shortcutCapture.active || event.defaultPrevented) return false
   const config = normalizeShortcuts(ui.prefs.shortcuts, shortcutMac()),
     chord = eventShortcut(event)
