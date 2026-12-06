@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paradigmLanguage, setParadigmLanguage } from '$lib/core/paradigmBindings'
   import { untrack } from 'svelte'
   import { matchQuery, parseQuery } from '$lib/core/query'
   import { SEARCH_FIELDS } from '$lib/core/searchFields'
@@ -429,8 +430,7 @@
     if (groupId) l.groupId = groupId
     project.languages.push(l)
     if (!project.settings.defaultLanguageId) project.settings.defaultLanguageId = l.id
-    if (!projectState.currentLanguageId) projectState.currentLanguageId = l.id
-    selectedId = l.id
+    pick(l.id)
     projectState.touch()
     queueMicrotask(() => document.getElementById('lang-name')?.focus())
   }
@@ -440,7 +440,9 @@
     if (idx < 0) return
     const snapshot = $state.snapshot(l) as Language
     const orphaned = project.languages.filter((x) => x.parentId === l.id).map((x) => x.id)
+    const scoped = project.paradigms.filter((p) => paradigmLanguage(p) === l.id)
     project.languages.splice(idx, 1)
+    for (const p of scoped) setParadigmLanguage(p, null)
     for (const x of project.languages) if (orphaned.includes(x.id)) x.parentId = null
     const wasDefault = project.settings.defaultLanguageId === l.id
     if (wasDefault) project.settings.defaultLanguageId = project.languages[0]?.id ?? null
@@ -453,6 +455,7 @@
         label: t('common.undo'),
         run: () => {
           project.languages.splice(Math.min(idx, project.languages.length), 0, snapshot)
+          for (const p of scoped) if (!paradigmLanguage(p)) setParadigmLanguage(p, snapshot.id)
           for (const x of project.languages) if (orphaned.includes(x.id)) x.parentId = snapshot.id
           if (wasDefault) project.settings.defaultLanguageId = snapshot.id
           selectedId = snapshot.id

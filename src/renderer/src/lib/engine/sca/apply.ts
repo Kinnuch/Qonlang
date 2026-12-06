@@ -1,3 +1,4 @@
+import { prepareLiteralMapping } from '$lib/core/phonemeSpelling'
 import {
   applyReplacements,
   BOUNDARY,
@@ -10,6 +11,7 @@ import {
   type CompiledContext,
   type ParsedRule,
   type RuleBranch,
+  type MappingLine,
   type RuleProgram
 } from './parse'
 import { annotate, assignStress, plainAnnotated, type Annotated } from './syllables'
@@ -563,6 +565,17 @@ function applySimultaneous(
   }
 }
 
+// 编译结果只读，同一个映射块批量处理词库时复用匹配器。
+const mappingFunctions = new WeakMap<MappingLine, (word: string) => string>()
+function applyMapping(step: MappingLine, word: string): string {
+  let convert = mappingFunctions.get(step)
+  if (!convert) {
+    convert = prepareLiteralMapping(step.block.rows, step.block.ignoreCase)
+    mappingFunctions.set(step, convert)
+  }
+  return convert(word)
+}
+
 /** 对一个词运行整套规则 */
 export function runRules(program: RuleProgram, word: string, options: RunOptions = {}): RunResult {
   program = programForInput(program, word)
@@ -573,6 +586,15 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
   const replacements = keep
     ? program.replacements.filter(([, to]) => !keep.has(to))
     : program.replacements
+  // 开头的字面表先于多合折叠，与默认音位写法的历史行为一致。
+  const first = program.steps[0]
+  const initialMapping =
+    first?.kind === 'mapping' &&
+    !options.startAt &&
+    (options.stopAtLine === undefined || first.line <= options.stopAtLine)
+      ? first
+      : undefined
+  if (initialMapping) word = applyMapping(initialMapping, word)
   let current = applyReplacements(
     word,
     program.replacements,
@@ -637,6 +659,30 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       continue
     }
     if (!active) continue
+    if (step.kind === 'mapping') {
+      if (step === initialMapping || !step.block.rows.length) continue
+      const original = revertReplacements(current, program.replacements)
+      const converted = applyMapping(step, original)
+      if (original !== converted) {
+        current = applyReplacements(
+          converted,
+          program.replacements,
+          options.keepDots,
+          false,
+          options.caseInsensitive
+        )
+        if (options.trace !== false)
+          trace.push({
+            line: step.line,
+            stage,
+            before: original,
+            after: converted,
+            target: step.block.directive,
+            replacement: converted
+          })
+      }
+      continue
+    }
     if (step.kind === 'rule' && step.simultaneous) {
       const group = step.simultaneous
       if (visitedGroups.has(group.line)) continue

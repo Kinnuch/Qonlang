@@ -15,6 +15,7 @@
     kind,
     excludeId,
     localOnly = false,
+    allowedLanguageIds,
     type = '',
     glossLangs,
     selected = '',
@@ -28,6 +29,7 @@
     kind: 'lexeme' | 'morpheme'
     excludeId?: Id
     localOnly?: boolean
+    allowedLanguageIds?: ReadonlySet<Id>
     type?: MorphemeType | ''
     glossLangs: string[]
     selected?: string
@@ -51,6 +53,13 @@
   let panel = $state<HTMLDivElement>()
   const uid = $props.id()
   const languageNames = $derived(new Map(project.languages.map((l) => [l.id, l.abbr || l.name])))
+  const availableLanguages = $derived(
+    project.languages.filter(
+      (l) =>
+        (!localOnly || l.id === languageId) && (!allowedLanguageIds || allowedLanguageIds.has(l.id))
+    )
+  )
+  const canCreate = $derived(allowCreate && availableLanguages.length > 0)
   const options = $derived(
     open
       ? referenceOptions(project, {
@@ -58,6 +67,7 @@
           languageId,
           skip: excludeId,
           localOnly,
+          allowedLanguageIds,
           type,
           glossLangs,
           typeName: (v) => t(`morphemes.types.${v}`)
@@ -91,14 +101,16 @@
     form = query.trim()
     secondForm = ''
     meaning = ''
-    newLanguage = languageId
+    newLanguage = availableLanguages.some((l) => l.id === languageId)
+      ? languageId
+      : availableLanguages[0]?.id || ''
     newType = type || 'root'
     creating = true
     void tick().then(() => formInput?.focus())
   }
   function save(): void {
     const name = form.trim()
-    if (!editable || !creating || !name || !project.languages.some((l) => l.id === newLanguage))
+    if (!editable || !creating || !name || !availableLanguages.some((l) => l.id === newLanguage))
       return
     const lang = glossLangs[0] || project.settings.glossLanguages[0] || 'zh'
     if (kind === 'lexeme') {
@@ -126,7 +138,7 @@
       input?.blur()
       return
     }
-    if (e.key === 'Tab' && !e.shiftKey && open && !creating && allowCreate) {
+    if (e.key === 'Tab' && !e.shiftKey && open && !creating && canCreate) {
       const create = panel?.querySelector<HTMLButtonElement>('.create')
       if (create) {
         e.preventDefault()
@@ -145,7 +157,7 @@
     if (e.key === 'Enter' && open) {
       e.preventDefault()
       if (hits[active < 0 ? 0 : active]) choose(hits[active < 0 ? 0 : active].id)
-      else if (query.trim() && allowCreate) begin()
+      else if (query.trim() && canCreate) begin()
     }
   }
   $effect(() => {
@@ -263,7 +275,7 @@
             </button>
           {:else}<span class="small muted">{t('common.noResults')}</span>{/each}
         </div>
-        {#if allowCreate}<button type="button" class="btn ghost sm create" onclick={begin}
+        {#if canCreate}<button type="button" class="btn ghost sm create" onclick={begin}
             ><Plus size={13} />{kind === 'lexeme' ? t('lexicon.add') : t('morphemes.add')}</button
           >{/if}
       {:else}
@@ -274,11 +286,11 @@
           bind:this={formInput}
           bind:value={form}
         />
-        {#if !localOnly && project.languages.length > 1}<select
+        {#if availableLanguages.length > 1}<select
             class="select"
             aria-label={t('languages.title')}
             bind:value={newLanguage}
-            >{#each project.languages as l (l.id)}<option value={l.id}>{l.name}</option
+            >{#each availableLanguages as l (l.id)}<option value={l.id}>{l.name}</option
               >{/each}</select
           >{/if}
         {#if kind === 'morpheme'}<select

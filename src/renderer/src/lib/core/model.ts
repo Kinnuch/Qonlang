@@ -98,6 +98,8 @@ export interface ProjectSettings {
   morphemeTypeColors?: Partial<Record<MorphemeType, string>>
   folderView?: 'icons' | 'details'
   folderMetadata?: ('tags' | 'createdAt' | 'size' | 'type')[]
+  /** 构形页是否随顶栏所选语言筛选，旧项目默认显示全部。 */
+  paradigmsFollowLanguage?: boolean
   /** 主界面默认显示的语言 */
   defaultLanguageId: Id | null
   /** 释义等多语言字段的首选语言顺序 */
@@ -166,7 +168,11 @@ export interface ExportTemplate {
 
 // ───────────────────────── 语言 ─────────────────────────
 
+export type AffixSearchKind = 'prefix' | 'suffix' | 'infix' | 'circumfix'
+
 export interface Language {
+  /** 该语言优先尝试的词缀拆分；未设置时沿用常规分析。 */
+  analysisAffixPriority?: AffixSearchKind[]
   id: Id
   name: string
   abbr: string
@@ -569,7 +575,7 @@ export interface StemSlot {
 // ───────────────────────── 语素 ─────────────────────────
 
 export type MorphemeType =
-  'root' | 'prefix' | 'suffix' | 'infix' | 'circumfix' | 'clitic' | 'pattern' | 'particle'
+  'root' | 'prefix' | 'suffix' | 'infix' | 'circumfix' | 'clitic' | 'pattern' | 'particle' | 'other'
 
 /**
  * 词条、语素「对重音影响」的设置：勾上以后，音变、正字法里的重音规则能拿到这个词的词类
@@ -846,7 +852,9 @@ export interface Paradigm {
    * 语料分词时拿它反推（见 engine/morph/mutation.ts）。
    */
   appliesToAll?: boolean
-  /** 作用于所有词时只管这门语言；空表示项目里所有语言 */
+  /** 普通构形的所属语言；旧工程没有此字段时仍可跨语言绑定。 */
+  languageId?: Id | null
+  /** 作用于所有词的构形使用的语言范围。普通构形忽略旧工程残留的此字段。 */
   appliesToLanguageId?: Id | null
 }
 

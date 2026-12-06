@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { gEquivalent } from '$lib/ipa/equivalence'
   import { onDestroy } from 'svelte'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import { copyRecords, pasteRecords } from '$lib/state/recordClipboard.svelte'
@@ -14,7 +15,7 @@
   import CsvImportWizard from '$lib/ui/CsvImportWizard.svelte'
   import { toCsv } from '$lib/core/csv'
   import { morphemesToRows } from '$lib/importers/csvImport'
-  import { matchQuery, parseQuery } from '$lib/core/query'
+  import { formFromSearch, matchQuery, parseQuery } from '$lib/core/query'
   import { SEARCH_FIELDS, categoryFields, featureValueTexts } from '$lib/core/searchFields'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
@@ -161,11 +162,11 @@
   let editMode = $state(sameLang && (memo.editMode ?? false))
   const collator = $derived(makeCollator(projectState.currentLanguage?.alphabet ?? []))
 
+  const parsedSearch = $derived(
+    parseQuery(query, [...SEARCH_FIELDS.morphemes, ...categoryFields(project.categories)])
+  )
   const filtered = $derived.by(() => {
-    const pq = parseQuery(query, [
-      ...SEARCH_FIELDS.morphemes,
-      ...categoryFields(project.categories)
-    ])
+    const pq = parsedSearch
     return project.morphemes.filter((m) => {
       if (langId && m.languageId !== langId) return false
       if (typeFilter && m.type !== typeFilter) return false
@@ -256,7 +257,10 @@
     ;[project.morphemes[a], project.morphemes[b]] = [project.morphemes[b], project.morphemes[a]]
     projectState.touch()
   }
-  const selected = $derived(project.morphemes.find((m) => m.id === selectedId) ?? null)
+  const selected = $derived(
+    project.morphemes.find((m) => m.id === selectedId && (!langId || m.languageId === langId)) ??
+      null
+  )
   const allTags = $derived([...new Set(project.morphemes.flatMap((m) => m.tags))].sort())
   const tagColor = (tag: string): string | undefined => lexiconTagColor(project, tag)
   function changeTagColor(tag: string, color: string | undefined): void {
@@ -408,11 +412,19 @@
     return project.languages.find((l) => l.id === id)?.name ?? ''
   }
 
-  function add(): void {
+  function add(form?: string): void {
+    if (projectState.readOnly) return
     const lid = langId ?? project.settings.defaultLanguageId ?? project.languages[0]?.id
     if (!lid) return
     const m = createMorpheme(lid, typeFilter || 'root')
+    m.form = form ?? ''
     project.morphemes.push(m)
+    if (form !== undefined) {
+      editMode = true
+      ui.search = ''
+      colFilters = {}
+      ui.inspectorOpen = true
+    }
     multiIds = []
     selectedId = m.id
     projectState.touch()
@@ -486,7 +498,29 @@
       run: () => void pasteClipboard()
     }
   ])
+  const searchForm = $derived(formFromSearch(parsedSearch, 'form'))
+  const showSearchCreate = $derived(
+    !projectState.readOnly &&
+      project.languages.length > 0 &&
+      !!query.trim() &&
+      list.length <= 5 &&
+      (!searchForm ||
+        !list.some((item) =>
+          gEquivalent(
+            item.form.normalize('NFC').toLowerCase(),
+            searchForm.normalize('NFC').toLowerCase()
+          )
+        ))
+  )
 </script>
+
+{#snippet searchCreate()}
+  <button class="btn sm" data-create-from-search onclick={() => add(searchForm)}>
+    <Plus size={14} />{searchForm
+      ? t('table.createFromSearch', { form: searchForm })
+      : t('morphemes.add')}
+  </button>
+{/snippet}
 
 <div class="page">
   <div class="page-head row">
@@ -520,7 +554,7 @@
     <Menu label={t('common.export')} icon={Upload} tour="morphemes-io">
       <button onclick={exportCsv}>{t('lexicon.exportMorphemesCsv')}</button>
     </Menu>
-    <button class="btn primary" data-tour="morphemes-add" onclick={add}
+    <button class="btn primary" data-tour="morphemes-add" onclick={() => add()}
       ><Plus size={16} />{t('morphemes.add')}</button
     >
   </div>
@@ -614,6 +648,7 @@
     </div>
   {:else if !project.morphemes.some((m) => !langId || m.languageId === langId)}
     <p class="muted">{t('morphemes.empty')}</p>
+    {#if showSearchCreate}{@render searchCreate()}{/if}
   {:else}
     {#if multiIds.length > 1}
       <div class="row bulk" data-morpheme-selection>
@@ -791,6 +826,9 @@
           {:else}
             <tr class="empty"><td colspan="99" class="muted">{t('table.noMatch')}</td></tr>
           {/each}
+          {#if showSearchCreate}
+            <tr class="empty"><td colspan="99">{@render searchCreate()}</td></tr>
+          {/if}
         </tbody>
       </table>
       {#if list.length > lz.shown}<div class="more-mark" use:lazyMore={lz}></div>{/if}

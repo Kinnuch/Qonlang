@@ -13,6 +13,7 @@ import { addSharedWorkspaceExample } from './exampleSharedWorkspace'
 import { addSyllablePitchExamples } from './exampleSyllablePitch'
 import { addWorkspaceExamples } from './exampleWorkspaces'
 import { addEditingHints } from './exampleEditingHints'
+import { addLexiconExamples } from './exampleLexicon'
 import { addHoverHints } from './exampleHoverHints'
 import { addClassSyllableHints } from './exampleClassSyllables'
 import { join } from 'path'
@@ -168,6 +169,7 @@ function save(name: string, p: Project): void {
   addClassSyllableHints(p)
   addEditingHints(p)
   addWorkspaceExamples(p)
+  addLexiconExamples(p)
   canonicalizeSlotKeys(p)
   const file = join(outDir, name)
   writeFileSync(file, serializeProject(p), 'utf8')

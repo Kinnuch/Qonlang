@@ -164,7 +164,7 @@ class WordHover {
   showCandidates(
     cands: HoverChoice[],
     rect: DOMRect,
-    onPick: (c: HoverChoice) => void,
+    onPick: ((c: HoverChoice) => void) | null = null,
     assign: HoverAssign | null = null
   ): void {
     this.open(() => {

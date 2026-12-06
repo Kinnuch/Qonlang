@@ -29,8 +29,13 @@ describe('语素类型配色', () => {
     const p = project()
     expect(parseProject(serializeProject(p)).settings.morphemeTypeColors).toBeUndefined()
     expect(
-      normalizeMorphemeTypeColors({ prefix: 'url(foo)', root: '#f00', other: '#fff' })
-    ).toEqual({ root: '#ff0000' })
+      normalizeMorphemeTypeColors({
+        prefix: 'url(foo)',
+        root: '#f00',
+        other: '#fff',
+        unknown: '#afa'
+      })
+    ).toEqual({ root: '#ff0000', other: '#ffffff' })
     expect(normalizeMorphemeTypeColors([])).toBeUndefined()
     expect(setMorphemeTypeColor(p, 'root', 'garbage')).toBe(false)
     p.meta.readOnly = true

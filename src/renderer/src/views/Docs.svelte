@@ -19,6 +19,7 @@
     documentMarkdown
   } from '$lib/core/documentFormat'
   import { tick } from 'svelte'
+  import { documentWordHover } from '$lib/ui/documentWordHover'
   import { flashOn } from '$lib/ui/flash'
   import { hasSentenceTextMention } from '$lib/core/docReferences'
   import { docLink, DOC_LINK_TARGET, type DocLinkKind } from '$lib/core/docLinks'
@@ -191,8 +192,6 @@
     folderView = true
     directoryRoot = true
   }
-  /** 这几类用数据字体（词头、语素形式这些） */
-  const DATA_KINDS = new Set<DocLinkKind>(['lexeme', 'morpheme', 'sentence', 'phrase'])
   /** `[[…]]`：找得到就画成能点的链接，找不到画成「没找到」的样子，悬浮说清楚缺的是哪一类 */
   function resolveLink(inner: string): MdLink {
     const { ref, hit } = docLink(project, inner, selected?.languageId ?? null)
@@ -200,13 +199,11 @@
     if (!hit)
       return {
         text: shown,
-        data: DATA_KINDS.has(ref.kind),
         title: t('docs.linkMissing', { kind: t(`docs.kinds.${ref.kind}`), name: ref.name })
       }
     return {
       target: { kind: hit.kind, id: hit.id, sub: hit.sub },
       text: shown,
-      data: DATA_KINDS.has(hit.kind),
       title: hit.subMissing
         ? t('docs.linkSubMissing', { name: hit.name, sub: ref.sub })
         : `${t(`docs.kinds.${hit.kind}`)} · ${hit.name}${hit.subLabel ? ` › ${hit.subLabel}` : ''}`
@@ -214,6 +211,27 @@
   }
   const html = $derived(selected ? renderDocument(selected, { resolve: resolveLink }) : '')
   let reference = $state<string | null>(null)
+
+  // 在同一篇文档内替换渲染后的正文时，保留右栏自己的阅读位置。
+  function previewBody(
+    node: HTMLElement,
+    value: { id: Id; html: string }
+  ): {
+    update: (next: { id: Id; html: string }) => void
+  } {
+    let docId = value.id
+    const update = (next: { id: Id; html: string }): void => {
+      const pane = node.parentElement!
+      const top = docId === next.id ? pane.scrollTop : 0
+      const left = docId === next.id ? pane.scrollLeft : 0
+      node.innerHTML = next.html
+      pane.scrollTop = top
+      pane.scrollLeft = left
+      docId = next.id
+    }
+    update(value)
+    return { update }
+  }
 
   $effect(() => {
     inspectorTitle = selected ? t('docs.page') : t('docs.title')
@@ -642,10 +660,19 @@
             data-working-scroll="docs-preview"
             data-tour="docs-preview"
             role="presentation"
+            use:documentWordHover={() => ({
+              project,
+              languageId:
+                d.languageId ??
+                langId ??
+                project.settings.defaultLanguageId ??
+                project.languages[0]?.id,
+              revision: projectState.calculationRevision
+            })}
             onclick={onPreviewClick}
           >
             <h1>{d.title}</h1>
-            {@html html}
+            <div class="preview-body" use:previewBody={{ id: d.id, html }}></div>
           </div>
         {/if}
       </div>
@@ -926,9 +953,16 @@
     text-decoration: none;
     border-bottom: 1px solid var(--accent);
   }
-  /* 词条、语素这些用数据字体，语言名、文档标题照正文 */
-  .preview :global(.wl.data) {
-    font-family: var(--font-data);
+  .preview-body {
+    display: contents;
+  }
+  .preview {
+    overflow-anchor: none;
+  }
+  .preview :global(a),
+  .preview :global(.wl) {
+    font: inherit;
+    letter-spacing: inherit;
   }
   .preview :global(.wl.missing) {
     color: var(--text-3);

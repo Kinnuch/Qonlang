@@ -50,7 +50,7 @@
   import { createScriptScopeResolver, setSentenceScriptVisible } from '$lib/core/scriptScope'
   import { createSentence, createLexeme, newId } from '$lib/core/factory'
   import { buildSentenceDocReferences } from '$lib/core/docReferences'
-  import type { Analysis, Id, Sentence, Token, Project } from '$lib/core/model'
+  import type { Analysis, Id, Sentence, Token, Project, LexemeRelation } from '$lib/core/model'
   import { collectEvidence, type SurfaceEvidence } from '$lib/engine/gloss/candidates'
   import { WordResolver } from '$lib/engine/gloss/resolve'
   import {
@@ -70,6 +70,9 @@
   import { rewriteWordInText, tokenizeOptionsFor, writeChoice } from '$lib/engine/gloss/assign'
   import { spanTokens, tokensMatchText } from '$lib/engine/gloss/tokens'
   import { needsInitialAnalysis } from '$lib/engine/gloss/autoAnalyze'
+  import CorpusLexemeDialog from '$lib/ui/CorpusLexemeDialog.svelte'
+  import { syncReciprocalRelations } from '$lib/core/lexemeRelations'
+  import { showTokenHover } from '$lib/ui/showTokenHover'
   import Portal from '$lib/ui/Portal.svelte'
   import TagInput from '$lib/ui/TagInput.svelte'
   import LocalizedInput from '$lib/ui/LocalizedInput.svelte'
@@ -1202,29 +1205,16 @@
     }
   }
   function hoverWord(e: MouseEvent, tk: Token, s: Sentence): void {
-    const cands = candidatesOf(tk, s)
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    if (cands.length > 1) {
-      const at = s.tokens.indexOf(tk)
-      const sid = s.id
-      const surface = tk.surface
-      wordHover.showCandidates(
-        cands,
-        rect,
-        (c) => pickCandidate(sid, at, surface, c),
-        assignOf(tk, s)
-      )
-      return
-    }
-    const parts = hoverParts(tk)
-    const assign = assignOf(tk, s)
-    // 拆出来的某一段没找到：直接打开那一段的「没有找到」；整个词都没找到也一样
-    const miss = parts.findIndex((p) => p.missing)
-    if (miss >= 0) return wordHover.showMissing(parts[miss].label, miss, rect, parts, assign)
-    const target = cands[0]
-    if (!target) return wordHover.showMissing(tk.surface, null, rect, parts, assign)
-    if (target.lexemeId) wordHover.show(target.lexemeId, rect, parts, assign)
-    else if (target.morphemeId) wordHover.showMorpheme(target.morphemeId, rect, parts, assign)
+    const at = s.tokens.indexOf(tk)
+    const surface = tk.surface
+    showTokenHover(
+      resolver(),
+      s,
+      tk,
+      (e.currentTarget as HTMLElement).getBoundingClientRect(),
+      assignOf(tk, s),
+      (choice) => pickCandidate(s.id, at, surface, choice)
+    )
   }
   function clickWord(e: MouseEvent, tk: Token, s: Sentence): void {
     const cands = candidatesOf(tk, s)
@@ -1323,19 +1313,55 @@
       .filter(Boolean)
       .join('\n')
   }
-  function newLexeme(tk: Token): void {
-    if (!selected) return
-    const l = createLexeme(selected.languageId, tk.lookupSurface ?? tk.surface)
-    project.lexemes.push(l)
-    const a: Analysis = {
-      lexemeId: l.id,
-      slot: null,
-      morphs: [{ form: tk.surface, gloss: tk.surface, morphemeId: null }]
+  let creatingWord = $state.raw<{
+    owner: Project
+    sentence: Sentence
+    at: number
+    surface: string
+    languageId: Id
+  } | null>(null)
+  function newLexeme(tk: Token, sentence: Sentence): void {
+    if (projectState.readOnly) return
+    creatingWord = {
+      owner: project,
+      sentence,
+      at: sentence.tokens.indexOf(tk),
+      surface: tk.surface,
+      languageId: sentence.languageId
     }
-    tk.analyses.unshift(a)
-    tk.chosen = 0
-    tk.confirmed = true
-    touch()
+  }
+  function confirmNewLexeme(
+    lemma: string,
+    definitions: Record<string, string>,
+    relations: LexemeRelation[]
+  ): void {
+    const draft = creatingWord
+    creatingWord = null
+    if (
+      !draft ||
+      projectState.readOnly ||
+      draft.owner !== project ||
+      !project.sentences.includes(draft.sentence) ||
+      draft.sentence.languageId !== draft.languageId
+    )
+      return
+    const tk = draft.sentence.tokens[draft.at]
+    if (!tk || tk.surface !== draft.surface || !lemma.trim()) return
+    const l = createLexeme(draft.languageId, lemma.trim())
+    l.senses[0].definition = Object.fromEntries(
+      Object.entries(definitions)
+        .map(([lang, value]) => [lang, value.trim()])
+        .filter(([, value]) => value)
+    )
+    l.relations = relations.filter(
+      (r) => r.kind && project.lexemes.some((word) => word.id === r.lexemeId)
+    )
+    projectState.transaction(() => {
+      project.lexemes.push(l)
+      syncReciprocalRelations(project, [l])
+      writeChoice(project, tk, null, { lexemeId: l.id })
+      touch()
+    })
     ui.toast(t('corpus.lexemeCreated', { w: l.lemma }))
   }
   function refreshCandidates(tk: Token): void {
@@ -1421,6 +1447,16 @@
     ui.toast(t('corpus.abbr.filled', { n }))
   }
 </script>
+
+{#if creatingWord && selected === creatingWord.sentence && creatingWord.owner === project}
+  <CorpusLexemeDialog
+    {project}
+    languageId={creatingWord.languageId}
+    surface={creatingWord.surface}
+    onclose={() => (creatingWord = null)}
+    oncreate={confirmNewLexeme}
+  />
+{/if}
 
 {#snippet folderPanel(compact: boolean)}
   <ProjectDirectory
@@ -1840,7 +1876,8 @@
                         >
                         {#if unresolved(tk)}<button
                             class="btn ghost sm new"
-                            onclick={() => newLexeme(tk)}
+                            disabled={projectState.readOnly}
+                            onclick={() => newLexeme(tk, s)}
                             ><Plus size={12} />{t('corpus.newLexeme')}</button
                           >{/if}
                       </div>
@@ -2181,20 +2218,6 @@
                 else delete s.scriptForms[sc.id]
                 touch()
               }}
-            />
-          </div>
-        {/each}
-      </div>
-    {/if}
-    {#if language && language.orthographies.length > 1}
-      <div class="field">
-        <span class="small muted">{t('corpus.orthoTexts')}</span>
-        {#each language.orthographies.filter((o) => !o.isPrimary) as o (o.id)}
-          <div class="row kv">
-            <span class="small oname">{o.name}</span><input
-              class="input data"
-              bind:value={s.orthoTexts[o.id]}
-              oninput={touch}
             />
           </div>
         {/each}

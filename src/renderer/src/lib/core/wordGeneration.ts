@@ -24,7 +24,9 @@ import {
   type SyllableOptions
 } from '$lib/engine/phon'
 import {
+  activePhonemeRules,
   hasPhonemeRules,
+  prepareLiteralMapping,
   orthographyInput,
   orthographyIgnoresCase,
   spellingVariants
@@ -109,6 +111,48 @@ export function generationReplacements(lang: Language): [string, string][] {
   return parseRuleText(primary?.rulesToIpa ?? '', languageParseOptions(lang)).replacements
 }
 
+/** 拼写模板的成员可以是一整个声母或韵母，先转写完整成员，再按造词多合声明归一。 */
+function templateSpellings(lang: Language, ortho: Orthography): (member: string) => string[] {
+  const reverse = hasOrthographyRules(ortho, 'fromIpa')
+    ? orthographyRunner(lang, ortho, 'fromIpa', { trace: false })
+    : null
+  const forward = orthoProgram(lang, ortho)
+  const read = hasOrthographyRules(ortho, 'toIpa')
+    ? orthographyRunner(lang, ortho, 'toIpa', { trace: false }, forward)
+    : null
+  const forms = new Map<string, Set<string>>()
+  const register = (ipa: string, written: string): void => {
+    if (!ipa || !written) return
+    const key = canonicalG(ipa.normalize('NFC'))
+    const values = forms.get(key) ?? new Set<string>()
+    values.add(written)
+    forms.set(key, values)
+  }
+  // 按真实正向规则核对候选，带语境的规则不能简单交换两边当成逆规则。
+  const spellings = new Set(
+    lang.phonemes.flatMap((p) => spellingVariants(p.graphemes[ortho.id] ?? ''))
+  )
+  for (const row of activePhonemeRules(ortho, 'toIpa')) spellings.add(row.from)
+  for (const step of forward?.steps ?? [])
+    if (step.kind === 'rule' && /^[\p{L}\p{M}]+$/u.test(step.target)) spellings.add(step.target)
+  for (const written of spellings)
+    register(read ? read(written).output : spellToIpa(lang, ortho, written), written)
+  const fallback = prepareLiteralMapping(
+    [...forms].map(([from, values]) => ({ from, to: [...values][0] }))
+  )
+  return (member) => {
+    const variants = forms.get(canonicalG(member.normalize('NFC')))
+    const preferred = reverse ? reverse(member).output : fallback(member)
+    // 只规定正向写法时，不把没有登记的原始 IPA 当作额外的拼写候选。
+    return [
+      ...new Set([
+        ...(preferred !== member || !variants?.size ? [preferred] : []),
+        ...(variants ?? [])
+      ])
+    ].filter(Boolean)
+  }
+}
+
 export interface GenerationAnalysis {
   segments: string[]
   syllables: Syllable[]
@@ -160,11 +204,20 @@ export function prepareGenerationAnalysis(lang: Language): {
   ].filter(Boolean)
   const nuclei = new Set([...nucleusSet(work)].map(normalize))
   const onsets = phonotactics.onsets.length ? new Set(phonotactics.onsets) : undefined
+  const spellClass =
+    spelling && primary && lang.syllable.strategy === 'template' && lang.classes.length
+      ? templateSpellings(lang, primary)
+      : null
+  const members = (source: string[]): string[] => [
+    ...new Set(
+      source.flatMap((member) => (spellClass ? spellClass(member) : [member])).map(normalize)
+    )
+  ]
   const classTemplate =
     lang.syllable.strategy === 'template'
       ? compileClassSyllableTemplate(
           lang.syllable.template,
-          Object.fromEntries(lang.classes.map((c) => [c.name, c.members.map(normalize)])),
+          Object.fromEntries(lang.classes.map((c) => [c.name, members(c.members)])),
           { nuclei: [...nuclei], consonants: inventory.filter((unit) => !nuclei.has(unit)) }
         )
       : undefined
@@ -436,5 +489,8 @@ export function generateCandidatesFromInput(input: GenerationInput): GeneratedCa
 
 /** 自动生成的逆向表保留存盘；只有实际启用或手调数据才需要兼容编辑入口。 */
 export function hasLegacyReverse(ortho: Orthography): boolean {
-  return Boolean(ortho.rulesFromIpa.trim() || ortho.phonemeRules?.fromIpa.some((r) => r.edited))
+  return Boolean(
+    ortho.rulesFromIpa.split('\n').some((line) => line.trim() && line.trim() !== '@phonemes') ||
+    ortho.phonemeRules?.fromIpa.some((r) => r.edited)
+  )
 }

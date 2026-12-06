@@ -3,6 +3,8 @@
  */
 import type { Language, Lexeme, ParenMode, Script, Sentence } from '$lib/core/model'
 import {
+  isMappingDirective,
+  mappingRuleSource,
   escapeRuleText,
   mapRuleWords,
   parseRuleText,
@@ -142,9 +144,10 @@ export function autoMappingRows(
 
 export function expandRules(script: Script, lang?: Language | null): string {
   const auto = autoMappingLines(script, lang).join('\n')
-  const text = script.rules ?? ''
-  if (/^\s*@glyphs\s*$/m.test(text)) return text.replace(/^\s*@glyphs\s*$/m, auto)
-  return text.trim() ? `${text}\n${auto}` : auto
+  const lines = mappingRuleSource(script.rules ?? '', '@glyphs').split('\n')
+  const at = lines.findIndex((line) => isMappingDirective(line, '@glyphs'))
+  lines[at] = auto
+  return lines.join('\n')
 }
 
 export function scriptProgram(lang: Language, script: Script): RuleProgram | null {

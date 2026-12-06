@@ -9,6 +9,7 @@
  * - 挂在被并语言下面的别的语言改挂到最后那门语言，分类节点的代表原始语也跟着换。
  */
 import { newId } from './factory'
+import { paradigmLanguage, setParadigmLanguage } from './paradigmBindings'
 import type { Id, Language, LanguageStage, Project } from './model'
 
 export interface MergeReport {
@@ -162,9 +163,10 @@ export function mergeAsStages(project: Project, chain: Language[]): MergeReport 
     if (l.parentId && olderIds.has(l.parentId) && l.id !== target.id) l.parentId = target.id
   for (const g of project.languageGroups ?? [])
     if (g.protoLanguageId && olderIds.has(g.protoLanguageId)) g.protoLanguageId = target.id
-  for (const p of project.paradigms)
-    if (p.appliesToLanguageId && olderIds.has(p.appliesToLanguageId))
-      p.appliesToLanguageId = target.id
+  for (const p of project.paradigms) {
+    const languageId = paradigmLanguage(p)
+    if (languageId && olderIds.has(languageId)) setParadigmLanguage(p, target.id)
+  }
   for (const f of project.customFields)
     f.languageIds = [...new Set(f.languageIds.map((id) => (olderIds.has(id) ? target.id : id)))]
   if (project.settings.defaultLanguageId && olderIds.has(project.settings.defaultLanguageId))

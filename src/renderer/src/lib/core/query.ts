@@ -157,6 +157,19 @@ export function parseQuery(input: string, fields: SearchField[] = []): ParsedQue
   return { terms, errors }
 }
 
+// 只有词形本身的文字查询可作为新条目的初值；筛选语法和正则不写进词头。
+export function formFromSearch(query: ParsedQuery, formField: string): string {
+  if (
+    query.errors.length ||
+    query.terms.some((term) => !term.needle || (term.field && term.field !== formField))
+  )
+    return ''
+  return query.terms
+    .map((term) => term.needle)
+    .join(' ')
+    .trim()
+}
+
 /** values(field) 给出一条记录在某个字段（null = 默认字段）里的全部文字；条件要全部满足 */
 export function matchQuery(q: ParsedQuery, values: (field: string | null) => string[]): boolean {
   return q.terms.every((term) => values(term.field).some((v) => !!v && term.test(v)))

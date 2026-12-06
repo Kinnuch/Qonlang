@@ -17,13 +17,22 @@
   import { newLexeme } from '$lib/state/newLexeme.svelte'
   import {
     ownParadigmIds,
+    posParadigmIds,
     ownDefaultParadigmIds,
     setPosParadigmDefault,
     reorderPosDefaults,
     posParts,
     unbindParadigm
   } from '$lib/core/pos'
-  import { orderedParadigmPos, setParadigmPosBound } from '$lib/core/paradigmBindings'
+  import {
+    orderedParadigmPos,
+    paradigmInLanguage,
+    paradigmLanguage,
+    setParadigmLanguage,
+    setParadigmGeneral,
+    paradigmStemNames,
+    setParadigmPosBound
+  } from '$lib/core/paradigmBindings'
   import {
     applyFormPlans,
     preserveFormAssociations,
@@ -104,7 +113,7 @@
   import { pastedGenerator } from '$lib/core/pasteGenerator'
   import GuideLink from '$lib/ui/GuideLink.svelte'
   import { sortable } from '$lib/ui/sortable.svelte'
-  import { moveItem } from '$lib/core/move'
+  import { moveItem, moveById } from '$lib/core/move'
   import { setDimensionOrder } from '$lib/core/relabel'
   import { type Issue, type IssueGroup } from '$lib/engine/consistency'
   import HelpDot from '$lib/ui/HelpDot.svelte'
@@ -122,7 +131,8 @@
   const project = $derived(projectState.project!)
   const glossLangs = $derived(project.settings.glossLanguages)
   const language = $derived(
-    projectState.currentLanguage ??
+    project.languages.find((l) => l.id === paradigmLanguage(active)) ??
+      projectState.currentLanguage ??
       project.languages.find((l) => l.id === project.settings.defaultLanguageId) ??
       project.languages[0] ??
       null
@@ -149,9 +159,21 @@
     slotFilters: Record<Id, SlotFilter>
   }>('paradigms')
   let activeId = $state<Id | null>(memo.activeId ?? null)
-  const active = $derived(
-    project.paradigms.find((p) => p.id === activeId) ?? project.paradigms[0] ?? null
+  const followedLanguageId = $derived(
+    project.settings.paradigmsFollowLanguage ? projectState.currentLanguageId : null
   )
+  const visibleParadigms = $derived(
+    project.paradigms.filter((p) => paradigmInLanguage(p, followedLanguageId))
+  )
+  const active = $derived(
+    visibleParadigms.find((p) => p.id === activeId) ?? visibleParadigms[0] ?? null
+  )
+  const scopedWords = $derived.by(() => {
+    const languageId = paradigmLanguage(active) || followedLanguageId
+    return languageId
+      ? project.lexemes.filter((word) => word.languageId === languageId)
+      : project.lexemes
+  })
   $effect(() => {
     const id = ui.takePending('paradigm')
     if (!id) return
@@ -182,6 +204,18 @@
   })
   $effect(() => {
     if (active && activeId !== active.id) activeId = active.id
+  })
+  let lastScope: string | undefined
+  $effect(() => {
+    const scope = JSON.stringify([active?.id, paradigmLanguage(active), followedLanguageId])
+    if (lastScope !== undefined && scope !== lastScope) {
+      report = null
+      issues = null
+      view = 'slots'
+      testLemma = ''
+      testLexemeId = null
+    }
+    lastScope = scope
   })
   let view = $state<'slots' | 'report'>(memo.view === 'report' && memo.report ? 'report' : 'slots')
   let report = $state<SlotReport[] | null>(memo.report ?? null)
@@ -324,7 +358,7 @@
     t('paradigms.untitled')
   /** 实际使用本构形的词位；可选但非默认的绑定不算，当前语言排前面。 */
   const boundLexemes = $derived(
-    project.lexemes
+    scopedWords
       // 作用于所有词的构形：测试台列出当前语言的全部词
       .filter((l) =>
         active?.appliesToAll
@@ -338,13 +372,6 @@
             (language && b.languageId === language.id ? 0 : 1)
       )
   )
-  /** 词干候选：绑定词类里定义的词干槽在前，再补上词条里实际填过的 */
-  const stemNames = $derived([
-    ...new Set([
-      ...boundPos.flatMap((p) => (p.stemSlots ?? []).map((st) => st.name.trim())).filter(Boolean),
-      ...[...new Set(project.lexemes.flatMap((l) => Object.keys(l.stems)))].sort()
-    ])
-  ])
   /** 一次计算内共享槽位表、规则与词缀缓存；编辑后的下一次计算读取新配置。 */
   function ctxFor(id: Id): ReturnType<typeof makeContext> | null {
     const language = project.languages.find((l) => l.id === id)
@@ -353,18 +380,19 @@
   /** 测试台选中的词；没选就拿第一个绑定本构形的词 */
   let testLexemeId = $state<Id | null>(memo.testLexemeId ?? null)
   const testLexeme = $derived(
-    project.lexemes.find((l) => l.id === testLexemeId) ??
+    (boundLexemes.length ? boundLexemes : scopedWords).find((l) => l.id === testLexemeId) ??
       boundLexemes.find((l) => gEquivalent(l.lemma, testLemma)) ??
       boundLexemes[0] ??
       null
   )
+  const stemNames = $derived(paradigmStemNames(project, testLexeme, boundPos, boundLexemes))
   /** 模糊搜索：词头或释义包含关键词，绑定本构形的排前面 */
   let testFocused = $state(false)
   const testMatches = $derived.by(() => {
     const q = testLemma.trim().toLowerCase()
     const bound = new Set(boundLexemes.map((l) => l.id))
     // 绑定了词类就只在这些词里找；没绑定才搜整本词库
-    const pool = boundLexemes.length ? boundLexemes : project.lexemes
+    const pool = boundLexemes.length ? boundLexemes : scopedWords
     if (!q) {
       if (!testFocused) return []
       const collator = makeCollator(language?.alphabet ?? [])
@@ -489,7 +517,12 @@
   /** 流水线里「构形」这一步能套的：别的构形（作用于所有词的不算），各自的槽位与变体 */
   const nestChoices = $derived(
     project.paradigms
-      .filter((p) => p.id !== active?.id && !p.appliesToAll)
+      .filter(
+        (p) =>
+          p.id !== active?.id &&
+          !p.appliesToAll &&
+          paradigmInLanguage(p, paradigmLanguage(active) || followedLanguageId)
+      )
       .map((p) => ({
         id: p.id,
         name: pickText(p.name, glossLangs) || t('paradigms.untitled'),
@@ -760,6 +793,7 @@
     const p: Paradigm = {
       id: newId(),
       name: { [glossLangs[0] ?? 'zh']: t('paradigms.untitled') },
+      languageId: projectState.currentLanguageId,
       variants: [],
       dimensionIds: [],
       disabledSlots: [],
@@ -777,7 +811,7 @@
     project.paradigms.splice(idx, 1)
     unbindParadigm(project, p.id)
     forgetSectionsWithPrefix(`pd.slot:${p.id}:`)
-    activeId = project.paradigms[0]?.id ?? null
+    activeId = visibleParadigms.find((item) => item.id !== p.id)?.id ?? null
     touch()
     ui.toast(t('paradigms.deleted', { name: pickText(snap.name, glossLangs) }), {
       action: {
@@ -1017,12 +1051,14 @@
     touch()
   }
   function defaultWords(posId: Id): Lexeme[] {
-    const explicit = new Set(project.paradigms.filter((p) => !p.appliesToAll).map((p) => p.id))
-    return project.lexemes.filter(
-      (l) =>
-        !explicit.has(l.paradigmId ?? '') &&
+    const explicit = new Map(project.paradigms.filter((p) => !p.appliesToAll).map((p) => [p.id, p]))
+    return project.lexemes.filter((l) => {
+      const chosen = explicit.get(l.paradigmId ?? '')
+      return (
+        (!chosen || !paradigmInLanguage(chosen, l.languageId)) &&
         (l.posId === posId || posParts(project, l.posId).some((p) => p.id === posId))
-    )
+      )
+    })
   }
   function setDefault(posId: Id, on: boolean): void {
     const pos = project.posList.find((value) => value.id === posId)
@@ -1168,13 +1204,18 @@
   }
 </script>
 
+<datalist id="dl-stems">
+  <option value="lemma"></option>
+  {#each stemNames as stem (stem)}<option value={stem}></option>{/each}
+</datalist>
+
 <div class="page">
   <div class="page-head row tabbed">
     <h1>{t('paradigms.title')}</h1>
     <GuideLink section="paradigms" />
     <TabStrip
       kind="paradigms"
-      items={project.paradigms.map((p) => ({
+      items={visibleParadigms.map((p) => ({
         id: p.id,
         label: pickText(p.name, glossLangs) || t('paradigms.untitled')
       }))}
@@ -1195,7 +1236,8 @@
         focusField('#p-name-field input')
       }}
       onmove={(from, to) => {
-        if (!moveItem(project.paradigms, from, to)) return false
+        if (!moveById(project.paradigms, visibleParadigms[from].id, visibleParadigms[to].id))
+          return false
         touch()
         return true
       }}
@@ -1848,10 +1890,6 @@
             </tbody>
           </table>
           {#if slots.length > lzSlots.shown}<div use:lazyMore={lzSlots}></div>{/if}
-          <datalist id="dl-stems"
-            ><option value="lemma"></option>{#each stemNames as s (s)}<option value={s}
-              ></option>{/each}</datalist
-          >
         {/if}
       </section>
     </div>
@@ -1901,6 +1939,40 @@
         <LocalizedInput bind:value={p.name} onchange={touch} />
       </div>
     </div>
+    {#if !project.settings.paradigmsFollowLanguage || !projectState.currentLanguageId}
+      <div class="field">
+        <label for="pd-scope">{t('paradigms.appliesToLanguage')}</label>
+        <select
+          id="pd-scope"
+          class="select"
+          disabled={projectState.readOnly}
+          value={paradigmLanguage(p) ?? ''}
+          onchange={(e) => {
+            const next = e.currentTarget.value || null
+            const affected = p.appliesToAll
+              ? []
+              : project.lexemes.filter(
+                  (word) =>
+                    paradigmInLanguage(p, word.languageId) !==
+                      (!next || next === word.languageId) &&
+                    (word.paradigmId === p.id ||
+                      word.extraParadigms?.some((entry) => entry.paradigmId === p.id) ||
+                      posParadigmIds(project, word.posId).includes(p.id))
+                )
+            preserveFormAssociations(project, affected, () => {
+              setParadigmLanguage(p, next)
+            })
+            report = null
+            issues = null
+            view = 'slots'
+            touch()
+          }}
+        >
+          <option value="">{t('topbar.allLanguages')}</option>
+          {#each project.languages as lg (lg.id)}<option value={lg.id}>{lg.name}</option>{/each}
+        </select>
+      </div>
+    {/if}
     {#if !p.appliesToAll}
       <div class="field">
         <span class="small muted"
@@ -1989,7 +2061,7 @@
         checked={!!p.appliesToAll}
         onchange={(e) => {
           const on = (e.currentTarget as HTMLInputElement).checked
-          p.appliesToAll = on || undefined
+          setParadigmGeneral(p, on)
           // 作用于所有词的构形不绑定词类，也不给单个词条指名
           if (on) {
             unbindParadigm(project, p.id)
@@ -2000,23 +2072,6 @@
       />
       {t('paradigms.appliesToAll')}<HelpDot tip={t('paradigms.appliesToAllHint')} />
     </label>
-    {#if p.appliesToAll}
-      <div class="field">
-        <label for="pd-scope">{t('paradigms.appliesToLanguage')}</label>
-        <select
-          id="pd-scope"
-          class="select"
-          value={p.appliesToLanguageId ?? ''}
-          onchange={(e) => {
-            p.appliesToLanguageId = (e.currentTarget as HTMLSelectElement).value || null
-            touch()
-          }}
-        >
-          <option value="">{t('topbar.allLanguages')}</option>
-          {#each project.languages as lg (lg.id)}<option value={lg.id}>{lg.name}</option>{/each}
-        </select>
-      </div>
-    {/if}
     <div class="field">
       <label for="pd-inh">{t('paradigms.inheritsFrom')}</label>
       <select
@@ -2029,8 +2084,8 @@
         }}
       >
         <option value="">{t('paradigms.noInherit')}</option>
-        {#each project.paradigms.filter((x) => x.id !== p.id) as x (x.id)}<option value={x.id}
-            >{pickText(x.name, glossLangs)}</option
+        {#each project.paradigms.filter((x) => x.id !== p.id && paradigmInLanguage(x, paradigmLanguage(p) || followedLanguageId)) as x (x.id)}<option
+            value={x.id}>{pickText(x.name, glossLangs)}</option
           >{/each}
       </select>
     </div>

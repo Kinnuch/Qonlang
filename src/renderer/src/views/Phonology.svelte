@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { mappingRuleSource } from '$lib/engine/sca'
+  import { phonemeMappingBlock } from '$lib/core/pronounce'
   import { onDestroy, tick } from 'svelte'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
   import { deletable } from '$lib/ui/deletable'
@@ -606,6 +608,7 @@
 
   // ───── 正字法 ─────
   let orthoDir = $state<OrthographyDirection>('toIpa')
+  let orthographySelectedLine = $state<number | null>(null)
   let orthoView = $state<'list' | 'source'>(memo.orthoView ?? 'list')
   let orthoTest = $state(memo.orthoTest ?? '')
   let orthoProgram = $state<RuleProgram | null>(null)
@@ -614,11 +617,27 @@
   const spellingDuplicates = $derived(
     ortho ? duplicatePhonemeRules(ortho, orthoDir) : new Set<string>()
   )
+  function orthographyRuleText(): string {
+    return mappingRuleSource(
+      (orthoDir === 'toIpa' ? ortho?.rulesToIpa : ortho?.rulesFromIpa) ?? '',
+      '@phonemes'
+    )
+  }
+  function setOrthographyRuleText(text: string): void {
+    if (!ortho) return
+    if (orthoDir === 'toIpa') ortho.rulesToIpa = text
+    else ortho.rulesFromIpa = text
+  }
   const orthographySampleSource = $derived.by(() => {
     if (!ortho) return undefined
     const id = ortho.id,
       direction = orthoDir
-    const convert = preparePhonemeMapping(ortho, direction)
+    const mapping = orthoProgram?.steps.find((step) => step.kind === 'mapping')
+    const afterMapping =
+      !mapping || (orthographySelectedLine !== null && mapping.line < orthographySelectedLine)
+    const convert = afterMapping
+      ? preparePhonemeMapping(ortho, direction)
+      : (text: string): string => text
     return (entry: Lexeme): string => {
       const raw =
         direction === 'toIpa'
@@ -665,9 +684,15 @@
       orthoProgram = null
       return
     }
-    const text = orthoDir === 'toIpa' ? ortho.rulesToIpa : ortho.rulesFromIpa
+    const text =
+      orthoView === 'list'
+        ? orthographyRuleText()
+        : orthoDir === 'toIpa'
+          ? ortho.rulesToIpa
+          : ortho.rulesFromIpa
     const opts = {
       ...languageParseOptions(lang, project),
+      mappingBlock: phonemeMappingBlock(ortho, orthoDir),
       caseInsensitive: orthoDir === 'toIpa' && orthographyIgnoresCase(ortho)
     }
     if (tab === 'orthography' && orthoView === 'list') {
@@ -1576,117 +1601,127 @@
           </div>
           <HelpDot tip={t('phonology.orthoRulesHint')} />
         </div>
-        <section class="card spelling-rules" data-phoneme-spelling-rules data-direction={orthoDir}>
-          <div class="row wrap">
-            <h3 class="grow">
-              {t('phonology.spellingRules')}<HelpDot tip={t('phonology.spellingRulesHint')} />
-            </h3>
-            <button
-              class="btn sm"
-              data-generate-spelling-rules
-              disabled={projectState.readOnly || !spellingRows.length}
-              onclick={generateSpellingRules}>{t('phonology.generateSpellingRules')}</button
-            >
-          </div>
-          {#if !spellingManaged && spellingRows.length}<p class="small muted">
-              {t('phonology.spellingPreview')}
-            </p>{/if}
-          {#if spellingRows.length}
-            <div class="spelling-table-wrap">
-              <table class="tbl spelling-table">
-                <thead
-                  ><tr
-                    ><th>{t('phonology.spellingEnabled')}</th><th
-                      >{orthoDir === 'toIpa'
-                        ? t('phonology.spellingWritten')
-                        : t('phonology.symbol')}</th
-                    ><th></th><th
-                      >{orthoDir === 'toIpa'
-                        ? t('phonology.symbol')
-                        : t('phonology.spellingWritten')}</th
-                    ><th></th></tr
-                  ></thead
-                >
-                <tbody
-                  >{#each spellingRows as row (row.id)}<tr
-                      data-phoneme-spelling-rule={row.id}
-                      class:duplicate={spellingDuplicates.has(row.id)}
-                    >
-                      <td
-                        ><input
-                          type="checkbox"
-                          checked={row.enabled}
-                          disabled={projectState.readOnly}
-                          aria-label={`${t('phonology.spellingEnabled')} ${row.from} → ${row.to}`}
-                          onchange={(e) =>
-                            updateSpellingRule(ortho!, orthoDir, row.id, {
-                              enabled: e.currentTarget.checked
-                            })}
-                        /></td
-                      >
-                      <td
-                        ><input
-                          class="input data"
-                          data-spelling-from
-                          value={row.from}
-                          disabled={projectState.readOnly}
-                          aria-label={orthoDir === 'toIpa'
-                            ? t('phonology.spellingWritten')
-                            : t('phonology.symbol')}
-                          oninput={(e) =>
-                            updateSpellingRule(ortho!, orthoDir, row.id, {
-                              from: e.currentTarget.value
-                            })}
-                        /></td
-                      >
-                      <td class="arrow">→</td>
-                      <td
-                        ><input
-                          class="input data"
-                          data-spelling-to
-                          value={row.to}
-                          disabled={projectState.readOnly}
-                          aria-label={orthoDir === 'toIpa'
-                            ? t('phonology.symbol')
-                            : t('phonology.spellingWritten')}
-                          oninput={(e) =>
-                            updateSpellingRule(ortho!, orthoDir, row.id, {
-                              to: e.currentTarget.value
-                            })}
-                        /></td
-                      >
-                      <td class="row-state"
-                        ><span class="tiny muted"
-                          >{t(
-                            !spellingManaged
-                              ? 'phonology.spellingSuggested'
-                              : row.edited
-                                ? 'phonology.spellingEdited'
-                                : 'phonology.spellingAutomatic'
-                          )}</span
-                        >{#if row.edited}<button
-                            class="btn ghost icon sm"
-                            title={t('phonology.spellingReset')}
-                            disabled={projectState.readOnly}
-                            onclick={() => resetSpellingRule(row.id)}
-                            ><RefreshCw size={13} /></button
-                          >{/if}</td
-                      >
-                    </tr>{/each}</tbody
-                >
-              </table>
+        {#snippet spellingMappings()}
+          <section
+            class="card spelling-rules"
+            data-phoneme-spelling-rules
+            data-direction={orthoDir}
+          >
+            <div class="row wrap">
+              <h3 class="grow">
+                {t('phonology.spellingRules')}<HelpDot tip={t('phonology.spellingRulesHint')} />
+              </h3>
+              <button
+                class="btn sm"
+                data-generate-spelling-rules
+                disabled={projectState.readOnly || !spellingRows.length}
+                onclick={generateSpellingRules}>{t('phonology.generateSpellingRules')}</button
+              >
             </div>
-            {#if spellingDuplicates.size}<p class="small muted">
-                {t('phonology.spellingDuplicate')}
+            {#if !spellingManaged && spellingRows.length}<p class="small muted">
+                {t('phonology.spellingPreview')}
               </p>{/if}
-          {:else}<p class="small muted">{t('phonology.spellingRulesEmpty')}</p>{/if}
-        </section>
+            {#if spellingRows.length}
+              <div class="spelling-table-wrap">
+                <table class="tbl spelling-table">
+                  <thead
+                    ><tr
+                      ><th>{t('phonology.spellingEnabled')}</th><th
+                        >{orthoDir === 'toIpa'
+                          ? t('phonology.spellingWritten')
+                          : t('phonology.symbol')}</th
+                      ><th></th><th
+                        >{orthoDir === 'toIpa'
+                          ? t('phonology.symbol')
+                          : t('phonology.spellingWritten')}</th
+                      ><th></th></tr
+                    ></thead
+                  >
+                  <tbody
+                    >{#each spellingRows as row (row.id)}<tr
+                        data-phoneme-spelling-rule={row.id}
+                        class:duplicate={spellingDuplicates.has(row.id)}
+                      >
+                        <td
+                          ><input
+                            type="checkbox"
+                            checked={row.enabled}
+                            disabled={projectState.readOnly}
+                            aria-label={`${t('phonology.spellingEnabled')} ${row.from} → ${row.to}`}
+                            onchange={(e) =>
+                              updateSpellingRule(ortho!, orthoDir, row.id, {
+                                enabled: e.currentTarget.checked
+                              })}
+                          /></td
+                        >
+                        <td
+                          ><input
+                            class="input data"
+                            data-spelling-from
+                            value={row.from}
+                            disabled={projectState.readOnly}
+                            aria-label={orthoDir === 'toIpa'
+                              ? t('phonology.spellingWritten')
+                              : t('phonology.symbol')}
+                            oninput={(e) =>
+                              updateSpellingRule(ortho!, orthoDir, row.id, {
+                                from: e.currentTarget.value
+                              })}
+                          /></td
+                        >
+                        <td class="arrow">→</td>
+                        <td
+                          ><input
+                            class="input data"
+                            data-spelling-to
+                            value={row.to}
+                            disabled={projectState.readOnly}
+                            aria-label={orthoDir === 'toIpa'
+                              ? t('phonology.symbol')
+                              : t('phonology.spellingWritten')}
+                            oninput={(e) =>
+                              updateSpellingRule(ortho!, orthoDir, row.id, {
+                                to: e.currentTarget.value
+                              })}
+                          /></td
+                        >
+                        <td class="row-state"
+                          ><span class="tiny muted"
+                            >{t(
+                              !spellingManaged
+                                ? 'phonology.spellingSuggested'
+                                : row.edited
+                                  ? 'phonology.spellingEdited'
+                                  : 'phonology.spellingAutomatic'
+                            )}</span
+                          >{#if row.edited}<button
+                              class="btn ghost icon sm"
+                              title={t('phonology.spellingReset')}
+                              disabled={projectState.readOnly}
+                              onclick={() => resetSpellingRule(row.id)}
+                              ><RefreshCw size={13} /></button
+                            >{/if}</td
+                        >
+                      </tr>{/each}</tbody
+                  >
+                </table>
+              </div>
+              {#if spellingDuplicates.size}<p class="small muted">
+                  {t('phonology.spellingDuplicate')}
+                </p>{/if}
+            {:else}<p class="small muted">{t('phonology.spellingRulesEmpty')}</p>{/if}
+          </section>
+        {/snippet}
+        {#if orthoView === 'source'}{@render spellingMappings()}{/if}
         <div class="editor-area">
           {#if orthoDir === 'toIpa'}
             {#if orthoView === 'list'}
               {#key ortho}
                 <RuleList
-                  bind:text={ortho.rulesToIpa}
+                  bind:text={orthographyRuleText, setOrthographyRuleText}
+                  bind:selectedLine={orthographySelectedLine}
+                  mappingTitle={t('phonology.spellingRules')}
+                  mappingContent={spellingMappings}
                   program={orthoProgram}
                   onchange={touch}
                   foldKey={`ortho:${ortho.id}:toIpa`}
@@ -1709,7 +1744,10 @@
           {:else if orthoView === 'list'}
             {#key ortho}
               <RuleList
-                bind:text={ortho.rulesFromIpa}
+                bind:text={orthographyRuleText, setOrthographyRuleText}
+                bind:selectedLine={orthographySelectedLine}
+                mappingTitle={t('phonology.spellingRules')}
+                mappingContent={spellingMappings}
                 program={orthoProgram}
                 onchange={touch}
                 foldKey={`ortho:${ortho.id}:fromIpa`}

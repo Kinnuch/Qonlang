@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.1-beta.1 · Local test build
+
+- Morphemes can use the Other type. The lexicon and morpheme list follow the language selected in the language tree. When a search returns no results or only a few near matches, create an entry directly from the search.
+- Inherited etymologies draw their source from a parent or ancestor language. Synonyms and antonyms are visible from either entry and stay in sync when edited or removed. Swap compound components or use the new compound as the first component of another compound.
+- In spelling mode, syllable templates convert IPA class members through the selected orthography before matching. Reorder the glyph mapping table and the phoneme spelling table alongside their rules in the visual editors.
+- An optional project setting filters the paradigms page by the current language. With the setting off, the inspector can assign a paradigm to one language or to all languages. Stem suggestions follow the test entry and its part of speech.
+- Editing in split view preserves the document preview’s scroll position. Links inherit the surrounding text style, and the preview supports the same word hover cards as the corpus.
+- The corpus inspector keeps the source orthography selector and preserves existing alternate spelling data. When creating a lexeme from a token, edit the suggested form, meaning and relations. Analysis settings can prioritize affix types in a different order for each language.
+- The glyph editor distinguishes Clear canvas from Delete selection and asks for confirmation before clearing the canvas.
+
 ## 1.2.0 · 2026-12-04
 
 - On desktop, drag a module out of the sidebar or use its context menu to open a separate window with search and editing controls. Dock it to return directly to that module in the main window. Switching modules and reopening a project restore your working position, including the document caret, selection and scroll. If two windows have different translation drafts, you can keep or replace the main draft.

@@ -167,6 +167,28 @@ export interface IncludeLine {
   error?: string
 }
 
+export type MappingDirective = '@glyphs' | '@phonemes'
+
+export function isMappingDirective(line: string, directive: MappingDirective): boolean {
+  const value = line.trim()
+  return value === directive || (directive === '@glyphs' && value === '@glyph')
+}
+
+/** 未放置标记的旧工程沿用原先的顺序。仅编辑时才把默认位置写入工程。 */
+export function mappingRuleSource(text: string, directive: MappingDirective): string {
+  if (text.split('\n').some((line) => isMappingDirective(line, directive))) return text
+  if (!text) return directive
+  return directive === '@glyphs' ? text + '\n' + directive : directive + '\n' + text
+}
+
+export interface MappingLine {
+  kind: 'mapping'
+  line: number
+  raw: string
+  comment: string
+  block: NonNullable<ParseOptions['mappingBlock']>
+}
+
 export interface OtherLine {
   kind: 'blank' | 'comment' | 'class' | 'replacement' | 'error'
   line: number
@@ -329,7 +351,14 @@ function classMembers(_key: string, value: string): string[] {
 }
 
 export type ParsedLine =
-  ParsedRule | MarkerLine | OtherLine | FeatureLine | StressLine | IncludeLine | SimultaneousLine
+  | ParsedRule
+  | MarkerLine
+  | OtherLine
+  | FeatureLine
+  | StressLine
+  | IncludeLine
+  | SimultaneousLine
+  | MappingLine
 
 export interface Diagnostic {
   line: number
@@ -351,7 +380,7 @@ export interface RuleProgram {
   replacements: [string, string][]
   lines: ParsedLine[]
   /** 只含规则、重音规则、标记和引用，按出现顺序 */
-  steps: (ParsedRule | MarkerLine | StressLine | IncludeLine)[]
+  steps: (ParsedRule | MarkerLine | StressLine | IncludeLine | MappingLine)[]
   markers: string[]
   diagnostics: Diagnostic[]
   /** 切音节用的设置：语言给的加上规则文本里的音类 */
@@ -361,6 +390,11 @@ export interface RuleProgram {
 }
 
 export interface ParseOptions {
+  mappingBlock?: {
+    directive: MappingDirective
+    rows: { from: string; to: string }[]
+    ignoreCase?: boolean
+  }
   stressSymbols?: Pick<StressSymbols, 'primary' | 'secondary'>
   /** 正字法可选的来源预处理：多合字母也忽略大小写；运行匹配须同时传 RunOptions.caseInsensitive。 */
   caseInsensitive?: boolean
@@ -1515,11 +1549,22 @@ function compileRuleText(text: string, options: ParseOptions, reserved: string):
     | 'include'
     | 'simultaneous-start'
     | 'simultaneous-end'
+    | 'mapping'
   )[] = []
+  let foundMapping = false
   const contents: string[] = []
   rawLines.forEach((raw) => {
     const content = stripComment(raw)
     contents.push(content)
+    if (
+      options.mappingBlock &&
+      !foundMapping &&
+      isMappingDirective(raw, options.mappingBlock.directive)
+    ) {
+      foundMapping = true
+      kinds.push('mapping')
+      return
+    }
     if (!content) {
       kinds.push(raw.trim() ? 'comment' : 'blank')
       return
@@ -1731,7 +1776,7 @@ function compileRuleText(text: string, options: ParseOptions, reserved: string):
     diagnostics.push({ line: missing.line, severity: 'error', message: '同时组缺少结束行 -)' })
   }
   const lines: ParsedLine[] = []
-  const steps: (ParsedRule | MarkerLine | StressLine | IncludeLine)[] = []
+  const steps: (ParsedRule | MarkerLine | StressLine | IncludeLine | MappingLine)[] = []
   const markers: string[] = []
   /** 特征按行生效：每遇到一行定义换一张新表，前面的规则仍用旧表 */
   let features: FeatureTable = new Map()
@@ -1773,10 +1818,19 @@ function compileRuleText(text: string, options: ParseOptions, reserved: string):
         lines.push({ kind: 'error', line, raw, comment, message: '同时组结束行缺少对应的开始行' })
       return
     }
-    if (groupAt.has(line) && (kind === 'stress' || kind === 'marker' || kind === 'include')) {
+    if (
+      groupAt.has(line) &&
+      (kind === 'stress' || kind === 'marker' || kind === 'include' || kind === 'mapping')
+    ) {
       const message = '同时组内不能包含阶段、重音或引用，请移到组外'
       diagnostics.push({ line, severity: 'error', message })
       lines.push({ kind: 'error', line, raw, comment, message })
+      return
+    }
+    if (kind === 'mapping' && options.mappingBlock) {
+      const block: MappingLine = { kind, line, raw, comment, block: options.mappingBlock }
+      lines.push(block)
+      steps.push(block)
       return
     }
     if (kind === 'blank' || kind === 'comment' || kind === 'class' || kind === 'replacement') {

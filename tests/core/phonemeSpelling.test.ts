@@ -356,3 +356,28 @@ describe('phoneme spelling entries and actual orthographic conversion', () => {
     expect(surface()).toBe('ttsa')
   })
 })
+
+describe('ordered phoneme mapping block', () => {
+  it('preserves legacy ordering, applies only once and follows its explicit position', () => {
+    const { lang, ortho } = fixture([
+      ['θ', 'th'],
+      ['a', 'a']
+    ])
+    generate(lang, ortho)
+    ortho.rulesToIpa = 'θ > z'
+    expect(spellToIpa(lang, ortho, 'Tha')).toBe('za')
+    ortho.rulesToIpa = '@phonemes\nθ > z'
+    expect(spellToIpa(lang, ortho, 'Tha')).toBe('za')
+    ortho.rulesToIpa = 'th > x\n@phonemes\nx > y'
+    expect(spellToIpa(lang, ortho, 'Tha')).toBe('ya')
+    ortho.rulesFromIpa = 'θ > z\n@phonemes'
+    expect(runOrthography(lang, ortho, 'fromIpa', 'θa').output).toBe('za')
+    ortho.rulesFromIpa = '@phonemes\nθ > z'
+    expect(runOrthography(lang, ortho, 'fromIpa', 'θa').output).toBe('tha')
+  })
+  it('retains old fallback spellings when a marker alone is saved in an unmanaged project', () => {
+    const { lang, ortho } = fixture()
+    ortho.rulesToIpa = '@phonemes'
+    expect(spellToIpa(lang, ortho, 'tha')).toBe('θa')
+  })
+})

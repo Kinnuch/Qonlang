@@ -8,7 +8,7 @@ import {
   setDefaultPosParadigm,
   unbindParadigm
 } from '$lib/core/pos'
-import { deriveForms, makeContext, paradigmFor } from '$lib/engine/morph'
+import { deriveForms, makeContext, paradigmFor, paradigmsFor } from '$lib/engine/morph'
 import { parseProject, serializeProject } from '$lib/core/serialize'
 
 function setup() {
@@ -69,6 +69,41 @@ describe('a part of speech with several paradigms', () => {
     unbindParadigm(p, conj1.id)
     expect(V.paradigmId).toBeNull()
   })
+  it('keeps a legacy ordinary paradigm usable after an old general-language filter was left on disk', () => {
+    const { p, L, conj1, V } = setup()
+    conj1.appliesToLanguageId = 'formerly-general-language'
+    bindPosParadigm(V, conj1.id, true)
+    const word = createLexeme(L.id, 'kan')
+    word.posId = V.id
+    word.paradigmId = conj1.id
+    p.lexemes.push(word)
+    const reopened = parseProject(serializeProject(p))
+    const current = reopened.lexemes.find((item) => item.id === word.id)!
+    const ordinary = paradigmFor(reopened, current)!
+    expect(ordinary.id).toBe(conj1.id)
+    expect(ordinary.languageId).toBeUndefined()
+    expect(ordinary.appliesToLanguageId).toBe('formerly-general-language')
+    expect(
+      deriveForms(makeContext(reopened, reopened.languages[0]), current, ordinary)
+    ).toBeGreaterThan(0)
+    expect(current.forms['主格'].surface).toBe('kanar')
+  })
+  it('selects allowed defaults and ignores explicit and additional paradigms from another language', () => {
+    const { p, L, conj1, conj2, V } = setup()
+    bindPosParadigm(V, conj1.id, true)
+    bindPosParadigm(V, conj2.id, true)
+    V.defaultParadigmIds = [conj1.id, conj2.id]
+    conj1.languageId = 'other-language'
+    const word = createLexeme(L.id, 'kan')
+    word.posId = V.id
+    word.paradigmId = conj1.id
+    word.extraParadigms = [{ paradigmId: conj1.id, variantId: null }]
+    expect(paradigmFor(p, word)?.id).toBe(conj2.id)
+    expect(paradigmsFor(p, word).map((lp) => lp.paradigm.id)).toEqual([conj2.id])
+    word.languageId = 'other-language'
+    expect(paradigmFor(p, word)?.id).toBe(conj1.id)
+  })
+
   it('entries use the default unless they pick another one; the choice survives saving', () => {
     const { p, L, conj1, conj2, V } = setup()
     bindPosParadigm(V, conj1.id, true)

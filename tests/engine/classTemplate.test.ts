@@ -241,3 +241,46 @@ describe('named syllable classes', () => {
     expect(words.map((w) => w.ipa)).toEqual(['pa'])
   })
 })
+
+describe('orthography of named template classes in spelling mode', () => {
+  it('converts IPA initials and whole rimes for checks and generation without changing the classes', () => {
+    const lang = language()
+    lang.classes[0].members = ['ʃ']
+    lang.classes[1].members = ['əŋ']
+    const primary = lang.orthographies[0]
+    primary.rulesFromIpa = 'ʃ > sh\nə > e\nŋ > ng'
+    primary.rulesToIpa = 'sh > ʃ\nng > ŋ\ne > ə'
+    lang.phonotactics.notation = 'spelling'
+    lang.phonotactics.spelling = {
+      onsets: ['sh'],
+      nuclei: ['eng'],
+      codas: [],
+      illegal: [],
+      weights: {},
+      minSyllables: 1,
+      maxSyllables: 2
+    }
+    const before = JSON.stringify(lang.classes)
+    expect(checkGenerationWord(lang, 'sheng').violations).toEqual([])
+    expect(checkGenerationWord(lang, 'engsheng').violations).toEqual([])
+    expect(checkGenerationWord(lang, 'shengk').violations.length).toBeGreaterThan(0)
+    const project = createProject({ name: 'Template QA', template: 'blank', uiLocale: 'en' })
+    project.languages = [lang]
+    expect(
+      generateCandidates(project, lang, {
+        count: 16,
+        minSyllables: 1,
+        maxSyllables: 1,
+        learn: false,
+        seed: 4
+      }).map((w) => w.spelt)
+    ).toContain('sheng')
+    expect(JSON.stringify(lang.classes)).toBe(before)
+    primary.rulesFromIpa = ''
+    expect(checkGenerationWord(lang, 'sheng').violations).toEqual([])
+    lang.phonotactics.notation = 'ipa'
+    expect(
+      prepareGenerationAnalysis(lang).limits.classTemplate?.slots.map((slot) => slot.members)
+    ).toEqual([['ʃ'], ['əŋ']])
+  })
+})

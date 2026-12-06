@@ -7,6 +7,7 @@
    * 节点工具拖轮廓和笔画上的点；橡皮按圆形笔刷的轨迹擦除墨迹。选中的（没选就是整个字）可以改宽高、翻转、反向、勾线、加粗、复制。
    */
   import { onMount, untrack } from 'svelte'
+  import { ui } from '$lib/state/ui.svelte'
   import { matchesShortcut, shortcutLabel, shortcutTitle } from '$lib/state/shortcuts.svelte'
   import { rangeFill } from '$lib/ui/rangeFill'
   import type { GlyphDrawing } from '$lib/core/model'
@@ -361,8 +362,12 @@
     history.push(snap())
     restore(next)
   }
-  function clearAll(): void {
-    if (!strokes.length && !contours.length) return
+  async function clearAll(): Promise<void> {
+    if (
+      empty ||
+      !(await ui.confirm(t('glyphPad.clear'), t('glyphPad.clearDrawingHint'), t('glyphPad.clear')))
+    )
+      return
     remember()
     strokes = []
     contours = []
@@ -1154,6 +1159,7 @@
   }
 
   function onKey(e: KeyboardEvent): void {
+    if (ui.confirmReq) return
     // 锚定浮层挂在 body 下，优先让它处理 Escape、Tab 和文本编辑快捷键。
     if (
       Array.from(document.querySelectorAll<HTMLElement>('[data-glyph-popover]')).some(
@@ -1442,8 +1448,12 @@
     <button class="btn ghost sm" title={shortcutTitle('redo', t('glyphPad.redo'))} onclick={redo}
       ><Redo2 size={14} /></button
     >
-    <button class="btn ghost sm" title={t('glyphPad.clear')} onclick={clearAll}
-      ><Trash2 size={14} /></button
+    <button
+      class="btn ghost sm"
+      data-glyph-clear-drawing
+      disabled={empty}
+      title={t('glyphPad.clearDrawingHint')}
+      onclick={clearAll}><Trash2 size={14} />{t('glyphPad.clear')}</button
     >
   </div>
   <GlyphEditorPanel
@@ -1584,8 +1594,12 @@
       disabled={!hasSel}
       onclick={duplicate}><Copy size={14} /></button
     >
-    <button class="btn ghost sm" title={t('glyphPad.delete')} disabled={!hasSel} onclick={deleteSel}
-      ><Trash2 size={14} />{t('glyphPad.delete')}</button
+    <button
+      class="btn ghost sm"
+      data-glyph-delete-selection
+      title={t('glyphPad.delete')}
+      disabled={!hasSel}
+      onclick={deleteSel}><Trash2 size={14} />{t('glyphPad.delete')}</button
     >
   </div>
   <svg

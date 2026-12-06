@@ -542,6 +542,19 @@
               />
               {t('settings.complexSlots')}<HelpDot tip={t('settings.complexSlotsHint')} />
             </label>
+            <label class="row check wide">
+              <input
+                type="checkbox"
+                data-paradigms-follow-language
+                checked={!!project.settings.paradigmsFollowLanguage}
+                disabled={projectState.readOnly}
+                onchange={(e) => {
+                  project.settings.paradigmsFollowLanguage = e.currentTarget.checked
+                  projectState.touch()
+                }}
+              />
+              {t('settings.paradigmsFollowLanguage')}
+            </label>
           </div>
         </section>
       </div>

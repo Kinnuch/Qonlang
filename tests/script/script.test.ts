@@ -45,6 +45,14 @@ describe('script mapping', () => {
     const { lang, sc } = runic()
     expect(renderScript(lang, sc, 'tharf sun')).toBe('ᚦᚨᚱᚠ ᛊᚢᚾ')
   })
+  it('moves glyph mappings between ordinary rules and preserves blank lines in source', () => {
+    const { lang, sc } = runic()
+    sc.rules = 'b > f\n\n@glyphs\n\nᚠ > x'
+    expect(renderScript(lang, sc, 'b')).toBe('x')
+    expect(expandRules(sc)).toContain('b > f\n\n')
+    sc.rules = '@glyphs\nb > f'
+    expect(renderScript(lang, sc, 'b')).toBe('f')
+  })
   it('user rules before @glyphs run first', () => {
     const { lang, sc } = runic()
     sc.rules = 'n > t / _#\n@glyphs'

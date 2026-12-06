@@ -15,6 +15,11 @@ export default {
     failed: 'No se pudo completar la calibración de la GPU.'
   },
   analysisBudget: {
+    affixPriority: 'Orden de búsqueda de afijos',
+    affixPriorityHint:
+      'Selecciona los afijos que se probarán primero en esta lengua y ordénalos con las flechas. La división solo tiene prioridad si la base está documentada. Sin selección, se usa el orden habitual.',
+    affixEarlier: 'Probar antes',
+    affixLater: 'Probar después',
     title: 'Ajustes de análisis',
     cores: 'Núcleos lógicos: {n}',
     parallelism: 'Paralelismo disponible: {n}',
@@ -548,6 +553,8 @@ export default {
     first: 'Primera entrada',
     second: 'Segunda entrada',
     separator: 'Separador',
+    again: 'Continuar la composición',
+    swap: 'Intercambiar las dos entradas',
     searchFirst: 'Buscar y elegir la primera entrada',
     searchSecond: 'Buscar y elegir la segunda entrada',
     sourceHint:
@@ -972,9 +979,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo.'
+        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -1368,6 +1375,7 @@ export default {
       circumfix: 'circunfijo',
       clitic: 'clítico',
       pattern: 'patrón',
+      other: 'Otro',
       particle: 'partícula'
     },
     form: 'Forma',
@@ -1564,6 +1572,8 @@ export default {
       'Los componentes solo sirven para ensamblar glifos. No participan en correspondencias, transliteración ni exportación de fuentes.'
   },
   glyphPad: {
+    clearDrawingHint:
+      'Se borrarán todos los trazos y contornos del lienzo actual. Puede recuperarlos con Deshacer en el editor de dibujo.',
     title: 'Dibujar: {name}',
     pen: 'Pincel',
     penHint: 'El estabilizador ayuda a mantener el trazo estable',
@@ -1596,7 +1606,7 @@ export default {
     advance: 'Ancho del carácter',
     undo: 'Deshacer (Ctrl+Z)',
     redo: 'Rehacer (Ctrl+Y)',
-    clear: 'Borrarlo todo',
+    clear: 'Vaciar el lienzo',
     zoomReset: 'Rueda para ampliar, botón central para desplazar; pulse aquí para restablecer',
     loadFont: 'Cargar desde la fuente',
     loadFontHint: 'Carga el contorno de este carácter desde la fuente incrustada',
@@ -1619,7 +1629,7 @@ export default {
     boldHint:
       'Engrosado en un clic: engrosa por igual todos los detalles del carácter en la cantidad de unidades de fuente indicada',
     duplicate: 'Duplicar (desplazado hacia abajo y a la derecha)',
-    delete: 'Eliminar',
+    delete: 'Eliminar la selección',
     save: 'Guardar',
     hint: 'La línea verde es la línea de base; las líneas discontinuas, de arriba abajo, son el ascendente, la altura de mayúsculas y la altura de x, y la más baja es el descendente; arrastre el punto que hay bajo la línea vertical de la derecha para ajustar el ancho del carácter. Si no hay nada seleccionado, las acciones se aplican a todo el carácter.',
     guides: {
@@ -1986,6 +1996,7 @@ export default {
     selectAll: 'Todo',
     selectNone: 'Nada',
     customOrder: 'Orden personalizado (mover las filas arriba y abajo)',
+    createFromSearch: 'Crear «{form}»',
     noMatch:
       'No hay nada que coincida con los filtros ni con la búsqueda: use los embudos del encabezado para ajustarlos o quitarlos'
   },
@@ -2840,6 +2851,8 @@ export default {
     impossible: 'Articulación marcada como imposible en la tabla IPA oficial'
   },
   phonology: {
+    mappingOrderHint:
+      'Las reglas se aplican de arriba abajo. Mueva este bloque por encima o por debajo de una regla para cambiar su orden.',
     hiatusHint:
       'Las vocales adyacentes independientes tienen núcleos distintos: aa → a.a. Declare los diptongos o vocales largas multiletra como fonemas, miembros de V o núcleos fonotácticos. La plantilla limita ataques y codas sin fusionar vocales.',
     templateOnsets: 'Limitar también a los inicios permitidos de la fonotáctica AFI',
@@ -2858,7 +2871,7 @@ export default {
     generatedDuplicate: 'Ese lema ya existe; no se añadió un duplicado.',
     spellingRules: 'Correspondencias de fonemas',
     spellingRulesHint:
-      'Convierte una sola vez con la coincidencia más larga y después aplica las reglas avanzadas. Hacia IPA se aceptan todas las grafías; en sentido inverso se usa la primera. Las filas editadas o desactivadas se conservan. Restablece el modo automático para volver a seguir el fonema.',
+      'En la posición de @phonemes se aplican las correspondencias activas en una sola pasada, dando prioridad a la entrada más larga. Se admiten todas las grafías activas al convertir al AFI. La primera es la predeterminada en sentido inverso. Las entradas editadas o desactivadas se conservan hasta que se restablezcan.',
     generateSpellingRules: 'Generar desde las grafías',
     spellingPreview:
       'Vista previa de las grafías existentes. Al editar o generar se añade la conversión básica; las reglas avanzadas existentes se conservan.',
@@ -4048,6 +4061,7 @@ export default {
       'Cómo se delimitan las palabras en el texto original del corpus; de forma predeterminada, por los espacios entre palabras.',
     tokenizerPattern: 'Expresión regular del separador',
     complexSlots: 'Modo complejo: las ranuras con más categorías se definen por su cuenta',
+    paradigmsFollowLanguage: 'Filtrar los paradigmas por el idioma actual',
     complexSlotsHint:
       'En el modo sencillo, una ranura con más categorías (por ejemplo, tiempo-aspecto-persona) hereda de forma predeterminada el contenido de la que tiene menos (tiempo-aspecto); en el modo complejo todas las ranuras son independientes y no hay ninguna relación entre ellas.',
     tokenizerPatternHint:

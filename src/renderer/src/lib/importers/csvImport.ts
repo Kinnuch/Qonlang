@@ -1,3 +1,4 @@
+import { syncReciprocalRelations } from '../core/lexemeRelations'
 /**
  * CSV 映射导入：把表格的列映射到词位或语素的字段。
  * 不预设任何列名；映射由用户在向导里指定，可存为预设。
@@ -1057,7 +1058,9 @@ const MORPHEME_TYPE_ALIASES: Record<string, MorphemeType> = {
   pattern: 'pattern',
   模板: 'pattern',
   particle: 'particle',
-  小品词: 'particle'
+  小品词: 'particle',
+  other: 'other',
+  其他: 'other'
 }
 
 /** 执行导入；直接修改 project，返回报告。 */
@@ -1700,6 +1703,7 @@ export function applyCsvImport(
         lx.relations.push({ kind, lexemeId: hit.id })
     }
   }
+  if (pendingRelations.length) syncReciprocalRelations(project)
   if (missingTargets.size)
     report.warnings.push(
       `关系里这些单词在项目里找不到：${[...missingTargets].slice(0, 20).join('、')}${missingTargets.size > 20 ? '…' : ''}`

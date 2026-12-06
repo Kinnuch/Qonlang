@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mappingRuleSource } from '$lib/engine/sca'
   import { onDestroy, tick } from 'svelte'
   import { deletable } from '$lib/ui/deletable'
   import { navScroll } from '$lib/ui/navScroll'
@@ -307,12 +308,18 @@
     const id = setTimeout(() => (program = parseRuleText(text, opts)), 120)
     return () => clearTimeout(id)
   })
+  function scriptRuleText(): string {
+    return mappingRuleSource(script?.rules ?? '', '@glyphs')
+  }
+  function setScriptRuleText(text: string): void {
+    if (script) script.rules = text
+  }
   const userProgram = $derived.by(() => {
     if (!lang || !script) return null
-    return parseRuleText(
-      script.rules.replace(/^\s*@glyphs\s*$/m, ''),
-      languageParseOptions(lang, project)
-    )
+    return parseRuleText(rulesView === 'list' ? scriptRuleText() : script.rules, {
+      ...languageParseOptions(lang, project),
+      mappingBlock: { directive: '@glyphs', rows: [] }
+    })
   })
   const autoLines = $derived(script ? autoMappingRows(script, lang) : [])
   // 字形多的时候分批画
@@ -1228,10 +1235,28 @@
       {#if t(`script.typeHints.${script.type}`)}
         <Hint id={`script-type-${script.type}`} text={t(`script.typeHints.${script.type}`)} />
       {/if}
+      {#snippet glyphMappings()}
+        <section class="auto">
+          <SectionHead
+            id="script.autoRules"
+            title={t('script.autoRules', { n: autoLines.length })}
+          />
+          {#if !sectionCollapsed('script.autoRules')}
+            <div class="auto-lines">
+              {#each autoLines as r, i (i)}<div>
+                  <span class="mono">{r.from} &gt;</span>
+                  <span class="glyph-to" style={fontFamilyCss(script!)}>{r.to}</span>
+                </div>{/each}
+            </div>
+          {/if}
+        </section>
+      {/snippet}
       <div class="editor-area" data-tour="script-rules">
         {#if rulesView === 'list'}
           <RuleList
-            bind:text={script.rules}
+            bind:text={scriptRuleText, setScriptRuleText}
+            mappingTitle={t('script.autoRules', { n: autoLines.length })}
+            mappingContent={glyphMappings}
             program={userProgram}
             onchange={touch}
             sampleLanguageId={lang?.id}
@@ -1243,7 +1268,7 @@
           <div class="src">
             <RuleEditor
               bind:value={script.rules}
-              diagnostics={program?.diagnostics ?? []}
+              diagnostics={userProgram?.diagnostics ?? []}
               oninput={touch}
             />
           </div>
@@ -1336,17 +1361,7 @@
           {/if}
         {/if}
       </section>
-      <section class="auto">
-        <SectionHead id="script.autoRules" title={t('script.autoRules', { n: autoLines.length })} />
-        {#if !sectionCollapsed('script.autoRules')}
-          <div class="auto-lines">
-            {#each autoLines as r, i (i)}<div>
-                <span class="mono">{r.from} &gt;</span>
-                <span class="glyph-to" style={fontFamilyCss(script)}>{r.to}</span>
-              </div>{/each}
-          </div>
-        {/if}
-      </section>
+      {#if rulesView === 'source'}{@render glyphMappings()}{/if}
     </div>
   {:else}
     <div class="scroll" data-tour="script-preview">

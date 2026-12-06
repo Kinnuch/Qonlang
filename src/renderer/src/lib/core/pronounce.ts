@@ -8,6 +8,7 @@ import {
   runRulesOnText,
   mapRuleWords,
   type RuleProgram,
+  type ParseOptions,
   type WordStress,
   type RunOptions,
   type RunResult
@@ -18,6 +19,7 @@ import { canonicalG } from '$lib/ipa/equivalence'
 import { lexemeStress } from './stressInfo'
 import { recognizeStressSymbols, stressSymbols } from './stressSymbols'
 import {
+  activePhonemeRules,
   preparePhonemeMapping,
   prepareLiteralMapping,
   orthographyInput,
@@ -31,6 +33,17 @@ export function clearPronounceCache(): void {
   cache.clear()
 }
 
+export function phonemeMappingBlock(
+  ortho: Orthography,
+  direction: OrthographyDirection
+): NonNullable<ParseOptions['mappingBlock']> {
+  return {
+    directive: '@phonemes' as const,
+    rows: activePhonemeRules(ortho, direction).map(({ from, to }) => ({ from, to })),
+    ignoreCase: direction === 'toIpa' && orthographyIgnoresCase(ortho)
+  }
+}
+
 export function orthoProgram(
   lang: Language,
   ortho: Orthography,
@@ -40,6 +53,7 @@ export function orthoProgram(
   if (!text.trim()) return null
   const opts = {
     ...languageParseOptions(lang),
+    mappingBlock: phonemeMappingBlock(ortho, direction),
     caseInsensitive: direction === 'toIpa' && orthographyIgnoresCase(ortho)
   }
   const classesKey = JSON.stringify(opts)
@@ -57,7 +71,9 @@ export function hasOrthographyRules(
 ): boolean {
   return (
     hasPhonemeRules(ortho, direction) ||
-    !!(direction === 'toIpa' ? ortho.rulesToIpa : ortho.rulesFromIpa).trim()
+    (direction === 'toIpa' ? ortho.rulesToIpa : ortho.rulesFromIpa)
+      .split('\n')
+      .some((line) => line.trim() && line.trim() !== '@phonemes')
   )
 }
 /** 构形等调用方的缓存必须同时看基础条目和高级规则。 */
@@ -96,6 +112,7 @@ export function orthographyRunner(
 ): (word: string) => RunResult {
   const convert = preparePhonemeMapping(ortho, direction)
   const advanced = program === undefined ? orthoProgram(lang, ortho, direction) : program
+  const positioned = advanced?.steps.some((step) => step.kind === 'mapping')
   const runOptions = {
     ...(direction === 'toIpa'
       ? {
@@ -107,7 +124,8 @@ export function orthographyRunner(
     ...options
   }
   return (word) => {
-    const mapped = convert(direction === 'toIpa' ? orthographyInput(ortho, word) : word)
+    const source = direction === 'toIpa' ? orthographyInput(ortho, word) : word
+    const mapped = positioned ? source : convert(source)
     if (!advanced) return { input: word, output: mapped, stages: [], trace: [] }
     return { ...runRules(advanced, mapped, runOptions), input: word }
   }

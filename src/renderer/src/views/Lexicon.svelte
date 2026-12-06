@@ -1,4 +1,10 @@
 <script lang="ts">
+  import {
+    availableRelationKinds,
+    removeReciprocalTargets,
+    syncReciprocalRelations,
+    updateLexemeRelation
+  } from '$lib/core/lexemeRelations'
   import { onDestroy, tick, untrack } from 'svelte'
   import { scanAnalysisBatches } from '$lib/core/analysisBudget'
   import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
@@ -22,7 +28,7 @@
   import { VirtualRows } from '$lib/ui/virtualRows.svelte'
   import { scrollToItem } from '$lib/ui/reveal'
   import type { PageView } from '$lib/state/ui.svelte'
-  import { matchQuery, parseQuery } from '$lib/core/query'
+  import { formFromSearch, matchQuery, parseQuery } from '$lib/core/query'
   import { SEARCH_FIELDS, categoryFields, featureValueTexts } from '$lib/core/searchFields'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
@@ -88,7 +94,6 @@
   import type { FormsLayout } from '$lib/platform/types'
   import { newLexeme } from '$lib/state/newLexeme.svelte'
   import {
-    ETYMOLOGY_TYPES,
     type CustomFieldPosition,
     type Id,
     type Lexeme,
@@ -744,7 +749,7 @@
         ]
     }
   }
-  const selected = $derived(project.lexemes.find((l) => l.id === selectedId) ?? null)
+  const selected = $derived(inLang.find((l) => l.id === selectedId) ?? null)
   const allTags = $derived([...new Set(project.lexemes.flatMap((l) => l.tags))].sort())
   const posColors = $derived(new Map(project.posList.map((pos) => [pos.id, pos.color])))
   function tagColor(tag: string): string | undefined {
@@ -797,6 +802,8 @@
         target.etymology = other.etymology
       project.lexemes.splice(project.lexemes.indexOf(other), 1)
     }
+    removeReciprocalTargets(project, new Set(group.slice(1).map((l) => l.id)))
+    syncReciprocalRelations(project, [target])
     if (mixedPos && groupPos.length) {
       const r = ensureCompoundPos(project, groupPos)
       if (r) target.posId = r.pos.id
@@ -830,20 +837,10 @@
     void _drop
     kindDraft = rest
     if (!v || v === r.kind) return
-    r.kind = v
+    updateLexemeRelation(project, l, i, { ...l.relations[i], kind: v })
     touch(l)
   }
-  const relationKinds = $derived(
-    [
-      ...new Set([
-        'synonym',
-        'antonym',
-        'related',
-        ...ETYMOLOGY_TYPES,
-        ...project.lexemes.flatMap((l) => l.relations.map((r) => r.kind))
-      ])
-    ].filter(Boolean)
-  )
+  const relationKinds = $derived(availableRelationKinds(project))
 
   $effect(() => {
     locateHeadword = mode === 'entries' && selected?.lemma ? locateSelected : null
@@ -1141,10 +1138,11 @@
   }
 
   /** 新增一个词条；draft 是别处带过来预先填好的（工作台里没找到的那一段填进释义） */
-  function add(draft: typeof ui.lexemeDraft = null): void {
+  function add(draft: typeof ui.lexemeDraft = null, form?: string): void {
+    if (projectState.readOnly) return
     const lid = langId ?? project.settings.defaultLanguageId ?? project.languages[0]?.id
     if (!lid) return
-    const l = createLexeme(lid, '')
+    const l = createLexeme(lid, form ?? '')
     const onlyPos = colFilters.pos && colFilters.pos.size === 1 ? [...colFilters.pos][0] : ''
     if (onlyPos) l.posId = onlyPos
     if (draft) l.senses[0].definition = { ...draft.definition }
@@ -1153,7 +1151,16 @@
     mode = 'entries'
     mainView = 'list'
     editMode = true
-    touch()
+    if (form !== undefined) {
+      ui.search = ''
+      colFilters = {}
+      endingFilter = null
+      favOnly = false
+      markedOnly = false
+      multiIds = []
+      ui.inspectorOpen = true
+    }
+    touch(l)
     queueMicrotask(() => document.getElementById('lx-lemma')?.focus())
   }
   function duplicate(l: Lexeme): void {
@@ -1161,6 +1168,7 @@
     copy.id = crypto.randomUUID()
     copy.createdAt = copy.updatedAt = now()
     project.lexemes.splice(project.lexemes.indexOf(l) + 1, 0, copy)
+    syncReciprocalRelations(project, [copy])
     selectedId = copy.id
     touch()
   }
@@ -1169,6 +1177,7 @@
     if (idx < 0) return
     const snap = $state.snapshot(l) as Lexeme
     project.lexemes.splice(idx, 1)
+    removeReciprocalTargets(project, new Set([l.id]))
     if (selectedId === l.id) selectedId = null
     touch()
     ui.toast(t('lexicon.deleted', { lemma: snap.lemma }), {
@@ -1176,6 +1185,7 @@
         label: t('common.undo'),
         run: () => {
           project.lexemes.splice(Math.min(idx, project.lexemes.length), 0, snap)
+          syncReciprocalRelations(project, [snap])
           selectedId = snap.id
           touch()
         }
@@ -1518,6 +1528,7 @@
     const ids = new Set(multiIds)
     const snap = $state.snapshot(project.lexemes) as Lexeme[]
     project.lexemes = project.lexemes.filter((l) => !ids.has(l.id))
+    removeReciprocalTargets(project, ids)
     if (selectedId && ids.has(selectedId)) selectedId = null
     multiIds = []
     touch()
@@ -1677,7 +1688,7 @@
     if (projectState.readOnly || !id || !project.languages.some((lang) => lang.id === id)) return
     compoundDialog = { project, languageId: id }
   }
-  function compoundCreated(word: Lexeme): void {
+  function compoundCreated(word: Lexeme, keepOpen: boolean): boolean {
     const owner = compoundDialog?.project
     if (
       !owner ||
@@ -1685,17 +1696,41 @@
       projectState.readOnly ||
       owner.lexemes.some((item) => item.id === word.id)
     )
-      return
+      return false
     owner.lexemes.push(word)
-    compoundDialog = null
+    if (!keepOpen) compoundDialog = null
     mode = 'entries'
     editMode = true
     favOnly = false
     touch(word)
     reveal(word.id)
     ui.toast(t('compoundBuilder.created', { word: word.lemma }))
+    return true
   }
+  const searchForm = $derived(formFromSearch(parsedSearch, 'word'))
+  const showSearchCreate = $derived(
+    !projectState.readOnly &&
+      project.languages.length > 0 &&
+      !searchBusy &&
+      !!query.trim() &&
+      list.length <= 5 &&
+      (!searchForm ||
+        !list.some((item) =>
+          gEquivalent(
+            item.lemma.normalize('NFC').toLowerCase(),
+            searchForm.normalize('NFC').toLowerCase()
+          )
+        ))
+  )
 </script>
+
+{#snippet searchCreate()}
+  <button class="btn sm" data-create-from-search onclick={() => add(null, searchForm)}>
+    <Plus size={14} />{searchForm
+      ? t('table.createFromSearch', { form: searchForm })
+      : t('lexicon.add')}
+  </button>
+{/snippet}
 
 <div class="page">
   <div
@@ -2010,6 +2045,7 @@
     <p class="muted">{t('lexicon.noLanguage')}</p>
   {:else if inLang.length === 0}
     <p class="muted">{t('lexicon.empty')}</p>
+    {#if showSearchCreate}{@render searchCreate()}{/if}
   {:else}
     <div class="row small muted">
       <span data-analysis-search-count>{t('lexicon.count', { n: list.length })}</span>
@@ -2338,6 +2374,9 @@
           {:else}
             <tr class="empty"><td colspan="99" class="muted">{t('table.noMatch')}</td></tr>
           {/each}
+          {#if showSearchCreate}
+            <tr class="empty"><td colspan="99">{@render searchCreate()}</td></tr>
+          {/if}
           {#if rows.range.end < list.length}
             <tr class="vpad" aria-hidden="true"
               ><td colspan="99" style={`height:${rows.after}px`}></td></tr
@@ -2779,7 +2818,7 @@
               const { [i]: _drop, ...rest } = kindDraft
               void _drop
               kindDraft = rest
-              r.kind = v
+              updateLexemeRelation(project, l, i, { ...r, kind: v })
               touch(l)
             }}
           >
@@ -2814,7 +2853,7 @@
             selected={project.lexemes.find((x) => x.id === r.lexemeId)?.lemma ?? ''}
             placeholder={t('lexicon.relationTarget')}
             onpick={(id) => {
-              r.lexemeId = id
+              updateLexemeRelation(project, l, i, { ...r, lexemeId: id })
               touch(l)
             }}
             allowClear
@@ -2822,7 +2861,7 @@
           <button
             class="btn ghost icon sm"
             onclick={() => {
-              l.relations.splice(i, 1)
+              updateLexemeRelation(project, l, i, null)
               touch(l)
             }}><X size={14} /></button
           >

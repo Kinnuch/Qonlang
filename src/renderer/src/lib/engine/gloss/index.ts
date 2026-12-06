@@ -39,7 +39,18 @@ import {
   type SegmentSource
 } from './segment'
 
+import {
+  affixPriority,
+  createAffixIndex,
+  findAffixAnalyses,
+  indexAffix,
+  type AffixIndex
+} from './affixPriority'
+import type { AffixSearchKind } from '$lib/core/model'
+
 export interface GlossIndex {
+  affixIndex: AffixIndex
+  affixPriority: AffixSearchKind[]
   lemma: Map<string, Lexeme[]>
   stems: Map<string, Lexeme[]>
   forms: Map<string, { lexeme: Lexeme; slot: string; abbr: string }[]>
@@ -242,6 +253,8 @@ export function buildIndex(
     return morphCtx
   }
   const idx: GlossIndex = {
+    affixIndex: createAffixIndex(),
+    affixPriority: affixPriority(language),
     lemma: new Map(),
     stems: new Map(),
     forms: new Map(),
@@ -320,6 +333,24 @@ export function buildIndex(
     const forms = [m.form, ...m.allomorphs.map((a) => a.form)].map(norm).filter(Boolean)
     for (const f of new Set(forms)) {
       push(idx.morphemes, f, m)
+      const type = m.type
+      if (
+        type === 'prefix' ||
+        type === 'suffix' ||
+        type === 'infix' ||
+        type === 'circumfix' ||
+        type === 'clitic'
+      ) {
+        const entry = {
+          morpheme: m,
+          gloss: morphemeGloss(m, glossLangs),
+          end: type === 'circumfix' ? norm(m.form2 ?? '') : ''
+        }
+        if (type === 'clitic') {
+          indexAffix(idx.affixIndex, 'prefix', f, entry)
+          indexAffix(idx.affixIndex, 'suffix', f, entry)
+        } else indexAffix(idx.affixIndex, type, f, entry)
+      }
       if (m.type === 'suffix' || m.type === 'clitic') idx.suffixes.push({ form: f, morpheme: m })
       if (m.type === 'prefix' || m.type === 'clitic') idx.prefixes.push({ form: f, morpheme: m })
     }
@@ -611,6 +642,7 @@ let indexCache = new WeakMap<Project, Map<Id, { stamp: string; idx: GlossIndex }
 export function glossIndexFor(project: Project, languageId: Id): GlossIndex {
   const stamp = [
     analysisBudgetRevision(),
+    affixPriority(project.languages.find((language) => language.id === languageId)).join(','),
     project.meta.updatedAt,
     project.lexemes.length,
     project.morphemes.length,
@@ -666,6 +698,29 @@ function wholeWord(idx: GlossIndex, w: string): Analysis[] {
       morphs: [{ form: w, gloss: morphemeGloss(m, idx.glossLangs), morphemeId: m.id }]
     })
   return out
+}
+
+/** 只接受实际登记的词头、词干、屈折形或词根；不拿容错别名为拆分提供旁证。 */
+function attestedBases(idx: GlossIndex, form: string): Analysis[] {
+  const k = norm(form)
+  const seen = new Set<string>()
+  return wholeWord(idx, form).filter((analysis) => {
+    const id = key(analysis)
+    if (seen.has(id)) return false
+    seen.add(id)
+    const lexeme = analysis.lexemeId && idx.lexemeById.get(analysis.lexemeId)
+    if (lexeme) {
+      const forms = analysis.slot
+        ? [lexeme.forms[analysis.slot]?.surface ?? '']
+        : [lexeme.lemma, ...Object.values(lexeme.stems)]
+      return forms.some((v) =>
+        variants(v).some((spelling) => norm(spelling.replace(/^\*/, '')) === k)
+      )
+    }
+    return idx.morphemes
+      .get(k)
+      ?.some((m) => m.type === 'root' && m.id === analysis.morphs[0]?.morphemeId)
+  })
 }
 
 /** 整词候选；没有时去掉附加符再试（语料里的重音记号与词典未必一致），形式仍记表层写法 */
@@ -850,13 +905,32 @@ export function analyzeToken(
   surface = surface.normalize('NFC')
   const bset = boundarySet(boundaries)
   // 用户已在词里写了边界：按边界切，每段各自找，不猜整词
-  if (bset.some((b) => surface.includes(b)))
-    for (const a of splitAt(idx, surface, bset, hint)) add(a)
+  const hasBoundary = bset.some((b) => surface.includes(b))
+  if (hasBoundary) for (const a of splitAt(idx, surface, bset, hint)) add(a)
   const plain = surfaceNorm(surface)
   // 确切词头/词干/已存屈折形与语素不是预算内猜测，不能因束宽较小而挤掉同形词。
-  if (!bset.some((b) => surface.includes(b))) for (const a of wholeWord(idx, plain)) add(a)
+  if (!hasBoundary) {
+    for (const a of wholeWord(idx, plain)) add(a)
+    for (const a of findAffixAnalyses(
+      idx.affixIndex,
+      idx.affixPriority,
+      canonicalG(plain),
+      (base) => attestedBases(idx, base)
+    ))
+      add(a)
+  }
   for (const seg of segmentWord(idx.source, plain, { requireStem: true, hint, mask }))
     add(toAnalysis(seg))
+  // 跨越词干的中缀和环缀不能当作首尾连续块；未列为优先时仍在常规切分后尝试。
+  if (!hasBoundary) {
+    const remaining = (['infix', 'circumfix'] as const).filter(
+      (kind) => !idx.affixPriority.includes(kind) && idx.affixIndex[kind].size
+    )
+    for (const a of findAffixAnalyses(idx.affixIndex, remaining, canonicalG(plain), (base) =>
+      attestedBases(idx, base)
+    ))
+      add(a)
+  }
   // 一个词条几个义项：整词对上它时每个义项各给一条候选，语料里挑得出是哪个意思。
   // 紧挨着它自己那条排——排在最后的话，切分候选一多就会被条数上限挤掉（Cathine 的 leka 第三个义项）
   const withSenses: Analysis[] = []

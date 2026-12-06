@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ruleMsg } from '$lib/ui/engineText'
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, type Snippet } from 'svelte'
   import SoundFeatureFields from './SoundFeatureFields.svelte'
   import { soundFeatureMembers, validSoundFeatureName } from '$lib/core/soundFeatures'
   import { moveRuleBlock, ruleEdgeScroll } from '$lib/core/ruleMove'
@@ -82,7 +82,9 @@
     sampleOrthoId,
     sampleSource,
     sampleSourceKey = '',
-    sampleRunOptions = {}
+    sampleRunOptions = {},
+    mappingTitle = '',
+    mappingContent
   }: {
     text?: string
     program: RuleProgram | null
@@ -100,6 +102,8 @@
     sampleOrthoId?: string
     sampleSource?: ExampleWordSource
     sampleSourceKey?: string
+    mappingTitle?: string
+    mappingContent?: Snippet
     sampleRunOptions?: RunOptions
   } = $props()
 
@@ -554,6 +558,12 @@
   }
   function duplicateRule(r: ParsedRule): void {
     insertAfter(r.line, r.raw)
+  }
+  function moveMapping(line: number, dir: -1 | 1): void {
+    const next = program?.lines.find((item) => item.line === line + dir)
+    if (next?.kind === 'simultaneous-start' || next?.kind === 'simultaneous-end') {
+      moveLineBefore(line, dir === 1 ? next.group.endLine + 1 : next.group.line)
+    } else moveRule(line, dir)
   }
   function moveRule(line: number, dir: -1 | 1): void {
     const ls = lines()
@@ -1213,7 +1223,42 @@
         {#if gapAt(item.line)}
           <div class="drop-gap"></div>
         {/if}
-        {#if item.kind === 'rule'}
+        {#if item.kind === 'mapping'}
+          <div
+            class="card mapping-block"
+            data-line={item.line}
+            data-mapping-block={item.block.directive}
+            role="listitem"
+          >
+            <div class="row wrap mapping-head">
+              <span
+                class="mapping-handle"
+                role="img"
+                aria-label={mappingTitle}
+                draggable={!projectState.readOnly}
+                ondragstart={(e) => beginDrag(e, item.line)}
+                ondragend={endDrag}
+              >
+                <GripVertical size={15} />
+              </span>
+              <strong>{mappingTitle}</strong><code>{item.block.directive}</code>
+              <HelpDot tip={t('phonology.mappingOrderHint')} /><span class="grow"></span>
+              <button
+                class="btn ghost icon sm"
+                title={t('soundChanges.moveUp')}
+                disabled={projectState.readOnly || item.line <= 1}
+                onclick={() => moveMapping(item.line, -1)}><ChevronUp size={14} /></button
+              >
+              <button
+                class="btn ghost icon sm"
+                title={t('soundChanges.moveDown')}
+                disabled={projectState.readOnly || item.line >= lastLine}
+                onclick={() => moveMapping(item.line, 1)}><ChevronDown size={14} /></button
+              >
+            </div>
+            {@render mappingContent?.()}
+          </div>
+        {:else if item.kind === 'rule'}
           {@const r = item}
           {#if editingLine === r.line}
             {@render ruleForm(r.line)}
@@ -1753,6 +1798,21 @@
 </div>
 
 <style>
+  .mapping-block {
+    border: 1px solid var(--accent);
+    border-inline-start-width: 4px;
+    padding: 8px 10px;
+    background: color-mix(in srgb, var(--accent) 7%, var(--bg-elev));
+  }
+  .mapping-handle {
+    display: inline-flex;
+    cursor: grab;
+    color: var(--text-3);
+  }
+  .mapping-head code {
+    color: var(--accent);
+  }
+
   .simultaneous-head {
     flex-wrap: wrap;
     margin-top: 12px;

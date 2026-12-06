@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Lexeme, Project } from '$lib/core/model'
+  import { paradigmInLanguage } from '$lib/core/paradigmBindings'
   import { posDefaultParadigmIds } from '$lib/core/pos'
   import { preserveFormAssociations } from '$lib/core/paradigmForms'
   import {
@@ -26,8 +27,12 @@
   } = $props()
   const writable = $derived(projectState.project === project && !projectState.readOnly)
   const rows = $derived(orderedLexemeParadigms(project, word))
-  const available = $derived(project.paradigms.filter((p) => !p.appliesToAll))
-  const defaults = $derived(posDefaultParadigmIds(project, word.posId))
+  const available = $derived(
+    project.paradigms.filter((p) => !p.appliesToAll && paradigmInLanguage(p, word.languageId))
+  )
+  const defaults = $derived(
+    posDefaultParadigmIds(project, word.posId).filter((id) => available.some((p) => p.id === id))
+  )
   const name = (id: string): string =>
     pickText(
       project.paradigms.find((p) => p.id === id)?.name ?? {},

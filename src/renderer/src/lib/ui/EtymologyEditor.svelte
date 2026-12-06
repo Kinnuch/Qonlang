@@ -22,6 +22,7 @@
     type Id,
     type Project
   } from '$lib/core/model'
+  import { languageAncestors } from '$lib/core/languageTree'
   import ReferencePicker from './ReferencePicker.svelte'
   import { sortable } from './sortable.svelte'
   import { reorderEtymologySources } from '$lib/core/recordOrder'
@@ -48,6 +49,15 @@
   const isCustomType = $derived(!(ETYMOLOGY_TYPES as readonly string[]).includes(etymology.type))
   /** 词根来源按惯例加星号 */
   const star = $derived(etymology.type === 'root' ? '*' : '')
+  const allowedLanguageIds = $derived(
+    etymology.type === 'inherited'
+      ? new Set(
+          languageAncestors(project, languageId)
+            .slice(1)
+            .map((l) => l.id)
+        )
+      : undefined
+  )
   const compoundIndex = $derived(
     etymology.type === 'compound'
       ? prepareCompoundIndex(project, languageId, { excludeId: ownerId })
@@ -274,6 +284,7 @@
           {project}
           {languageId}
           kind={s.kind}
+          {allowedLanguageIds}
           excludeId={ownerId}
           {glossLangs}
           selected={sourceText(s)}

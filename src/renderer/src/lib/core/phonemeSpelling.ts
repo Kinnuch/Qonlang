@@ -112,7 +112,8 @@ export function syncPhonemeRules(
         const enabled =
           options.activateAll ||
           options.activatePhonemeId === p.id ||
-          (!previous && !advanced.trim())
+          (!previous &&
+            !advanced.split('\n').some((line) => line.trim() && line.trim() !== '@phonemes'))
         rows.push({
           ...row,
           id,

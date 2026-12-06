@@ -1,3 +1,4 @@
+import { syncReciprocalRelations } from './lexemeRelations'
 /** 词条与语素的整条记录剪贴板。剪切只登记意图，成功粘贴才改变所属语言。 */
 import type { Id, Lexeme, Morpheme, Project } from './model'
 import { newId, now } from './factory'
@@ -237,7 +238,9 @@ export function pasteRecordClipboard(
     }
     return row
   })
-  if (payload.kind === 'lexeme') project.lexemes.push(...(copied as Lexeme[]))
-  else project.morphemes.push(...(copied as Morpheme[]))
+  if (payload.kind === 'lexeme') {
+    project.lexemes.push(...(copied as Lexeme[]))
+    syncReciprocalRelations(project, copied as Lexeme[])
+  } else project.morphemes.push(...(copied as Morpheme[]))
   return { ok: true, ids: copied.map((r) => r.id), mode: 'copy' }
 }

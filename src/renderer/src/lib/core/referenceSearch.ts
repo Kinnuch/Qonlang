@@ -17,13 +17,16 @@ interface SearchOptions {
   skip?: Id
   languageId?: Id
   localOnly?: boolean
+  allowedLanguageIds?: ReadonlySet<Id>
   type?: MorphemeType | ''
   glossLangs: string[]
   typeName: (type: MorphemeType) => string
 }
 export function referenceOptions(project: Project, opts: SearchOptions): ReferenceOption[] {
   const accepts = (r: { id: Id; languageId: Id }): boolean =>
-    r.id !== opts.skip && (!opts.localOnly || r.languageId === opts.languageId)
+    r.id !== opts.skip &&
+    (!opts.localOnly || r.languageId === opts.languageId) &&
+    (!opts.allowedLanguageIds || opts.allowedLanguageIds.has(r.languageId))
   const preferred = (values: Record<string, string> | undefined): string =>
     values
       ? opts.glossLangs.map((k) => values[k]).find(Boolean) ||

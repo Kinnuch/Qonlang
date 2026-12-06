@@ -1,3 +1,4 @@
+import { isReciprocal } from './lexemeRelations'
 /** 词关系图的纯拓扑；不依赖界面、坐标或可变项目缓存。 */
 import type { Etymology, Id, LocalizedText, Project } from './model'
 import { createExternalFormResolver, morphemeLabel, splitSourceForm } from './etymology'
@@ -312,12 +313,14 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
       const to = `l:${r.lexemeId}`
       // 来源方也可能保存“派生到本词”的显式关系；同方向、同类别仍是同一事实。
       if (sourceFacts.has(tuple(from, to, r.kind))) continue
+      const reciprocal = isReciprocal(r.kind)
+      const [start, end] = reciprocal && from > to ? [to, from] : [from, to]
       addEdge({
-        key: tuple('relation', from, to, r.kind),
-        from,
-        to,
+        key: tuple('relation', start, end, r.kind),
+        from: start,
+        to: end,
         type: 'relation',
-        directed: true,
+        directed: !reciprocal,
         label: { kind: 'relation', value: r.kind }
       })
     }

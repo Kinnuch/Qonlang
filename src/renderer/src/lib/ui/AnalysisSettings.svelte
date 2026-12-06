@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AffixPrioritySettings from './AffixPrioritySettings.svelte'
   import GpuAnalysisSettings from './GpuAnalysisSettings.svelte'
   import { setGpuMode } from '$lib/engine/gloss/computeBalance'
   import { Cpu, Gauge, RotateCcw } from '@lucide/svelte'
@@ -92,6 +93,7 @@
     )}
   </p>
   <GpuAnalysisSettings />
+  <AffixPrioritySettings />
   <div class="budget-rows">
     {#each ANALYSIS_KEYS as key (key)}
       {@const range = ANALYSIS_RANGES[key]}

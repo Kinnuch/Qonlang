@@ -10,7 +10,7 @@
   import LocalizedInput from './LocalizedInput.svelte'
   import HelpDot from './HelpDot.svelte'
   import CompoundJoinEditor from './CompoundJoinEditor.svelte'
-  import { X, Combine } from '@lucide/svelte'
+  import { X, Combine, ArrowLeftRight } from '@lucide/svelte'
   let {
     project,
     initialLanguageId,
@@ -20,7 +20,7 @@
     project: Project
     initialLanguageId: Id
     onclose: () => void
-    oncreate: (word: Lexeme) => void
+    oncreate: (word: Lexeme, keepOpen: boolean) => boolean
   } = $props()
   let languageId = $state(untrack(() => initialLanguageId)),
     firstId = $state(''),
@@ -82,7 +82,12 @@
     customForm = false
     lemma = ''
   }
-  function confirm(): void {
+  function swapParts(): void {
+    const previous = firstId
+    firstId = secondId
+    secondId = previous
+  }
+  function confirm(keepOpen: boolean): void {
     if (!valid) return
     const word = createCompoundLexeme(project, {
       languageId,
@@ -92,7 +97,14 @@
       posId: posId || null,
       definitions
     })
-    if (word) oncreate(word)
+    if (!word || !oncreate(word, keepOpen) || !keepOpen) return
+    firstId = word.id
+    secondId = ''
+    joinSteps = []
+    customForm = false
+    lemma = ''
+    posId = ''
+    definitions = {}
   }
   function key(event: KeyboardEvent): void {
     if (event.key === 'Escape' && !document.querySelector('[data-reference-popup]')) {
@@ -144,6 +156,14 @@
         onpick={(id) => (firstId = id)}
       />
     </div>
+    <button
+      class="btn ghost icon sm swap"
+      data-swap-compound
+      aria-label={t('compoundBuilder.swap')}
+      title={t('compoundBuilder.swap')}
+      disabled={!editable || (!firstId && !secondId)}
+      onclick={swapParts}><ArrowLeftRight size={16} /></button
+    >
     <div class="field compound-part" data-compound-second>
       <span>{t('compoundBuilder.second')}</span><ReferencePicker
         {project}
@@ -208,10 +228,15 @@
   {#if duplicate}<p class="small warn">{t('compoundBuilder.duplicate')}</p>{/if}
   <div class="row end">
     <button class="btn" onclick={onclose}>{t('common.cancel')}</button><button
+      class="btn"
+      data-continue-compound
+      disabled={!valid}
+      onclick={() => confirm(true)}>{t('compoundBuilder.again')}</button
+    ><button
       class="btn primary"
       data-confirm-compound
       disabled={!valid}
-      onclick={confirm}>{t('compoundBuilder.create')}</button
+      onclick={() => confirm(false)}>{t('compoundBuilder.create')}</button
     >
   </div>
 </div>
@@ -252,7 +277,7 @@
   }
   .compound-parts {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
     gap: 8px;
     align-items: start;
     flex: none;
@@ -262,6 +287,9 @@
     flex: 0 0 auto;
     inline-size: 100%;
     min-inline-size: 0;
+  }
+  .swap {
+    align-self: end;
   }
   .sources {
     padding: 8px;

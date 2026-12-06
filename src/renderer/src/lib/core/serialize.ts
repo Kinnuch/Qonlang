@@ -1,3 +1,4 @@
+import { syncReciprocalRelations } from './lexemeRelations'
 /**
  * 项目文件的读写：JSON 序列化、版本迁移、基本校验、文件夹格式导出。
  */
@@ -229,6 +230,7 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
     }
     l.etymology = migrateEtymology(l.etymology)
   }
+  syncReciprocalRelations(merged)
   for (const m of merged.morphemes) m.etymology = migrateEtymology(m.etymology)
   for (const p of merged.paradigms) {
     if (!Array.isArray(p.variants)) p.variants = []

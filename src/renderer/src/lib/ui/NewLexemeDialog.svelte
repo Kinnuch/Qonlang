@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { paradigmInLanguage } from '$lib/core/paradigmBindings'
   /**
    * 「生成到词库」：构形推出来的形式点一下弹出来的新词条表单。
    * 词源（派生 ← 原来的词条）、关系（派生 → 原来的词条）已经按构形填好，词头、词类、构形、释义、标签可以现填；
@@ -112,8 +113,8 @@
         <span class="small muted">{t('newLexeme.paradigm')}</span>
         <select class="select" bind:value={paradigmId}>
           <option value="">{t('lexicon.paradigmByPos')}</option>
-          {#each project.paradigms.filter((p) => !p.appliesToAll) as p (p.id)}<option value={p.id}
-              >{pickText(p.name, glossLangs) || t('paradigms.untitled')}</option
+          {#each project.paradigms.filter((p) => !p.appliesToAll && paradigmInLanguage(p, req?.languageId)) as p (p.id)}<option
+              value={p.id}>{pickText(p.name, glossLangs) || t('paradigms.untitled')}</option
             >{/each}
         </select>
       </label>

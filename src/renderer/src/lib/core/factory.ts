@@ -55,7 +55,8 @@ export const MORPHEME_TYPES: MorphemeType[] = [
   'circumfix',
   'clitic',
   'pattern',
-  'particle'
+  'particle',
+  'other'
 ]
 
 export function createOrthography(name: string, isPrimary = false): Orthography {

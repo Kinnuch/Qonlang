@@ -442,7 +442,10 @@ class UiState {
   private applyWorkingView(section: Section, remount = false, focusEditor = true): void {
     const saved = this.workingViews[section]
     this.section = section
-    if (!saved) {
+    // 重开工程或接收独立窗口时还原完整位置；普通模块切换沿用顶栏当前语言。
+    const languageChanged =
+      !remount && this.navAccess && saved?.languageId !== this.navAccess.getLanguage()
+    if (!saved || (languageChanged && saved.view && 'lang' in saved.view)) {
       this.search = ''
       this.restoreReq = null
       return
@@ -451,7 +454,7 @@ class UiState {
     if (view?.kind && view.id && this.navAccess && !this.navAccess.exists(view.kind, view.id))
       view.id = null
     const lang = saved.languageId
-    if (this.navAccess && (lang === null || this.navAccess.exists('language', lang)))
+    if (remount && this.navAccess && (lang === null || this.navAccess.exists('language', lang)))
       this.navAccess.setLanguage(lang)
     if (view && 'lang' in view) view.lang = this.navAccess?.getLanguage() ?? null
     this.quiet()

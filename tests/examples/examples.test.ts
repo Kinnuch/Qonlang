@@ -37,6 +37,30 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('可在公开示例中查看祖语来源、双向反义关系、其他类型语素和构形适用语言', () => {
+    const ae = load('Aelith.laim.json'),
+      ts = load('Tsahun.laim.json')
+    const language = ae.languages.find((l) => l.name === 'Aelith')!
+    const child = ae.lexemes.find((w) => w.languageId === language.id && w.lemma === 'ilen')!
+    expect(child.etymology.type).toBe('inherited')
+    expect(
+      child.etymology.sources.some(
+        (s) =>
+          s.kind === 'morpheme' &&
+          ae.morphemes.some((m) => m.id === s.id && m.languageId === language.parentId)
+      )
+    ).toBe(true)
+    const come = ae.lexemes.find((w) => w.lemma === 'kel-')!,
+      go = ae.lexemes.find((w) => w.lemma === 'git-')!
+    expect(come.relations).toContainEqual({ kind: 'antonym', lexemeId: go.id })
+    expect(go.relations).toContainEqual({ kind: 'antonym', lexemeId: come.id })
+    expect(ae.paradigms.find((p) => p.name.zh === '名词')?.languageId).toBe(language.id)
+    expect(ts.morphemes.find((m) => m.form === 'lun35' && m.gloss === 'CLF')?.type).toBe('other')
+    expect(ts.paradigms.find((p) => p.name.zh === '名词（重叠复数）')?.languageId).toBe(
+      ts.languages[0].id
+    )
+  })
+
   it.each([
     ['Aelith', 'kaso'],
     ['Tsahun', 'tsa55']

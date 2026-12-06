@@ -21,7 +21,8 @@ import { parseRuleText, runRules, stripStress, type RuleProgram, type WordStress
 import { lexemeStress, morphemeStress, posNames } from '$lib/core/stressInfo'
 import { languageParseOptions, segment, spellingUnits, syllableSpans } from '../phon'
 import { transcribe, hasOrthographyRules, orthographySignature } from '$lib/core/pronounce'
-import { posParadigmId, posParadigmIds, posDefaultParadigmIds } from '$lib/core/pos'
+import { paradigmInLanguage } from '$lib/core/paradigmBindings'
+import { posParadigmIds, posDefaultParadigmIds } from '$lib/core/pos'
 import { activeValues, conditionVariants, resolveConditions } from './conditions'
 import { activeValueIds, alloValues, valueLabel, valueMatch } from './allomorph'
 import type { LayoutDim } from './layout'
@@ -222,22 +223,39 @@ export function paradigmsFor(project: Project, lexeme: Lexeme): LexemeParadigm[]
   const seen = new Set<string>()
   const first = paradigmFor(project, lexeme)
   if (first) {
-    out.push({ paradigm: first, variantId: lexeme.paradigmVariantId ?? null, primary: true })
-    seen.add(lpKey(first.id, lexeme.paradigmVariantId))
+    const variantId =
+      lexeme.paradigmId && lexeme.paradigmId !== first.id
+        ? null
+        : (lexeme.paradigmVariantId ?? null)
+    out.push({ paradigm: first, variantId, primary: true })
+    seen.add(lpKey(first.id, variantId))
   }
   if (!lexeme.paradigmId || first?.id !== lexeme.paradigmId) {
     const defaults = new Set(posDefaultParadigmIds(project, lexeme.posId))
     for (const id of posParadigmIds(project, lexeme.posId)) {
       if (!defaults.has(id)) continue
       const p = project.paradigms.find((value) => value.id === id)
-      if (!p || p.appliesToAll || seen.has(lpKey(id, null)) || p === first) continue
+      if (
+        !p ||
+        p.appliesToAll ||
+        !paradigmInLanguage(p, lexeme.languageId) ||
+        seen.has(lpKey(id, null)) ||
+        p === first
+      )
+        continue
       out.push({ paradigm: p, variantId: null, primary: false })
       seen.add(lpKey(id, null))
     }
   }
   for (const x of lexeme.extraParadigms ?? []) {
     const p = project.paradigms.find((y) => y.id === x.paradigmId)
-    if (!p || p.appliesToAll || seen.has(lpKey(p.id, x.variantId))) continue
+    if (
+      !p ||
+      p.appliesToAll ||
+      !paradigmInLanguage(p, lexeme.languageId) ||
+      seen.has(lpKey(p.id, x.variantId))
+    )
+      continue
     seen.add(lpKey(p.id, x.variantId))
     out.push({ paradigm: p, variantId: x.variantId ?? null, primary: false })
   }
@@ -247,7 +265,7 @@ export function paradigmsFor(project: Project, lexeme: Lexeme): LexemeParadigm[]
 /** 排序只影响呈现，避免拖动同名槽位时改变forms键而串用另一套的值。 */
 export function orderedLexemeParadigms(project: Project, lexeme: Lexeme): LexemeParadigm[] {
   const list = paradigmsFor(project, lexeme)
-  const explicit = project.paradigms.some((p) => p.id === lexeme.paradigmId && !p.appliesToAll)
+  const explicit = list.some((lp) => lp.primary && lp.paradigm.id === lexeme.paradigmId)
   const defaults = !explicit ? posDefaultParadigmIds(project, lexeme.posId) : []
   const inheritedOrder = defaults.map((id) => {
     const lp = list.find((value) => value.paradigm.id === id)
@@ -390,13 +408,16 @@ export function paradigmFor(project: Project, lexeme: Lexeme): Paradigm | null {
   // 词条上指名了就用指名的；作用于所有词的构形（词首音变这类）不往词条里写形式
   if (lexeme.paradigmId) {
     const p = project.paradigms.find((x) => x.id === lexeme.paradigmId)
-    if (p && !p.appliesToAll) return p
+    if (p && !p.appliesToAll && paradigmInLanguage(p, lexeme.languageId)) return p
   }
   // 复合词类自己没绑构形时，用组成词类里第一个绑了的
-  const paradigmId = posParadigmId(project, lexeme.posId)
-  if (!paradigmId) return null
-  const p = project.paradigms.find((x) => x.id === paradigmId)
-  return p && !p.appliesToAll ? p : null
+  const defaults = posDefaultParadigmIds(project, lexeme.posId)
+  for (const id of posParadigmIds(project, lexeme.posId)) {
+    if (!defaults.includes(id)) continue
+    const p = project.paradigms.find((item) => item.id === id)
+    if (p && !p.appliesToAll && paradigmInLanguage(p, lexeme.languageId)) return p
+  }
+  return null
 }
 
 // ───────────────────────── 生成 ─────────────────────────
@@ -1102,7 +1123,7 @@ function nestParadigm(
   depth: number
 ): string {
   const p = step.paradigmId ? ctx.project.paradigms.find((x) => x.id === step.paradigmId) : null
-  if (!p) {
+  if (!p || !paradigmInLanguage(p, lexeme.languageId)) {
     trace.push('构形不存在')
     return surface
   }
@@ -1147,7 +1168,7 @@ function baseForm(
   depth: number
 ): string | null {
   const p = base.paradigmId ? ctx.project.paradigms.find((x) => x.id === base.paradigmId) : paradigm
-  if (!p) {
+  if (!p || !paradigmInLanguage(p, lexeme.languageId)) {
     trace.push('继承的构形不存在')
     return null
   }
@@ -1285,6 +1306,7 @@ export function generateFormWithDiagnostics(
   variantId?: Id | null,
   depth = 0
 ): { generated: Generated | null; diagnostics: string[] } {
+  if (!paradigmInLanguage(paradigm, lexeme.languageId)) return { generated: null, diagnostics: [] }
   try {
     return {
       generated: generateFormInner(ctx, lexeme, paradigm, slot, variantId, depth),
@@ -1513,7 +1535,7 @@ export function deriveForms(
   slots?: SlotDef[],
   variantId?: Id | null
 ): number {
-  if (ctx.project.meta.readOnly) return 0
+  if (ctx.project.meta.readOnly || !paradigmInLanguage(paradigm, lexeme.languageId)) return 0
   const vid =
     variantId === undefined
       ? (paradigmsFor(ctx.project, lexeme).find((lp) => lp.paradigm.id === paradigm.id)
