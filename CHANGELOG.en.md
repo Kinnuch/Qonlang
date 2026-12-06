@@ -1,14 +1,18 @@
 # Changelog
 
-## 1.2.1-beta.1 · Local test build
+## 1.2.1 · 2026-12-06
 
-- Morphemes can use the Other type. The lexicon and morpheme list follow the language selected in the language tree. When a search returns no results or only a few near matches, create an entry directly from the search.
-- Inherited etymologies draw their source from a parent or ancestor language. Synonyms and antonyms are visible from either entry and stay in sync when edited or removed. Swap compound components or use the new compound as the first component of another compound.
-- In spelling mode, syllable templates convert IPA class members through the selected orthography before matching. Reorder the glyph mapping table and the phoneme spelling table alongside their rules in the visual editors.
-- An optional project setting filters the paradigms page by the current language. With the setting off, the inspector can assign a paradigm to one language or to all languages. Stem suggestions follow the test entry and its part of speech.
-- Editing in split view preserves the document preview’s scroll position. Links inherit the surrounding text style, and the preview supports the same word hover cards as the corpus.
-- The corpus inspector keeps the source orthography selector and preserves existing alternate spelling data. When creating a lexeme from a token, edit the suggested form, meaning and relations. Analysis settings can prioritize affix types in a different order for each language.
-- The glyph editor distinguishes Clear canvas from Delete selection and asks for confirmation before clearing the canvas.
+- Lexicon and morphemes now follow the language selected in the language tree. Create a lexeme or morpheme from a search with no results or only a few near matches. Morphemes now have an Other type.
+- Inherited etymologies draw their source from a parent or ancestor language. Synonyms and antonyms link both ways. Changing the relation type or target, or deleting a relation, updates the other entry. Opening an older project completes existing one-way synonym and antonym links.
+- Swap the components of a compound. Choose Continue compounding to use the word you just created as the first component of the next compound.
+- In spelling mode, syllable templates convert IPA class members through the primary orthography before generating or checking words. Valid spellings are no longer flagged as template violations simply because the class was defined in IPA.
+- The glyph mapping table (`@glyphs`, also accepted as `@glyph`) and the phoneme spelling table (`@phonemes`) each have a highlighted row in their visual editor. Drag the row or move it up or down to run rules before or after the table. Older projects retain their execution order.
+- The project setting that filters the paradigms page by the current language is off by default. With it off, choose a language or All languages below the paradigm name in the inspector. Stem suggestions follow the test entry and its part of speech, keeping unrelated stems out of the list.
+- Editing on the left of a split document preserves the preview’s scroll position. Links inherit the surrounding typography. Hover over a word in preview or split view to see the same word card as in the corpus.
+- The corpus inspector keeps the source orthography selector. The alternate-spellings input area has been removed, and existing spellings are preserved. Creating a lexeme from a corpus token opens a form where you can edit the suggested spelling, add meanings and choose relations.
+- Each language can prioritize prefixes, suffixes, infixes and circumfixes in its own order in Analysis settings. Splits require an attested headword, stem, inflected form or root. Confirmed analyses, explicit boundaries and whole-word matches keep their priority.
+- The glyph editor distinguishes Clear canvas, which asks for confirmation, from Delete selection, which removes only the selected objects and is disabled when nothing is selected.
+- The Aelith and Tsahun examples now demonstrate ancestor etymologies, reciprocal antonyms, the Other morpheme type and language-specific paradigms. Both the Chinese and English guides have been updated.
 
 ## 1.2.0 · 2026-12-04
 
