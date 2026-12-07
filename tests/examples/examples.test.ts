@@ -1,3 +1,5 @@
+import { packWord } from '$lib/script/pack'
+import { textScript } from '$lib/script/lexiconScript'
 /**
  * 示例项目（examples/*.laim.json）必须能被当前版本读回，且其中的规则集给出预期结果。
  */
@@ -37,6 +39,37 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('reproduces the optional packing exercise on a copy of the public Tsahun data', () => {
+    const p = load('Tsahun.laim.json')
+    const lang = p.languages[0]
+    const script = lang.scripts.find((sc) => sc.name === 'Tsahun 音节文字')!
+    for (const value of ['la/ak', 'lo/kam', 'le/am', 'lu/map', 'li/mip', 'ko/em']) {
+      const glyph = script.glyphs.find((g) => g.value === value.split('/')[0])!
+      glyph.value = value
+    }
+    const packing = script.packing!
+    const spell = (text: string) => packWord(lang, script, text)
+    packing.leftToRight = true
+    expect(spell('akamo')).toEqual(['ak', 'am', 'o'])
+    packing.clusterReadings = 'map mip'
+    expect(spell('ump')).toEqual(['u', 'map', '°'])
+    expect(spell('imp')).toEqual(['i', 'mip', '°'])
+    packing.borrowSyllableVowel = true
+    packing.noninitialLetterMap = 'h=k'
+    expect(spell('neh')).toEqual(['ne', 'ke', '°'])
+    packing.preclusterVowels = 'i=e'
+    expect(spell('imp')).toEqual(['em', 'pa', '°'])
+    expect(p.docs.find((doc) => doc.title === '关于这个示例')?.markdown).toContain('em-pa-°')
+  })
+  it('Tsahun 的问号及有固定写法的复数保留各自字形', () => {
+    const p = load('Tsahun.laim.json'),
+      lang = p.languages[0]
+    const script = lang.scripts.find((sc) => sc.name === 'Tsahun 音节文字')!
+    const glyph = script.glyphs.find((g) => g.value === 'lu')!.char
+    expect(textScript(p, lang, script, 'lun35?')).toBe(glyph + '？')
+    expect(textScript(p, lang, script, 'lun35lun35?')).toBe(glyph + '々？')
+  })
+
   it('可在公开示例中查看祖语来源、双向反义关系、其他类型语素和构形适用语言', () => {
     const ae = load('Aelith.laim.json'),
       ts = load('Tsahun.laim.json')

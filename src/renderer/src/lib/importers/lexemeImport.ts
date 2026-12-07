@@ -88,7 +88,20 @@ export function mergeImportedLexeme(
   if (incoming.posId) result.posId = incoming.posId
   result.features = { ...result.features, ...incoming.features }
   result.stems = { ...result.stems, ...incoming.stems }
-  result.forms = { ...result.forms, ...incoming.forms }
+  for (const [slot, form] of Object.entries(incoming.forms)) {
+    const old = result.forms[slot]
+    result.forms[slot] = {
+      ...form,
+      ...(old?.scriptForms && { scriptForms: { ...old.scriptForms, ...form.scriptForms } }),
+      ...(old?.scriptPrefixes && {
+        scriptPrefixes: { ...old.scriptPrefixes, ...form.scriptPrefixes }
+      })
+    }
+  }
+  if (incoming.scriptFormInflections)
+    result.scriptFormInflections = [
+      ...new Set([...(result.scriptFormInflections ?? []), ...incoming.scriptFormInflections])
+    ]
   result.pronunciations = { ...result.pronunciations, ...incoming.pronunciations }
   result.scriptForms = { ...result.scriptForms, ...incoming.scriptForms }
   if (incoming.custom) result.custom = { ...result.custom, ...incoming.custom }

@@ -140,6 +140,197 @@ describe('actual script glyph origins', () => {
       ['𐀁', 'at', 'mapped']
     ])
   })
+  it('packs configured punctuation in source context and keeps the medial-dot head, placeholders and unmapped parentheses', () => {
+    const { script, traced } = sample(
+      [
+        ['ka', 'K'],
+        ['a', 'A']
+      ],
+      "ka·ka ka'(ka)? [ka] 1-2."
+    )
+    script.packing = {
+      enabled: true,
+      letters: 'k a',
+      vowels: 'a',
+      marked: 'k',
+      killer: '∅',
+      symbolRules: [
+        { pattern: '(?<=1)-(?=2)', output: '−' },
+        { pattern: '-', output: '–' },
+        { pattern: '·', output: '·' },
+        { pattern: ' ', output: ' |' },
+        { pattern: "'", output: '↑' },
+        { pattern: '\\?', output: '?' },
+        { pattern: '1', output: 'I' },
+        { pattern: '2', output: 'II' },
+        { pattern: '\\.', output: '' },
+        { pattern: '[', output: 'invalid' }
+      ]
+    }
+    const rows = traced()
+    expect(rows.map((r) => r[0]).join('')).toBe('K·∅K |∅K↑(∅K)? |[ka] |I−II')
+    expect(rows.filter((r) => r[0] === '|').map((r) => r[1])).toEqual([' ', ' ', ' '])
+    expect(rows.find((r) => r[0] === '−')?.[1]).toBe('-')
+    script.packing.symbolRules.unshift({ pattern: '[()]', output: '○' })
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toContain('↑○∅K○?')
+  })
+
+  it('only reuses a fixed glyph for a registered, unambiguous or confirmed inflection, with its original source', () => {
+    const { project, lang, script, sentence, traced } = sample([['la', 'L']], 'la la')
+    script.packing = {
+      enabled: true,
+      letters: 'l a',
+      vowels: 'a',
+      symbolRules: [{ pattern: ' ', output: ' |' }]
+    }
+    const name = createLexeme(lang.id, 'name')
+    name.forms.oblique = { surface: 'la', derived: false, override: true, trace: [] }
+    name.scriptForms[script.id] = '○'
+    name.scriptFormInflections = [script.id]
+    project.lexemes.push(name)
+    expect(traced()).toEqual([
+      ['○', 'la', 'word'],
+      [' ', ' ', 'mapped'],
+      ['|', ' ', 'mapped'],
+      ['○', 'la', 'word']
+    ])
+    name.forms.oblique.scriptForms = { [script.id]: '●+' }
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('●+ |●+')
+    name.forms.other = { ...name.forms.oblique, scriptForms: { [script.id]: '●−' } }
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('L |L')
+    sentence.tokens = ['oblique', 'other'].map((slot) => ({
+      surface: 'la',
+      chosen: 0,
+      confirmed: true,
+      analyses: [{ lexemeId: name.id, slot, morphs: [] }]
+    }))
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('●+ |●−')
+    sentence.tokens = []
+    delete name.forms.other
+    delete name.forms.oblique.scriptForms
+    project.lexemes.push(createLexeme(lang.id, 'la'))
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('L |L')
+    sentence.tokens = [true, false].map((confirmed) => ({
+      surface: 'la',
+      chosen: 0,
+      confirmed,
+      analyses: [{ lexemeId: name.id, morphs: [], slot: null }]
+    }))
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('○ |L')
+    sentence.tokens = []
+    sentence.text = 'lá'
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).not.toContain('○')
+    delete name.scriptFormInflections
+    sentence.text = 'la'
+    expect(
+      traced()
+        .map((r) => r[0])
+        .join('')
+    ).toBe('L')
+  })
+  it('applies only a confirmed linked morpheme and preserves intervening punctuation and source positions', () => {
+    const { project, lang, script, sentence, traced } = sample([['a', 'A']], "m'a")
+    script.packing = {
+      enabled: true,
+      letters: 'm a',
+      vowels: 'a',
+      symbolRules: [{ pattern: "'", output: '·' }]
+    }
+    const entry = createLexeme(lang.id, 'full')
+    entry.scriptForms[script.id] = 'X'
+    entry.scriptFormInflections = [script.id]
+    project.lexemes.push(entry)
+    const parts = [
+      { form: 'm', gloss: '', morphemeId: null, lexemeId: entry.id },
+      { form: 'a', gloss: '', morphemeId: null }
+    ]
+    sentence.tokens = [
+      {
+        surface: "m'a",
+        confirmed: true,
+        chosen: 0,
+        analyses: [{ lexemeId: null, slot: null, morphs: parts }]
+      }
+    ]
+    expect(traced()).toContainEqual(['X', 'm', 'word'])
+    expect(traced()).toContainEqual(['·', "'", 'mapped'])
+    sentence.tokens[0].confirmed = false
+    expect(traced().some(([glyph]) => glyph === 'X')).toBe(false)
+    sentence.tokens[0].confirmed = true
+    parts[1].form = 'different'
+    expect(traced().some(([glyph]) => glyph === 'X')).toBe(false)
+  })
+  it('prefers the literal prefix only in its selected form, letting punctuation and the rest use the writing rules', () => {
+    const { project, lang, script, sentence, traced } = sample(
+      [
+        ['ta', 'T'],
+        ['ka', 'K']
+      ],
+      'ta·ka'
+    )
+    script.packing = {
+      enabled: true,
+      letters: 't a k',
+      vowels: 'a',
+      symbolRules: [{ pattern: '·', output: '|' }]
+    }
+    const entry = createLexeme(lang.id, 'stem')
+    entry.forms.case = {
+      surface: 'ta·ka',
+      derived: false,
+      override: true,
+      trace: [],
+      scriptPrefixes: { [script.id]: { form: 'ta', output: 'X' } }
+    }
+    project.lexemes.push(entry)
+    sentence.tokens = [
+      {
+        surface: 'ta·ka',
+        confirmed: true,
+        chosen: 0,
+        analyses: [{ lexemeId: entry.id, slot: 'case', morphs: [] }]
+      }
+    ]
+    expect(traced()).toEqual([
+      ['X', 'ta', 'word'],
+      ['|', '·', 'mapped'],
+      ['K', 'ka', 'mapped']
+    ])
+    entry.forms.other = { surface: 'ta·ka', derived: false, override: true, trace: [] }
+    sentence.tokens = []
+    expect(traced().some(([glyph]) => glyph === 'X')).toBe(false)
+    sentence.text = 'ta·ta'
+    expect(traced().some(([glyph]) => glyph === 'X')).toBe(false)
+  })
+
   it('maps merged parentheses around skipped text and retains placeholders, including their commas', () => {
     const { script, project, traced } = sample([['sh', '𐀀']], 's(x)h [,]')
     project.settings.scriptShowSpaces = false

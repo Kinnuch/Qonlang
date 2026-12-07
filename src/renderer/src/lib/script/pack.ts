@@ -6,7 +6,14 @@
  * 更长的读音（整词、词根块）优先整块取用。软件不预设任何一门语言的字母。
  */
 import type { Glyph, Language, Script } from '$lib/core/model'
-import { nucleusSet, segment } from '$lib/engine/phon'
+import {
+  classSyllableTemplate,
+  nucleusSet,
+  parseTemplate,
+  segment,
+  syllableSpans,
+  type SyllableOptions
+} from '$lib/engine/phon'
 import { canonicalG, gEquivalent } from '$lib/ipa/equivalence'
 import { glyphValues } from './glyphValues'
 
@@ -31,6 +38,12 @@ export interface PackTables {
   base: Map<string, string>
   killer: string
   dummy: string
+  leftToRight: boolean
+  clusters: Map<string, { reading: string; vowel: string }[]>
+  borrowSyllableVowel: boolean
+  precluster: Map<string, string>
+  noninitial: Map<string, string>
+  syllables: SyllableOptions
 }
 
 /** 「a=b」「a b c = 2」这类设置行 */
@@ -52,6 +65,13 @@ function parseLines(text: string): [string[], string][] {
 }
 
 const words = (t: string): string[] => (t ?? '').split(/[\s,，]+/).filter(Boolean)
+
+function mapping(text: string): Map<string, string> {
+  const map = new Map<string, string>()
+  for (const [keys, value] of parseLines(text))
+    for (const name of keys) if (!map.has(canonicalG(name))) map.set(canonicalG(name), value)
+  return map
+}
 
 export function packTables(lang: Language, script: Script): PackTables {
   const p = script.packing
@@ -76,9 +96,33 @@ export function packTables(lang: Language, script: Script): PackTables {
   }
   for (const g of script.glyphs) add(g)
 
-  const letterMap = new Map<string, string>()
-  for (const [left, right] of parseLines(p?.letterMap ?? ''))
-    for (const l of left) if (!letterMap.has(canonicalG(l))) letterMap.set(canonicalG(l), right)
+  const letterMap = mapping(p?.letterMap ?? '')
+  const clusters: PackTables['clusters'] = new Map()
+  for (const raw of words(p?.clusterReadings ?? '')) {
+    const reading = canonicalG(raw.toLowerCase())
+    if (!all.has(reading)) continue
+    const parts = segment(reading, inventory).map(canonicalG)
+    if (parts.length !== 3 || nuclei.has(parts[0]) || !nuclei.has(parts[1]) || nuclei.has(parts[2]))
+      continue
+    const key = parts[0] + '\0' + parts[2]
+    const rows = clusters.get(key) ?? []
+    rows.push({ reading, vowel: parts[1] })
+    clusters.set(key, rows)
+  }
+  const template = lang.syllable?.strategy === 'template'
+  const customTemplate = template ? classSyllableTemplate(lang) : undefined
+  const lists = lang.phonotactics.spelling ?? lang.phonotactics
+  const syllables: SyllableOptions = {
+    nuclei,
+    onsets: !template || lang.syllable.useOnsetWhitelist ? new Set(lists.onsets) : undefined,
+    codas: template && lang.syllable.useCodaWhitelist ? new Set(lists.codas) : undefined,
+    ...(template && {
+      ...parseTemplate(lang.syllable.template, customTemplate),
+      respectOnsetLimits: true,
+      classTemplate: customTemplate,
+      clusterSplits: lang.syllable.clusterSplits
+    })
+  }
   const marked = new Set(words(p?.marked ?? '').map(canonicalG))
   const lengths = new Map<string, number>()
   const base = new Map<string, string>()
@@ -99,7 +143,13 @@ export function packTables(lang: Language, script: Script): PackTables {
     lengths,
     base,
     killer: p?.killer?.trim() || '',
-    dummy: p?.dummyVowel?.trim() || 'a'
+    dummy: p?.dummyVowel?.trim() || 'a',
+    leftToRight: !!p?.leftToRight,
+    clusters,
+    borrowSyllableVowel: !!p?.borrowSyllableVowel,
+    precluster: mapping(p?.preclusterVowels ?? ''),
+    noninitial: mapping(p?.noninitialLetterMap ?? ''),
+    syllables
   }
 }
 
@@ -120,22 +170,26 @@ interface Seg {
 function toSegs(word: string, t: PackTables): Seg[] {
   const { nuclei, inventory } = t
   let offset = 0
-  return segment(word.normalize('NFC').toLowerCase(), inventory).map((raw): Seg => {
+  const segs: Seg[] = []
+  for (const raw of segment(word.normalize('NFC').toLowerCase(), inventory)) {
     const start = offset
     offset += raw.length
     const key = canonicalG(raw)
     const b = t.base.get(key) ?? raw
     const isV = nuclei.has(key) || nuclei.has(canonicalG(b))
-    return {
+    if (!isV && !inventory.some((v) => gEquivalent(v, raw))) continue
+    const noninitial = segs.length ? t.noninitial.get(key) : undefined
+    segs.push({
       start,
       end: offset,
-      c: t.letterMap.get(key) ?? b,
+      c: noninitial ?? t.letterMap.get(key) ?? b,
       raw,
       vowel: isV,
       len: t.lengths.get(key) ?? 1,
       marked: !isV && t.marked.has(key)
-    }
-  })
+    })
+  }
+  return segs
 }
 
 /**
@@ -151,9 +205,7 @@ export function packWord(
   onReading?: (reading: string, start: number, end: number) => void
 ): string[] {
   // 括号、引号这类不在单位表里的符号原样保留：e·(ñ)galan 里的括号不是音
-  const segs = toSegs(word, t).filter(
-    (x) => t.inventory.some((v) => gEquivalent(v, x.raw)) || x.vowel
-  )
+  const segs = toSegs(word, t)
   const out: string[] = []
   const emit = (reading: string, first: Seg, last = first): void => {
     out.push(reading)
@@ -172,21 +224,66 @@ export function packWord(
     carried = null
     written = false
   }
+  const needSyllables = t.clusters.size || t.borrowSyllableVowel || t.precluster.size
+  const spans = needSyllables
+    ? syllableSpans(
+        segs.map((s) => canonicalG(s.raw)),
+        (raw) => t.nuclei.has(raw) || t.nuclei.has(canonicalG(t.base.get(raw) ?? raw)),
+        t.syllables
+      )
+    : []
+  let spanIndex = 0
+  let borrowThrough = -1
   let i = 0
   while (i < segs.length) {
+    while (spanIndex < spans.length && i >= spans[spanIndex].end) spanIndex++
+    const sp = spans[spanIndex]
+    const s = segs[i],
+      next = segs[i + 1]
+    const hasNucleus = sp && sp.nucleusStart < sp.nucleusEnd
+    // 只认当前显式分段的起首和结尾。元音间按最大起首推算的辅音串不授权合写。
+    const edgeEnd = hasNucleus
+      ? i < sp.nucleusStart && sp.start === 0
+        ? sp.nucleusStart
+        : i >= sp.nucleusEnd && sp.end === segs.length
+          ? sp.end
+          : i
+      : i
+    const pair = i + 1 < edgeEnd && !s.vowel && !next.vowel
+    const nucleus = hasNucleus
+      ? segs[i < sp.nucleusStart ? sp.nucleusStart : sp.nucleusEnd - 1].c
+      : ''
+    const choices =
+      pair && t.killer ? t.clusters.get(canonicalG(s.raw) + '\0' + canonicalG(next.raw)) : undefined
+    const vcOk = carried ? t.vc.has(canonicalG((carried as Seg).c + s.c)) : false
+    const literalVC = carried && t.vc.has(canonicalG((carried as Seg).raw + s.raw))
+    const pendingLiteral = t.leftToRight && !written && !!literalVC && vcOk
+    const pendingVC = t.leftToRight && !written && vcOk && (pendingLiteral || !choices?.length)
+    const alternate =
+      hasNucleus && s.vowel && i + 2 < sp.end && !next.vowel && !segs[i + 2].vowel
+        ? t.precluster.get(canonicalG(s.raw))
+        : undefined
     // 长读音（整词或词根块）优先，按原拼写从长到短试
     let matched = ''
     let matchLen = 0
-    for (let n = Math.min(8, segs.length - i); n >= 2; n--) {
+    for (let n = Math.min(8, segs.length - i); !pendingVC && n >= 2; n--) {
       const chunk = segs
         .slice(i, i + n)
         .map((x) => x.raw)
         .join('')
-      if (t.cv.has(canonicalG(chunk)) || t.vc.has(canonicalG(chunk))) continue
-      if (t.all.has(canonicalG(chunk))) {
+      const exact = canonicalG(chunk)
+      if (t.all.has(exact) && !t.cv.has(exact) && !t.vc.has(exact)) {
         matched = chunk
         matchLen = n
         break
+      }
+      if (alternate && !t.all.has(exact)) {
+        const reading = alternate + chunk.slice(s.raw.length)
+        if (t.all.has(canonicalG(reading))) {
+          matched = reading
+          matchLen = n
+          break
+        }
       }
     }
     if (matched) {
@@ -195,16 +292,23 @@ export function packWord(
       i += matchLen
       continue
     }
-    const s = segs[i]
-    const next = segs[i + 1]
+    if (choices?.length && !pendingLiteral) {
+      flush()
+      const choice = choices.find((c) => c.vowel === canonicalG(nucleus)) ?? choices[0]
+      emit(choice.reading, s, next)
+      emit(t.killer, s, next)
+      i += 2
+      continue
+    }
     if (s.vowel) {
       flush()
       carry(s, false)
       i += 1
       continue
     }
-    const vcOk = carried ? t.vc.has(canonicalG((carried as Seg).c + s.c)) : false
     if (carried && vcOk && !(written && next?.vowel && !s.marked)) {
+      // 原拼写能从尚未落笔的元音写成 VC，优先写这一格；余下的复辅音尾仍可借本节元音。
+      if (pendingLiteral && pair && t.borrowSyllableVowel) borrowThrough = edgeEnd - 1
       // 手上有元音：拼 VC，元音因此写第二次
       emit((carried as Seg).c + s.c, carried, s)
       carried = null
@@ -230,8 +334,17 @@ export function packWord(
       carry(next, true)
       i += 2
     } else if (t.killer) {
-      // 没有元音可拼：借一个元音再用消音符消掉
-      emit(s.c + t.dummy, s)
+      // 两个尚未写出的同节首／尾辅音才共用借音。VC 已写了第一个辅音时，余下的仍按单辅音处理。
+      if (pair && t.borrowSyllableVowel) borrowThrough = edgeEnd - 1
+      const nextToNucleus = sp && i === sp.nucleusEnd && t.noninitial.has(canonicalG(s.raw))
+      const syllableReading = s.c + nucleus
+      const canBorrow = t.borrowSyllableVowel && (i <= borrowThrough || nextToNucleus)
+      emit(
+        canBorrow && nucleus && t.cv.has(canonicalG(syllableReading))
+          ? syllableReading
+          : s.c + t.dummy,
+        s
+      )
       emit(t.killer, s)
       i += 1
     } else {

@@ -31,6 +31,7 @@ interface Compiled {
   sig: string
   program: RuleProgram | null
   commaGlyphs: Set<string>
+  symbols: { pattern: RegExp; output: string }[]
   tables: PackTables | null
   readings: Map<string, string> | null
   memo: Map<string, string>
@@ -67,7 +68,17 @@ function fingerprint(lang: Language, script: Script): string {
       ? JSON.stringify([
           lang.phonemes.map((p) => [p.symbol, p.features]),
           lang.classes.map((c) => [c.name, c.members]),
-          lang.phonotactics?.nuclei ?? []
+          lang.phonotactics?.nuclei ?? [],
+          script.packing.clusterReadings ||
+          script.packing.borrowSyllableVowel ||
+          script.packing.preclusterVowels
+            ? [
+                lang.syllable,
+                lang.phonotactics.spelling,
+                lang.phonotactics.onsets,
+                lang.phonotactics.codas
+              ]
+            : null
         ])
       : '',
     glyphs
@@ -89,9 +100,18 @@ function compiledFor(lang: Language, script: Script): Compiled {
     sig,
     program: text.trim() ? parseRuleText(text, languageParseOptions(lang)) : null,
     commaGlyphs: new Set(script.glyphs.map((g) => g.char).filter((ch) => /^[,，]$/u.test(ch))),
+    symbols: [],
     tables: null,
     readings: null,
     memo: new Map()
+  }
+  for (const rule of script.packing?.symbolRules ?? []) {
+    if (!rule?.pattern || typeof rule.output !== 'string') continue
+    try {
+      entry.symbols.push({ pattern: new RegExp(rule.pattern, 'gu'), output: rule.output })
+    } catch {
+      // 规则还没写完整时，其它符号照常转写。
+    }
   }
   compiled.set(script, entry)
   return entry
@@ -231,7 +251,9 @@ function renderFresh(
   // [占位符] 先护住（里面写了括号也不拆开），其余的再按括号设置转写
   if (script.packing?.enabled)
     return keepPlaceholders(text, (part) =>
-      applyParens(part, mode, (t) => packText(lang, script, t, manual))
+      mode === 'keep' && c.symbols.length
+        ? packText(lang, script, part, manual)
+        : applyParens(part, mode, (t) => packText(lang, script, t, manual))
     )
   const p = c.program
   if (!p) return ''
@@ -277,6 +299,21 @@ function packingFor(
   return { byReading: c.readings, tables: c.tables }
 }
 
+/** 一段已辨认的词使用自己的文字写法；位置指原文 UTF-16 偏移。 */
+export interface FixedScriptWord {
+  start: number
+  end: number
+  form: string
+  output: string
+}
+
+interface PackedReplacement {
+  start: number
+  end: number
+  output: string
+  word?: boolean
+}
+
 function packedChunk(
   lang: Language,
   script: Script,
@@ -286,7 +323,83 @@ function packedChunk(
   text: string,
   trace?: SourceText,
   pieces?: SourceText[],
-  manual = false
+  manual = false,
+  words: readonly FixedScriptWord[] = []
+): string {
+  if (!c.symbols.length && !words.length)
+    return plainPackedChunk(lang, script, c, tables, byReading, text, trace, pieces, manual)
+
+  const ranges: PackedReplacement[] = []
+  if (trace) {
+    for (const word of words) {
+      const start = trace.origins.findIndex((o) => o.sourceRanges[0]?.start === word.start)
+      if (start >= 0 && text.startsWith(word.form, start))
+        ranges.push({ start, end: start + word.form.length, output: word.output, word: true })
+    }
+  }
+  for (const rule of c.symbols) {
+    for (const m of text.matchAll(rule.pattern)) {
+      if (m[0]) ranges.push({ start: m.index, end: m.index + m[0].length, output: rule.output })
+    }
+  }
+  // 未映射的成对括号沿用「保留」模式。配置了括号字形的规则排在它们前面。
+  if (c.symbols.length && (script.parens ?? 'keep') === 'keep') {
+    for (const m of text.matchAll(PAREN)) {
+      const close = m.index + m[0].length - 1
+      ranges.push({ start: m.index, end: m.index + 1, output: m[1] })
+      ranges.push({ start: close, end: close + 1, output: m[3] })
+    }
+  }
+  ranges.sort((a, b) => a.start - b.start)
+  let out = ''
+  let cursor = 0
+  const ordinary = (end: number): void => {
+    if (end > cursor)
+      out += plainPackedChunk(
+        lang,
+        script,
+        c,
+        tables,
+        byReading,
+        text.slice(cursor, end),
+        trace?.slice(cursor, end),
+        pieces,
+        manual,
+        text[end] === '·'
+      )
+  }
+  for (const range of ranges) {
+    if (range.start < cursor) continue
+    ordinary(range.start)
+    out += range.output
+    if (trace && pieces && range.output) {
+      const origin = trace.slice(range.start, range.end).substitute(range.output)
+      pieces.push(
+        range.word
+          ? SourceText.fixed(range.output, {
+              kind: 'word',
+              sourceRanges: origin.origins[0].sourceRanges
+            })
+          : origin
+      )
+    }
+    cursor = range.end
+  }
+  ordinary(text.length)
+  return out
+}
+
+function plainPackedChunk(
+  lang: Language,
+  script: Script,
+  c: Compiled,
+  tables: PackTables,
+  byReading: Map<string, string>,
+  text: string,
+  trace?: SourceText,
+  pieces?: SourceText[],
+  manual = false,
+  headAtEnd = false
 ): string {
   let cursor = 0
   const out = text.replace(/[^\s]+/gu, (word, start: number) => {
@@ -310,7 +423,8 @@ function packedChunk(
         result += comma.text
         pieces?.push(comma)
       } else {
-        const isHead = word[m.index! + seg.length] === '·'
+        const isHead =
+          word[m.index! + seg.length] === '·' || (headAtEnd && offset + seg.length === text.length)
         const written = (r: string): string => byReading.get(canonicalG(r)) ?? r
         const normalized = trace
           ?.slice(offset, offset + seg.length)
@@ -469,18 +583,25 @@ function traceParentheses(
   return render(compact.slice(start, start + compact.text.trim().length))
 }
 
-export function traceScript(lang: Language, script: Script, input: SourceText): SourceText {
+export function traceScript(
+  lang: Language,
+  script: Script,
+  input: SourceText,
+  words: readonly FixedScriptWord[] = []
+): SourceText {
   const c = compiledFor(lang, script)
   if (!script.packing?.enabled && !c.program) return input.slice(0, 0)
   const render = (part: SourceText): SourceText => {
     if (!script.packing?.enabled) return ordinaryTrace(c, part)
     const pieces: SourceText[] = []
     const { byReading, tables } = packingFor(lang, script, c)
-    packedChunk(lang, script, c, tables, byReading, part.text, part, pieces)
+    packedChunk(lang, script, c, tables, byReading, part.text, part, pieces, false, words)
     return SourceText.join(pieces)
   }
   const run = (part: SourceText): SourceText =>
-    traceParentheses(part, script.parens ?? 'keep', render)
+    (script.parens ?? 'keep') === 'keep' && script.packing?.enabled && c.symbols.length
+      ? render(part)
+      : traceParentheses(part, script.parens ?? 'keep', render)
   const pieces: SourceText[] = []
   let cursor = 0
   for (const m of input.text.matchAll(PLACEHOLDER)) {

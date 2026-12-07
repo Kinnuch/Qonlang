@@ -2496,6 +2496,18 @@ export default {
     glyphsPasted: 'Se han pegado {n} glifos. Se han omitido {skipped} caracteres existentes.',
     search: 'Buscar glifos: carácter, nombre, valor de transliteración',
     packing: {
+      leftToRight: 'Elegir glifos de izquierda a derecha desde el segmento actual',
+      borrowSyllableVowel:
+        'Preferir la vocal de la sílaba en los grupos consonánticos iniciales o finales',
+      clusterReadings: 'Lecturas cuya vocal admite la marca de supresión (separadas por espacios)',
+      preclusterVowels:
+        'Vocales ante un grupo consonántico (vocal superficial=vocal del glifo, una por línea)',
+      noninitialLetterMap:
+        'Segmentos fuera del inicio de palabra (segmento=lectura del glifo, uno por línea)',
+      addSymbol: 'Añadir correspondencia',
+      symbolOutput: 'Glifos de salida (dejar en blanco para omitir)',
+      pattern: 'Patrón (expresión regular)',
+      symbols: 'Correspondencias de símbolos (se aplica la primera coincidencia)',
       title: 'Composición silábica (escrituras silábicas CV / VC)',
       hint: 'Si se activa, se omiten las reglas de correspondencia y la transliteración se compone directamente en sílabas siguiendo la lectura de los glifos.',
       enabled: 'Representar por composición silábica',
@@ -2653,6 +2665,9 @@ export default {
     test: 'Probar',
     testPlaceholder: 'Escriba aquí una transliteración para ver la segmentación',
     override: 'Forma en la escritura',
+    slotPrefix: 'Escritura propia del inicio de esta forma',
+    prefixSurface: 'Inicio de la forma original',
+    inflectionGlyph: 'Usar esta grafía para las formas flexionadas identificadas en el corpus',
     overrideHint: 'Si se deja vacío, se genera automáticamente según las reglas',
     lexiconColumn: 'Escritura: {name}',
     corpusLine: 'Escritura'

@@ -1,6 +1,8 @@
+import { slotWriting } from './formWriting'
 import type { FormOrigin, InflectedForm, Lexeme, Paradigm, Project } from './model'
 import { now } from './factory'
 import {
+  deriveLexemeForms,
   formOriginKey,
   generateFormWithDiagnostics,
   lexemeSlots,
@@ -8,6 +10,17 @@ import {
   type LexemeSlot,
   type MorphContext
 } from '$lib/engine/morph'
+
+export function resetFormSurfaces(ctx: MorphContext, word: Lexeme, keys: readonly string[]): void {
+  const kept = new Map(keys.map((key) => [key, slotWriting(word.forms[key])]))
+  for (const key of keys) delete word.forms[key]
+  deriveLexemeForms(ctx, word)
+  for (const [key, writing] of kept) {
+    if (!Object.keys(writing).length) continue
+    const form = (word.forms[key] ??= { surface: '', derived: true, override: false, trace: [] })
+    Object.assign(form, writing)
+  }
+}
 
 export type DeriveRetention = 'preserve-all' | 'replace-matching' | 'replace-all'
 export interface FormPlan {
@@ -142,6 +155,7 @@ export function planParadigmDerivation(
     if (!result.generated) continue
     const g = result.generated
     put(forms, row.key, {
+      ...slotWriting(priorByOrigin.get(signature) ?? own(forms, row.key)),
       surface: g.surface,
       derived: true,
       override: false,

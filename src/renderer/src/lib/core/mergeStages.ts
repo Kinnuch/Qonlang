@@ -117,6 +117,18 @@ export function mergeAsStages(project: Project, chain: Language[]): MergeReport 
     l.languageId = target.id
     l.pronunciations = remapKeys(l.pronunciations, orthoMap, true)
     l.scriptForms = remapKeys(l.scriptForms ?? {}, scriptMap)
+    if (l.scriptFormInflections)
+      l.scriptFormInflections = [
+        ...new Set(
+          l.scriptFormInflections.flatMap((id) =>
+            scriptMap.has(id) ? (scriptMap.get(id) ?? []) : id
+          )
+        )
+      ]
+    for (const form of Object.values(l.forms ?? {})) {
+      if (form.scriptForms) form.scriptForms = remapKeys(form.scriptForms, scriptMap)
+      if (form.scriptPrefixes) form.scriptPrefixes = remapKeys(form.scriptPrefixes, scriptMap)
+    }
     l.dialectIds = l.dialectIds.map((d) => dialectMap.get(d) ?? d)
     report.lexemes++
   }

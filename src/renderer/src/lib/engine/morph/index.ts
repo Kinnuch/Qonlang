@@ -2,6 +2,7 @@
  * 形态引擎：范式槽位、生成器、推导与对账。
  * 生成器只做机械拼接 / 替换；语音层面的调整交给规则引擎（affix-sca）。
  */
+import { slotWriting } from '$lib/core/formWriting'
 import type {
   Allomorph,
   GrammaticalCategory,
@@ -1580,7 +1581,21 @@ export function deriveForms(
     if (!g) {
       // 绑定失败会使旧自动结果失效；手填值和普通无生成器的旧行为保持。
       if (result.diagnostics.length && cur?.derived) {
-        delete lexeme.forms[key]
+        if (cur.scriptForms || cur.scriptPrefixes) {
+          if (!cur.surface && !cur.ipa && !cur.trace?.length) continue
+          lexeme.forms[key] = {
+            ...slotWriting(cur),
+            surface: '',
+            derived: true,
+            override: false,
+            trace: [],
+            generatedBy: {
+              paradigmId: paradigm.id,
+              slotKey: s.key,
+              ...(vid ? { variantId: vid } : {})
+            }
+          }
+        } else delete lexeme.forms[key]
         n++
       }
       continue
@@ -1601,6 +1616,7 @@ export function deriveForms(
         trace: g.trace,
         generatedBy: { paradigmId: paradigm.id, slotKey: s.key, ...(vid ? { variantId: vid } : {}) }
       }
+      Object.assign(f, slotWriting(cur))
       if (g.ipa) f.ipa = g.ipa
       lexeme.forms[key] = f
       n++

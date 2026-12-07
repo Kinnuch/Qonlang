@@ -2506,6 +2506,18 @@ export default {
     glyphsPasted: '{n} glyphes collés. {skipped} caractères déjà présents ont été ignorés.',
     search: 'Rechercher un glyphe : caractère, nom, valeur de translittération',
     packing: {
+      leftToRight: 'Choisir les glyphes de gauche à droite à partir du segment courant',
+      borrowSyllableVowel:
+        'Privilégier la voyelle de la syllabe pour les groupes consonantiques en bord de mot',
+      clusterReadings: 'Lectures dont la voyelle peut être annulée (séparées par des espaces)',
+      preclusterVowels:
+        'Voyelles devant un groupe consonantique (voyelle de surface=voyelle du glyphe, une paire par ligne)',
+      noninitialLetterMap:
+        'Segments hors initiale (segment=lecture du glyphe, une paire par ligne)',
+      addSymbol: 'Ajouter une correspondance',
+      symbolOutput: 'Glyphes produits (laisser vide pour omettre)',
+      pattern: 'Motif (expression régulière)',
+      symbols: 'Correspondances des symboles (priorité à la première)',
       title: 'Assemblage syllabique (syllabaires CV / VC)',
       hint: 'Une fois activé, les règles de correspondance sont ignorées et la translittération est assemblée en syllabes d’après la lecture des glyphes.',
       enabled: 'Rendu par assemblage syllabique',
@@ -2661,6 +2673,9 @@ export default {
     test: 'Essayer',
     testPlaceholder: 'Saisissez ici une translittération pour voir la segmentation',
     override: 'Graphie dans l’écriture',
+    slotPrefix: 'Graphie particulière du début de la forme',
+    prefixSurface: 'Début de la forme source',
+    inflectionGlyph: 'Employer cette graphie pour les formes fléchies identifiées dans le corpus',
     overrideHint: 'Si ce champ reste vide, la forme est générée automatiquement d’après les règles',
     lexiconColumn: 'Écriture : {name}',
     corpusLine: 'Écriture'

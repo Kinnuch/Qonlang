@@ -299,6 +299,18 @@ export interface Script {
  * 这里只补软件推不出来的几件事：消音符、清浊对、元音长度。
  */
 export interface ScriptPacking {
+  /** 音节拼合前按原文匹配的符号；从左至右，同一处按列表先后选用。 */
+  symbolRules?: { pattern: string; output: string }[]
+  /** 待写元音从原处先试 VC，不让后起的长读音抢先。 */
+  leftToRight?: boolean
+  /** 可借中央元音表达同一音节首尾复辅音的字形读音，按优先顺序列出。 */
+  clusterReadings?: string
+  /** 仍待拆写的首尾复辅音优先借本音节的邻近元音。 */
+  borrowSyllableVowel?: boolean
+  /** 同一音节复辅音前允许查找的元音读法，每行「表面元音=候选元音」。 */
+  preclusterVowels?: string
+  /** 起首以后才采用的写法对应，优先于一般字母表。 */
+  noninitialLetterMap?: string
   enabled: boolean
   /** 消音符（特殊功能符号）的读音值，用来标清音或去掉元音 */
   killer: string
@@ -678,6 +690,8 @@ export interface Lexeme {
   pronunciations: Record<Id, Pronunciation>
   /** scriptId → 手工指定的文字写法（覆盖自动映射）；缺省时按文字规则自动生成 */
   scriptForms: Record<Id, string>
+  /** 哪些文字的固定写法也用于本词登记的屈折形。 */
+  scriptFormInflections?: Id[]
   /** 配图（data URL，尺寸统一为 settings.imageSize） */
   images: LexemeImage[]
   /** 用户标注的词间关系（同义、反义、参见……种类自定义） */
@@ -795,6 +809,10 @@ export interface FormOrigin {
 }
 
 export interface InflectedForm {
+  /** 这个词形可选的词首简称。只替换开头的字面部分，余下的字母和标点继续转写。 */
+  scriptPrefixes?: Record<Id, { form: string; output: string }>
+  /** 单独为这个格位指定的文字写法，优先于词条通用的屈折写法。 */
+  scriptForms?: Record<Id, string>
   surface: string
   /** 自动推导的稳定来源；旧工程无此字段时只清理可由现有槽位证明过时的缓存。 */
   generatedBy?: { paradigmId: Id; slotKey: string; variantId?: Id | null }

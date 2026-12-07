@@ -1731,6 +1731,7 @@ function makeTsahun(): void {
   })
   syl.packing = {
     enabled: true,
+    symbolRules: [{ pattern: '[?]', output: '？' }],
     killer: '°',
     letterMap: '',
     marked: '',
@@ -1749,6 +1750,10 @@ function makeTsahun(): void {
 
   // ── 检视器模块：「异体字」用音节文字的字体显示在释义上方，「语用说明」放在最下面 ──
   const glyphOf = (v: string): string => syl.glyphs.find((g) => g.value === v)?.char ?? ''
+  const person = lex.get('lun35')!
+  person.scriptForms[syl.id] = glyphOf('lu')
+  person.scriptFormInflections = [syl.id]
+  person.forms['复数'].scriptForms = { [syl.id]: glyphOf('lu') + '々' }
   const variantChars = createCustomField({ zh: '异体字', en: 'Variant characters' })
   variantChars.kind = 'list'
   variantChars.position = 'beforeSenses'
@@ -1923,6 +1928,18 @@ function makeTsahun(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在「Tsahun 音节文字」下试写半角问号，可看到全角问号。词库里的 lun35「人」用 lu 的字形作为固定写法。语料中 lun35lun35「人们」按复数格位添写重字符 々。悬浮任一字形可查看对应原文。',
+    '',
+    '### 在副本中试验音节拼合',
+    '',
+    '复制 Tsahun 示例，在「Tsahun 音节文字」的字形表保留原有读音，按顺序把六个字形的读音填为 `la/ak`、`lo/kam`、`le/am`、`lu/map`、`li/mip`、`ko/em`。下列拼写用于测试规则。',
+    '',
+    '1. 在音节拼合设置开启从左到右选字，试写 `akamo`。三个字依次采用 `ak`、`am`、`o`。',
+    '',
+    '2. 在复辅音读音中填写 `map mip`。试写 `ump` 和 `imp`，末尾依次用 `map` 或 `mip`，各加一个消音符。',
+    '',
+    '3. 开启优先借本音节元音，在非词首对应中填写 `h=k`。输入 `neh` 应得到 `ne-ke-°`。最后在复辅音前元音对应中填写 `i=e`，再输入 `imp`，得到 `em-pa-°`。',
     '',
     '罗马化把部分数字调放在同一个同时音变组，组内各行都匹配进入该组时的词形。',
     '',

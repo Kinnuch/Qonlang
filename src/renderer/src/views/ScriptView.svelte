@@ -679,7 +679,7 @@
     touch()
   }
   /** 改一项音节拼合设置；第一次改时补齐默认值 */
-  function setPacking(key: string, value: string | boolean): void {
+  function setPacking<K extends keyof ScriptPacking>(key: K, value: ScriptPacking[K]): void {
     if (!script) return
     const cur: ScriptPacking = script.packing ?? {
       enabled: false,
@@ -694,6 +694,15 @@
     }
     script.packing = { ...cur, [key]: value }
     touch()
+  }
+  function validSymbolPattern(pattern: string): boolean {
+    if (!pattern) return true
+    try {
+      new RegExp(pattern, 'u')
+      return true
+    } catch {
+      return false
+    }
   }
   function removeGlyph(g: Glyph): void {
     if (!script) return
@@ -1289,6 +1298,87 @@
             />{t('script.packing.enabled')}</label
           >
           {#if script.packing?.enabled}
+            <div class="col">
+              {#each ['leftToRight', 'borrowSyllableVowel'] as key (key)}
+                {@const setting = key as 'leftToRight' | 'borrowSyllableVowel'}
+                <label class="row check">
+                  <input
+                    type="checkbox"
+                    checked={script.packing?.[setting] ?? false}
+                    onchange={(event) => setPacking(setting, event.currentTarget.checked)}
+                  />{t(`script.packing.${setting}`)}
+                </label>
+              {/each}
+            </div>
+            <label class="field">
+              <span>{t('script.packing.clusterReadings')}</span>
+              <input
+                class="input data"
+                value={script.packing.clusterReadings ?? ''}
+                oninput={(event) => setPacking('clusterReadings', event.currentTarget.value)}
+              />
+            </label>
+            <div class="grid2">
+              {#each ['preclusterVowels', 'noninitialLetterMap'] as key (key)}
+                {@const setting = key as 'preclusterVowels' | 'noninitialLetterMap'}
+                <label class="field">
+                  <span>{t(`script.packing.${setting}`)}</span>
+                  <textarea
+                    class="textarea data"
+                    rows="2"
+                    value={script.packing?.[setting] ?? ''}
+                    oninput={(event) => setPacking(setting, event.currentTarget.value)}
+                  ></textarea>
+                </label>
+              {/each}
+            </div>
+            <div class="field">
+              <span class="small muted">{t('script.packing.symbols')}</span>
+              {#each script.packing.symbolRules ?? [] as rule, index (index)}
+                <div class="row">
+                  <input
+                    class="input data"
+                    value={rule.pattern}
+                    aria-label={t('script.packing.pattern')}
+                    placeholder={t('script.packing.pattern')}
+                    aria-invalid={!validSymbolPattern(rule.pattern)}
+                    oninput={(e) => {
+                      rule.pattern = e.currentTarget.value
+                      touch()
+                    }}
+                  />
+                  <input
+                    class="input data"
+                    style={fontCss(script)}
+                    value={rule.output}
+                    aria-label={t('script.packing.symbolOutput')}
+                    placeholder={t('script.packing.symbolOutput')}
+                    oninput={(e) => {
+                      rule.output = e.currentTarget.value
+                      touch()
+                    }}
+                  />
+                  <button
+                    class="btn icon"
+                    title={t('common.delete')}
+                    aria-label={t('common.delete')}
+                    onclick={() =>
+                      setPacking(
+                        'symbolRules',
+                        (script?.packing?.symbolRules ?? []).filter((_, i) => i !== index)
+                      )}><Trash2 size={14} /></button
+                  >
+                </div>
+              {/each}
+              <button
+                class="btn"
+                onclick={() =>
+                  setPacking('symbolRules', [
+                    ...(script?.packing?.symbolRules ?? []),
+                    { pattern: '', output: '' }
+                  ])}>{t('script.packing.addSymbol')}</button
+              >
+            </div>
             <div class="grid2">
               <label class="field"
                 ><span>{t('script.packing.killer')}</span><input

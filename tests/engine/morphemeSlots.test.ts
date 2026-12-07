@@ -82,6 +82,30 @@ describe('reusable per-lexeme morpheme slots', () => {
       expect(word.forms[slots[0].label]).toBeUndefined()
     }
   )
+  it('retains author-entered slot writing when a failed binding invalidates a generated surface', () => {
+    const { project, language, word, paradigm, slots, prefix } = morphemeSlotsFixture()
+    const ctx = makeContext(project, language),
+      slot = slots[0]
+    deriveForms(ctx, word, paradigm, [slot])
+    const form = word.forms[slot.label]
+    form.scriptForms = { demo: '甲' }
+    form.scriptPrefixes = { demo: { form: 'p', output: '乙' } }
+    delete word.morphemeBindings!['prefix-slot']
+    expect(deriveForms(ctx, word, paradigm, [slot])).toBe(1)
+    expect(word.forms[slot.label]).toMatchObject({
+      surface: '',
+      scriptForms: { demo: '甲' },
+      scriptPrefixes: { demo: { form: 'p', output: '乙' } }
+    })
+    expect(deriveForms(ctx, word, paradigm, [slot])).toBe(0)
+    word.morphemeBindings!['prefix-slot'] = prefix.id
+    expect(deriveForms(ctx, word, paradigm, [slot])).toBe(1)
+    expect(word.forms[slot.label]).toMatchObject({
+      surface: 'pa·mora',
+      scriptForms: { demo: '甲' },
+      scriptPrefixes: { demo: { form: 'p', output: '乙' } }
+    })
+  })
   it.each(['clear binding', 'delete morpheme'] as const)(
     'regenerating after %s removes only stale automatic slot results',
     (change) => {

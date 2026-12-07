@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.2-beta.1 · unreleased
+
+- Syllable packing can map punctuation, spaces and mathematical signs in context. Hovering over each resulting glyph shows its source. An entry can keep its fixed spelling across inflections or use a separate spelling for a particular slot.
+- Spellings can follow the glyphs recorded for a particular sense or inflection slot, including documented variants within a word. A prefix or a specific inflected form can keep its own abbreviated spelling.
+- Syllable packing proceeds from left to right. A registered initial or final consonant cluster can use a CVC glyph followed by a vowel killer. When a consonant needs a borrowed vowel, packing prefers the vowel of its own syllable. Projects can also specify spellings for non-initial segments and mappings for long and short vowels before clusters.
+
 ## 1.2.1 · 2026-12-06
 
 - Lexicon and morphemes now follow the language selected in the language tree. Create a lexeme or morpheme from a search with no results or only a few near matches. Morphemes now have an Other type.

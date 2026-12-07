@@ -89,7 +89,8 @@
   import FormsView from '$lib/ui/FormsView.svelte'
   import LexemeParadigmRows from '$lib/ui/LexemeParadigmRows.svelte'
   import BulkFormRows from '$lib/ui/BulkFormRows.svelte'
-  import { preserveFormAssociations } from '$lib/core/paradigmForms'
+  import { preserveFormAssociations, resetFormSurfaces } from '$lib/core/paradigmForms'
+  import { setFormSurface, setFormScript, setFormPrefix } from '$lib/core/formWriting'
   import { sectionCollapsed, toggleSection } from '$lib/ui/section.svelte'
   import type { FormsLayout } from '$lib/platform/types'
   import { newLexeme } from '$lib/state/newLexeme.svelte'
@@ -787,11 +788,24 @@
       target.senses.push(...filled(other))
       target.tags.push(...other.tags)
       for (const [k, v] of Object.entries(other.stems)) target.stems[k] ??= v
-      for (const [k, v] of Object.entries(other.forms)) target.forms[k] ??= v
+      for (const [k, v] of Object.entries(other.forms)) {
+        const existing = target.forms[k]
+        if (!existing) target.forms[k] = v
+        else if (existing.surface === v.surface) {
+          if (v.scriptForms) existing.scriptForms = { ...v.scriptForms, ...existing.scriptForms }
+          if (v.scriptPrefixes)
+            existing.scriptPrefixes = { ...v.scriptPrefixes, ...existing.scriptPrefixes }
+        }
+      }
       for (const [k, v] of Object.entries(other.pronunciations)) target.pronunciations[k] ??= v
       for (const [k, v] of Object.entries(other.scriptForms ?? {})) {
         if (!target.scriptForms) target.scriptForms = {}
         target.scriptForms[k] ??= v
+      }
+      for (const id of other.scriptFormInflections ?? []) {
+        if (!target.scriptForms[id] || target.scriptForms[id] !== other.scriptForms?.[id]) continue
+        if (!target.scriptFormInflections?.includes(id))
+          (target.scriptFormInflections ??= []).push(id)
       }
       for (const r of other.relations)
         if (!target.relations.some((x) => x.kind === r.kind && x.lexemeId === r.lexemeId))
@@ -1235,12 +1249,17 @@
     const filled = Object.values(l.forms).filter((f) => f.surface.trim()).length
     return t('lexicon.formsCount', { n: String(slotsOf(l).length), filled: String(filled) })
   }
-  /** 连手改过的一起重推：先把槽位上的形式都去掉，再照构形推一遍 */
+  function resetForm(l: Lexeme, keys: string[]): void {
+    const lang = project.languages.find((lg) => lg.id === l.languageId)
+    if (!lang || !paradigmsFor(project, l).length) return
+    resetFormSurfaces(makeContext(project, lang), l, keys)
+    touch(l)
+  }
+  /** 连手改过的一起重推，保留各格另行登记的文字。 */
   function deriveAllForms(l: Lexeme): void {
-    const keys = new Set(slotsOf(l).map((s) => s.key))
-    for (const k of Object.keys(l.forms)) if (keys.has(k)) delete l.forms[k]
-    deriveNow(l)
-    ui.toast(t('lexicon.deriveAllDone', { n: keys.size }))
+    const keys = slotsOf(l).map((s) => s.key)
+    resetForm(l, keys)
+    ui.toast(t('lexicon.deriveAllDone', { n: keys.length }))
   }
   function deriveNow(l: Lexeme): void {
     const lg = project.languages.find((x) => x.id === l.languageId)
@@ -3033,11 +3052,28 @@
                   if (!l.scriptForms) l.scriptForms = {}
                   const v = (e.currentTarget as HTMLInputElement).value
                   if (v) l.scriptForms[sc.id] = v
-                  else delete l.scriptForms[sc.id]
+                  else {
+                    delete l.scriptForms[sc.id]
+                    if (l.scriptFormInflections)
+                      l.scriptFormInflections = l.scriptFormInflections.filter((id) => id !== sc.id)
+                  }
                   touch(l)
                 }}
               />
             </div>
+            {#if sc.packing?.enabled && l.scriptForms?.[sc.id]}
+              <label class="row check">
+                <input
+                  type="checkbox"
+                  checked={l.scriptFormInflections?.includes(sc.id) ?? false}
+                  onchange={(e) => {
+                    const ids = (l.scriptFormInflections ?? []).filter((id) => id !== sc.id)
+                    l.scriptFormInflections = e.currentTarget.checked ? [...ids, sc.id] : ids
+                    touch(l)
+                  }}
+                />{t('script.inflectionGlyph')}
+              </label>
+            {/if}
           {/each}
         </div>
       {/if}
@@ -3090,11 +3126,93 @@
         <button
           class="btn ghost sm"
           onclick={() => {
-            l.forms[''] = { surface: '', derived: false, override: true, trace: [] }
+            l.forms[''] ??= { surface: '', derived: false, override: true, trace: [] }
             touch(l)
           }}><Plus size={14} />{t('lexicon.addForm')}</button
         >
       </div>
+      {#snippet slotScripts(key: string)}
+        {@const form = l.forms[key]}
+        {@const scripts = selLang?.scripts ?? []}
+        {#if form && scripts.length}
+          <details class="slot-scripts" data-slot-scripts={key}>
+            <summary class="small">{t('script.override')}</summary>
+            {#each scripts as sc (sc.id)}
+              {@const prefix = form.scriptPrefixes?.[sc.id]}
+              <label class="slot-script-row">
+                <span class="small muted">{sc.name}</span>
+                <input
+                  class="input scr"
+                  data-slot-script={sc.id}
+                  aria-label={key + ' · ' + sc.name}
+                  value={form.scriptForms?.[sc.id] ?? ''}
+                  placeholder={l.scriptFormInflections?.includes(sc.id)
+                    ? l.scriptForms?.[sc.id]
+                    : ''}
+                  title={t('script.overrideHint')}
+                  style={fontCss(sc)}
+                  dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
+                  disabled={projectState.readOnly}
+                  oninput={(e) => {
+                    setFormScript(form, sc.id, e.currentTarget.value)
+                    touch(l)
+                  }}
+                />
+              </label>
+              {#if sc.packing?.enabled || prefix}
+                <details class="slot-prefix" data-slot-prefix={sc.id}>
+                  <summary class="small">{t('script.slotPrefix')}</summary>
+                  <label class="slot-script-row">
+                    <span class="small muted">{t('script.prefixSurface')}</span>
+                    <input
+                      class="input data"
+                      data-slot-prefix-source={sc.id}
+                      value={prefix?.form ?? ''}
+                      disabled={projectState.readOnly}
+                      oninput={(e) => {
+                        setFormPrefix(form, sc.id, {
+                          form: e.currentTarget.value,
+                          output: prefix?.output ?? ''
+                        })
+                        touch(l)
+                      }}
+                    />
+                  </label>
+                  <label class="slot-script-row">
+                    <span class="small muted">{t('script.override')}</span>
+                    <input
+                      class="input scr"
+                      data-slot-prefix-output={sc.id}
+                      style={fontCss(sc)}
+                      dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
+                      value={prefix?.output ?? ''}
+                      disabled={projectState.readOnly}
+                      oninput={(e) => {
+                        setFormPrefix(form, sc.id, {
+                          form: prefix?.form ?? '',
+                          output: e.currentTarget.value
+                        })
+                        touch(l)
+                      }}
+                    />
+                  </label>
+                  {#if prefix}
+                    <button
+                      class="btn ghost sm"
+                      data-slot-prefix-clear={sc.id}
+                      disabled={projectState.readOnly}
+                      onclick={() => {
+                        setFormPrefix(form, sc.id, { form: '', output: '' })
+                        touch(l)
+                      }}>{t('common.delete')}</button
+                    >
+                  {/if}
+                </details>
+              {/if}
+            {/each}
+          </details>
+        {/if}
+      {/snippet}
       {#if formsFolded}
         <button class="fold-sum small" onclick={() => toggleSection(FORMS_FOLD_EDIT)}
           >{foldedFormsSummary(l)}</button
@@ -3136,12 +3254,7 @@
                         .filter(Boolean)
                         .join('\n')}
                       oninput={(e) => {
-                        l.forms[s.key] = {
-                          surface: (e.currentTarget as HTMLInputElement).value,
-                          derived: false,
-                          override: true,
-                          trace: []
-                        }
+                        setFormSurface(l, s.key, e.currentTarget.value)
                         touch(l)
                       }}
                     />
@@ -3149,13 +3262,11 @@
                       <button
                         class="cell-reset"
                         title={t('lexicon.resetDerived')}
-                        onclick={() => {
-                          delete l.forms[s.key]
-                          deriveNow(l)
-                        }}><RotateCcw size={11} /></button
+                        onclick={() => resetForm(l, [s.key])}><RotateCcw size={11} /></button
                       >
                     {/if}
                   </span>
+                  {@render slotScripts(s.key)}
                 {/if}
               {/snippet}
             </FormsView>
@@ -3172,12 +3283,7 @@
                   value={f?.surface ?? ''}
                   placeholder="—"
                   oninput={(e) => {
-                    l.forms[s.key] = {
-                      surface: (e.currentTarget as HTMLInputElement).value,
-                      derived: false,
-                      override: true,
-                      trace: []
-                    }
+                    setFormSurface(l, s.key, e.currentTarget.value)
                     touch(l)
                   }}
                 />
@@ -3192,15 +3298,13 @@
                   <button
                     class="btn ghost icon sm"
                     title={t('lexicon.resetDerived')}
-                    onclick={() => {
-                      delete l.forms[s.key]
-                      deriveNow(l)
-                    }}><RotateCcw size={13} /></button
+                    onclick={() => resetForm(l, [s.key])}><RotateCcw size={13} /></button
                   >
                 {:else if f}
                   <span class="badge">{t('lexicon.formsDerived')}</span>
                 {/if}
               </div>
+              {@render slotScripts(s.key)}
             {/each}
           {/if}
         {/each}
@@ -3235,6 +3339,7 @@
             }}><X size={14} /></button
           >
         </div>
+        {@render slotScripts(row.key)}
       {/each}
     </div>
 
@@ -3824,6 +3929,28 @@
     border: 0;
     background: none;
     padding: 3px 4px;
+  }
+  .slot-scripts {
+    margin: 2px 4px 6px;
+    min-width: 0;
+  }
+  .slot-scripts summary {
+    cursor: pointer;
+    color: var(--text-2);
+  }
+  .slot-prefix {
+    margin-inline-start: 8px;
+  }
+  .slot-script-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .slot-script-row input {
+    min-width: 5em;
+    flex: 1;
   }
   .input.cell:focus {
     background: var(--bg-elev);

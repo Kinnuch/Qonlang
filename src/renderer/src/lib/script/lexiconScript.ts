@@ -15,7 +15,7 @@ import type {
   Token
 } from '$lib/core/model'
 import { lexemeMatchesGloss } from '$lib/core/glossMatch'
-import { tokenSpans } from '$lib/engine/gloss/tokens'
+import { spanTokens, tokenSpans, tokensMatchText } from '$lib/engine/gloss/tokens'
 import { canonicalG } from '$lib/ipa/equivalence'
 import { SourceText, type SentenceScriptTrace } from './sourceTrace'
 export type { SentenceScriptTrace, ScriptGlyphSpan } from './sourceTrace'
@@ -28,7 +28,8 @@ import {
   scriptSourceText,
   renderScript,
   scriptCacheStamp,
-  scriptCacheValid
+  scriptCacheValid,
+  type FixedScriptWord
 } from './render'
 
 /** 给一个词找词条：语料里有分析的词先看分析，别的交给它 */
@@ -302,6 +303,181 @@ function tokenScript(
   return null
 }
 
+/** 只在词条指定了文字的项目中查固定写法。拼写和已登记的屈折形须保留附加符。 */
+const inflectionScripts = new WeakMap<Lexeme[], { stamp: number; ids: Set<Id> }>()
+const fixedKey = (value: string): string => canonicalG(value.normalize('NFC').toLowerCase())
+
+/** 比较正规化写法，同时返回原文的 UTF-16 长度；悬浮位置以原文计。 */
+function prefixLength(text: string, form: string): number {
+  const wanted = fixedKey(form)
+  if (!wanted) return 0
+  const usual = text.slice(0, form.length)
+  if (fixedKey(usual) === wanted && !/^\p{M}/u.test(text.slice(usual.length))) return usual.length
+  let length = 0
+  for (const cluster of text.matchAll(/\P{M}\p{M}*|\p{M}+/gu)) {
+    length += cluster[0].length
+    if (fixedKey(text.slice(0, length)) === wanted) return length
+  }
+  return 0
+}
+
+/** 按顺序核准整词分段后，才使用已确认语素明确链接的词条。界符单独走文字规则。 */
+function linkedMorphRanges(
+  index: LexiconIndex,
+  languageId: Id,
+  scriptId: Id,
+  text: string,
+  start: number,
+  analysis: Analysis
+): FixedScriptWord[] {
+  if (analysis.morphs.length < 2 || !analysis.morphs.some((m) => m.lexemeId)) return []
+  const ranges: FixedScriptWord[] = []
+  let at = 0
+  for (const morph of analysis.morphs) {
+    // 标注用的边界（如前缀末尾的连字符）和句内的分隔符均不属于固定字形。
+    const form = trimMarks(morph.form)
+    if (!form) continue
+    const boundary = text.slice(at).match(/^[\p{P}\p{S}]+/u)?.[0] ?? ''
+    if (!prefixLength(text.slice(at), form)) at += boundary.length
+    const length = prefixLength(text.slice(at), form)
+    if (!length) return []
+    const entry = morph.lexemeId ? index.byId.get(morph.lexemeId) : undefined
+    const output =
+      entry?.languageId === languageId && entry.scriptFormInflections?.includes(scriptId)
+        ? entry.scriptForms?.[scriptId]
+        : undefined
+    if (output)
+      ranges.push({
+        start: start + at,
+        end: start + at + length,
+        form: text.slice(at, at + length),
+        output
+      })
+    at += length
+  }
+  return /^[\p{P}\p{S}]*$/u.test(text.slice(at)) ? ranges : []
+}
+
+function fixedScriptWords(
+  project: Project,
+  lang: Language,
+  script: Script,
+  text: string,
+  tokens: readonly Token[]
+): FixedScriptWord[] {
+  let enabled = inflectionScripts.get(project.lexemes)
+  if (!enabled || !scriptCacheValid(enabled.stamp)) {
+    const ids = new Set<Id>()
+    for (const lexeme of project.lexemes) {
+      for (const id of lexeme.scriptFormInflections ?? []) if (lexeme.scriptForms?.[id]) ids.add(id)
+      for (const form of Object.values(lexeme.forms ?? {})) {
+        for (const [id, value] of Object.entries(form.scriptForms ?? {})) if (value) ids.add(id)
+        for (const [id, prefix] of Object.entries(form.scriptPrefixes ?? {}))
+          if (prefix?.form && prefix.output) ids.add(id)
+      }
+    }
+    enabled = { stamp: scriptCacheStamp(), ids }
+    inflectionScripts.set(project.lexemes, enabled)
+  }
+  if (!enabled.ids.has(script.id)) return []
+  const index = lexiconIndex(project)
+  const opts = {
+    mode: project.settings.tokenizer,
+    pattern: project.settings.tokenizerPattern,
+    letters: index.letters + (project.settings.tokenizerLetters ?? '')
+  }
+  const surfaces = tokens.map((t) => t.surface)
+  const aligned = tokensMatchText(text, surfaces, opts)
+  const ranges: FixedScriptWord[] = []
+  let offset = 0
+  for (const span of spanTokens(text, surfaces, opts)) {
+    const start = offset
+    offset += span.text.length
+    if (!span.word) continue
+    const surface = fixedKey(span.text)
+    const candidates = lexemesByWord(index, lang.id, span.text).filter(
+      (l) =>
+        fixedKey(l.lemma) === surface ||
+        Object.values(l.forms ?? {}).some((f) => fixedKey(f.surface) === surface)
+    )
+    const token = aligned ? tokens[span.at] : undefined
+    const analysis = token?.analyses[token.chosen]
+    const choice =
+      analysis?.lexemeId ?? (analysis?.morphs.length === 1 ? analysis.morphs[0].lexemeId : null)
+    const entry =
+      token?.confirmed && token.surface === span.text && choice
+        ? candidates.find((l) => l.id === choice)
+        : candidates.length === 1 && (!choice || candidates[0].id === choice)
+          ? candidates[0]
+          : undefined
+    if (entry) {
+      const fallback = entry.scriptFormInflections?.includes(script.id)
+        ? entry.scriptForms?.[script.id]
+        : undefined
+      const forms = Object.entries(entry.forms ?? {}).filter(
+        ([, f]) => fixedKey(f.surface) === surface
+      )
+      const known =
+        token?.confirmed && choice === entry.id && analysis?.slot
+          ? forms.find(([slot]) => slot === analysis.slot)
+          : undefined
+      const options = (known ? [known] : forms).map(([, f]) => {
+        const whole = f.scriptForms?.[script.id]
+        if (whole) return { length: span.text.length, output: whole }
+        const prefix = f.scriptPrefixes?.[script.id]
+        const length = prefix?.form ? prefixLength(span.text, prefix.form) : 0
+        if (length && prefix?.output) return { length, output: prefix.output }
+        return { length: span.text.length, output: fallback }
+      })
+      if (!options.length) options.push({ length: span.text.length, output: fallback })
+      const first = options[0]
+      if (options.some((o) => o.length !== first.length || o.output !== first.output)) continue
+      if (first.output) {
+        ranges.push({
+          start,
+          end: start + first.length,
+          form: span.text.slice(0, first.length),
+          output: first.output
+        })
+        if (first.length === span.text.length) continue
+      }
+    }
+    if (token?.confirmed && token.surface === span.text && analysis) {
+      const end = ranges.at(-1)?.end ?? 0
+      ranges.push(
+        ...linkedMorphRanges(index, lang.id, script.id, span.text, start, analysis).filter(
+          (r) => r.start >= end
+        )
+      )
+    }
+  }
+  return ranges
+}
+
+function fixedWordTrace(
+  lang: Language,
+  script: Script,
+  text: string,
+  ranges: readonly FixedScriptWord[]
+): SourceText {
+  const source = SourceText.original(text)
+  if (script.packing?.enabled || !ranges.length) return traceScript(lang, script, source, ranges)
+  const parts: SourceText[] = []
+  let cursor = 0
+  for (const word of ranges) {
+    parts.push(traceScript(lang, script, source.slice(cursor, word.start)))
+    parts.push(
+      SourceText.fixed(word.output, {
+        kind: 'word',
+        sourceRanges: [{ start: word.start, end: word.end }]
+      })
+    )
+    cursor = word.end
+  }
+  parts.push(traceScript(lang, script, source.slice(cursor)))
+  return SourceText.join(parts)
+}
+
 /** 一段文字（带语料的分词结果就一起给）按词查词库写成这套文字 */
 function viaLexicon(
   project: Project,
@@ -369,10 +545,15 @@ export function textScript(
   lookup?: WordLookup
 ): string {
   if (!text) return ''
-  const output = writesFromLexicon(script)
-    ? viaLexicon(project, lang, script, text, tokens, lookup)
-    : renderScript(lang, script, text)
-  return scriptSpacing(project, output)
+  if (writesFromLexicon(script))
+    return scriptSpacing(project, viaLexicon(project, lang, script, text, tokens, lookup))
+  const ranges = fixedScriptWords(project, lang, script, text, tokens)
+  return scriptSpacing(
+    project,
+    ranges.length
+      ? fixedWordTrace(lang, script, text, ranges).text
+      : renderScript(lang, script, text)
+  )
 }
 
 function isVisible(
@@ -438,7 +619,10 @@ export function traceSentenceScript(
     const parts: SourceText[] = []
     viaLexicon(project, lang, script, s.text, s.tokens, lookup, parts)
     trace = SourceText.join(parts)
-  } else trace = traceScript(lang, script, SourceText.original(s.text))
+  } else {
+    const ranges = fixedScriptWords(project, lang, script, s.text, s.tokens)
+    trace = fixedWordTrace(lang, script, s.text, ranges)
+  }
   if (project.settings.scriptShowSpaces === false)
     trace = trace.filter((ch) => !!scriptSpacing(project, ch))
   return trace.result()

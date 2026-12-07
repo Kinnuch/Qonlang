@@ -1,3 +1,4 @@
+import { setFormScript, setFormPrefix, setFormSurface } from '$lib/core/formWriting'
 import { describe, expect, it } from 'vitest'
 import { createLexeme, createProject } from '$lib/core/factory'
 import type { InflectedForm, Paradigm } from '$lib/core/model'
@@ -21,6 +22,7 @@ import {
   applyFormPlans,
   formRowOptions,
   planParadigmDerivation,
+  resetFormSurfaces,
   preserveFormAssociations,
   slotOrigin,
   updateFormRows
@@ -104,6 +106,38 @@ const stored = (surface: string): InflectedForm => ({
 })
 
 describe('multiple defaults, stable form rows and derivation retention', () => {
+  it('preserves independently editable slot spellings across surface edits, resets and regenerated plans', () => {
+    const { project, first, word, ctx } = fixture()
+    deriveLexemeForms(ctx, word)
+    const key = lexemeSlots(project, word)[1].key
+    setFormScript(word.forms[key], 'grid', 'XY')
+    setFormScript(word.forms[key], 'other', 'Z')
+    setFormPrefix(word.forms[key], 'grid', { form: 'p', output: 'X' })
+    setFormSurface(word, key, 'pasta')
+    expect(word.forms[key]).toMatchObject({
+      surface: 'pasta',
+      scriptForms: { grid: 'XY', other: 'Z' },
+      scriptPrefixes: { grid: { form: 'p', output: 'X' } }
+    })
+    resetFormSurfaces(ctx, word, [key])
+    expect(word.forms[key]).toMatchObject({
+      surface: 'pas',
+      derived: true,
+      scriptForms: { grid: 'XY' },
+      scriptPrefixes: { grid: { form: 'p', output: 'X' } }
+    })
+    for (const mode of ['preserve-all', 'replace-matching', 'replace-all'] as const) {
+      const plan = planParadigmDerivation(ctx, word, first, mode)!
+      expect(plan.forms[key].scriptPrefixes).toEqual({ grid: { form: 'p', output: 'X' } })
+      expect(plan.forms[key].scriptPrefixes?.grid).not.toBe(word.forms[key].scriptPrefixes?.grid)
+    }
+    setFormScript(word.forms[key], 'grid', '')
+    expect(word.forms[key].scriptForms).toEqual({ other: 'Z' })
+    setFormPrefix(word.forms[key], 'grid', { form: '', output: '' })
+    expect(word.forms[key].scriptPrefixes).toBeUndefined()
+    setFormScript(word.forms[key], 'other', '')
+    expect(word.forms[key].scriptForms).toBeUndefined()
+  })
   it('keeps legacy one-default semantics, supports explicit no-default, and separates display order from keys', () => {
     const { project, pos, word } = fixture()
     expect(paradigmsFor(project, word).map((lp) => lp.paradigm.id)).toEqual(['first'])
