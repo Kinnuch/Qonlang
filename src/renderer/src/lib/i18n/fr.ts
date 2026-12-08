@@ -3311,7 +3311,7 @@ export default {
       moved: 'Phrases déplacées.',
       move: 'Déplacer vers un dossier'
     },
-    textSize: 'Taille du texte des exemples',
+    textSize: 'Taille du texte du corpus',
     textSizeHint:
       'Ajuste les écritures, le texte original, les morphèmes, les gloses et les traductions des exemples du corpus et du lexique. 100 % conserve les tailles initiales, sans modifier les exports.',
     resetTextSize: 'Rétablir 100 %',
@@ -3520,6 +3520,11 @@ export default {
   skin: {
     fontSizesHint:
       '100 % conserve la taille initiale. Vide : le texte du corpus et les écritures suivent les données linguistiques, les traductions l’interface, les gloses le monospace. Chaque écriture peut remplacer ce choix. Seul l’affichage change, pas les projets ni les exports.',
+    boldCorpusOriginal: 'Mettre le texte original du corpus en gras',
+    corpusBoldMode: 'Style du gras',
+    corpusBoldAuto: 'Automatique',
+    corpusBoldCustom: 'Police grasse personnalisée',
+    corpusBoldFont: 'Police grasse',
     exampleSizeHint:
       'Ajustez ensemble les lignes des exemples du corpus et du lexique, puis chaque rôle ci-dessous. Le pourcentage existant est conservé.',
     fontSizeFor: 'Taille de {name} (%)',

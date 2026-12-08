@@ -16,6 +16,6 @@ export function addTypographyExample(project: Project): void {
   }
   const about = project.docs.find((doc) => doc.title === '关于这个示例')!
   const note =
-    '在「文字」的「Aelith 刻文」中试写 ka↑↓。箭头分别映射为上点和下线，附在同一个基字上。调整 ᚲ、ᚨ 的字偶距可与整套文字的字间距比较。在文档的编辑或预览区选中 ilen，即可查看词卡。'
+    '在「文字」的「Aelith 刻文」中试写 ka↑↓。箭头分别映射为上点和下线，附在同一个基字上。调整 ᚲ、ᚨ 的字偶距可与整套文字的字间距比较。在文档的编辑或预览区选中 ilen，即可查看词卡。打开「主题 → 字体」，还可以对照同一句语料的自动加粗、自定义粗体和常规字重。'
   if (!about.markdown.includes(note)) about.markdown += '\n\n' + note
 }

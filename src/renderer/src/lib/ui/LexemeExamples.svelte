@@ -218,8 +218,9 @@
     border-color: var(--accent);
   }
   .ex .text {
-    font-weight: 600;
-    font-family: var(--font-corpus-text);
+    font-family: var(--corpus-source-font, var(--font-corpus-text));
+    font-weight: var(--corpus-source-weight, 600);
+    font-synthesis-weight: var(--corpus-source-synthesis, auto);
     font-size: calc(14px * var(--corpus-text-scale, 1));
   }
   .ex .tr {

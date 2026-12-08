@@ -1,17 +1,16 @@
 # Changelog
 
-## 1.2.2-beta.2 · Local test build
+## 1.2.2 · 2026-12-08
 
-- Set a glyph as an above, below, overlay, left or right mark and adjust its horizontal and vertical offsets. Mapped output uses the same placement; copied text retains its original characters and order.
-- Set tracking for each script and adjust kerning for specific adjacent pairs. Project settings also include a reading line-height control.
-- Select text in the document editor or preview to open a word card. This also works on both sides of split view. The General setting can turn document lookup off; corpus hover cards remain available.
-- The Aelith example includes a mark placement and kerning exercise. The syllabic-script and inflected-form writing features from the previous test build are included.
-
-## 1.2.2-beta.1 · unreleased
-
-- Syllable packing can map punctuation, spaces and mathematical signs in context. Hovering over each resulting glyph shows its source. An entry can keep its fixed spelling across inflections or use a separate spelling for a particular slot.
-- Spellings can follow the glyphs recorded for a particular sense or inflection slot, including documented variants within a word. A prefix or a specific inflected form can keep its own abbreviated spelling.
-- Syllable packing proceeds from left to right. A registered initial or final consonant cluster can use a CVC glyph followed by a vowel killer. When a consonant needs a borrowed vowel, packing prefers the vowel of its own syllable. Projects can also specify spellings for non-initial segments and mappings for long and short vowels before clusters.
+- Attach script glyphs above, below, to the left or right of the preceding base, or overlay them on it. Adjust each mark horizontally or vertically in em. A base can carry several marks. Mapping and syllabic output use the same layout, and copying preserves the underlying character sequence.
+- Set default letter spacing per script and tune kerning for specific adjacent pairs. Letter spacing and kerning are always visible at the bottom of the script inspector. Marks stay attached to their base when spacing is applied.
+- Project settings now include a text line-height multiplier for scripts, corpus text, phrases and document text. Leave it blank to restore the original layout. Dictionary and interlinear HTML, document HTML, print and PDF also use the project line height.
+- In Theme → Fonts, Example text size has been renamed Corpus text size. Original corpus text uses automatic bold by default. You can select a custom bold font or turn bold off to show regular text and hide the bold mode and font controls.
+- Select a word with the mouse or keyboard in the document editor, preview or either split pane to see its word card. This can be turned off in General settings. Corpus hover cards are still available.
+- Syllabic scripts can map punctuation, boundaries, spaces and mathematical symbols in input order. A rule can output a glyph or omit a symbol. Corpus output retains its link to the original text.
+- Syllabic packing can select glyphs from left to right starting at the current segment. At explicitly marked word edges, consonant clusters can use a registered CVC glyph with a vowel killer. Split spellings can borrow the vowel of the same syllable. Projects can also configure non-initial segments and vowel readings before clusters.
+- An entry can reuse a fixed spelling for inflected forms in a particular script, or use a whole-form or initial spelling for a specific slot. Edit or clear slot spellings in the list, table, tree or custom slots. Regenerating a form keeps its handwritten spelling attached to its slot.
+- The public examples and Chinese and English guides have been updated. Try `ka↑↓` in Aelith to see two marks on one base and pair spacing. Tsahun includes exercises on symbol mapping, consonant clusters and written forms.
 
 ## 1.2.1 · 2026-12-06
 

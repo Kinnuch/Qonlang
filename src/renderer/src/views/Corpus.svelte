@@ -2444,8 +2444,9 @@
   }
   .surface {
     font-size: calc(19px * var(--corpus-text-scale, 1));
-    font-weight: 600;
-    font-family: var(--font-corpus-text);
+    font-family: var(--corpus-source-font, var(--font-corpus-text));
+    font-weight: var(--corpus-source-weight, 600);
+    font-synthesis-weight: var(--corpus-source-synthesis, auto);
   }
   .tok .m,
   .words,
@@ -2565,9 +2566,10 @@
     box-shadow: 0 0 0 3px var(--accent-soft);
   }
   .text {
-    font-family: var(--font-corpus-text);
+    font-family: var(--corpus-source-font, var(--font-corpus-text));
+    font-weight: var(--corpus-source-weight, 600);
+    font-synthesis-weight: var(--corpus-source-synthesis, auto);
     font-size: calc(17px * var(--corpus-text-scale, 1));
-    font-weight: 600;
   }
   .scr {
     font-size: calc(22px * var(--corpus-text-scale, 1));

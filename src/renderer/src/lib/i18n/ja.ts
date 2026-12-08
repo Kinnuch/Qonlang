@@ -3214,7 +3214,7 @@ export default {
       moved: '例文を移動しました。',
       move: 'フォルダーに移動'
     },
-    textSize: '例文の文字サイズ',
+    textSize: 'コーパスの文字サイズ',
     textSizeHint:
       'コーパスと語彙の例文にある文字表記、原文、形態素分割、グロス、訳文をまとめて拡大・縮小します。100% は元のサイズで、書き出し結果は変わりません。',
     resetTextSize: '100% に戻す',
@@ -3410,6 +3410,11 @@ export default {
   skin: {
     fontSizesHint:
       '100% は元のサイズです。空欄の場合、原文と文字は言語データ、訳文はUI、グロスは等幅のサイズを継承します。各文字体系で上書きできます。表示のみが変わり、プロジェクトや書き出しは変わりません。',
+    boldCorpusOriginal: 'コーパスの原文を太字にする',
+    corpusBoldMode: '太字の設定',
+    corpusBoldAuto: '自動',
+    corpusBoldCustom: '太字フォントを指定',
+    corpusBoldFont: '太字フォント',
     exampleSizeHint:
       'コーパスと語彙の例文の全行をまとめて調整し、下で役割別に調整します。既存の例文の倍率は保持されます。',
     fontSizeFor: '{name}のサイズ（%）',

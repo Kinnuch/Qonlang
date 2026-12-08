@@ -59,8 +59,8 @@
   }
 </script>
 
-<details class="spacing" data-script-spacing>
-  <summary>{t('script.textSpacing')}</summary>
+<fieldset class="spacing" data-script-spacing>
+  <legend>{t('script.textSpacing')}</legend>
   <div class="field">
     <label for={uid + '-tracking'}
       >{t('script.letterSpacing')} <HelpDot tip={t('script.letterSpacingHint')} /></label
@@ -91,115 +91,118 @@
       }}
     />
   </div>
-  <span class="small muted"
-    >{t('script.pairKerning')} <HelpDot tip={t('script.pairKerningHint')} /></span
-  >
-  <div class="pairs">
-    <span class="tiny muted">{t('script.pairFirst')}</span>
-    <span class="tiny muted">{t('script.pairSecond')}</span>
-    <span class="tiny muted">{t('script.pairAmount')}</span><span></span>
-    {#each pairs as pair (JSON.stringify([pair.left, pair.right]))}
-      <span class="glyph" style={glyphFont}>{pair.left}</span><span class="glyph" style={glyphFont}
-        >{pair.right}</span
-      >
+  <div class="field">
+    <span class="small muted"
+      >{t('script.pairKerning')} <HelpDot tip={t('script.pairKerningHint')} /></span
+    >
+    <div class="pairs">
+      <span class="small muted">{t('script.pairFirst')}</span>
+      <span class="small muted">{t('script.pairSecond')}</span>
+      <span class="small muted">{t('script.pairAmount')}</span><span></span>
+      {#each pairs as pair (JSON.stringify([pair.left, pair.right]))}
+        <span class="glyph" style={glyphFont}>{pair.left}</span><span
+          class="glyph"
+          style={glyphFont}>{pair.right}</span
+        >
+        <input
+          class="input"
+          data-kerning-value
+          type="number"
+          min={GLYPH_GAP_MIN}
+          max={GLYPH_GAP_MAX}
+          step="0.01"
+          value={pair.adjustment}
+          aria-label={t('script.pairAmount')}
+          disabled={readOnly}
+          onchange={(e) => {
+            if (readOnly) return
+            const n = e.currentTarget.valueAsNumber
+            if (!validGlyphGap(n)) {
+              e.currentTarget.value = String(pair.adjustment)
+              return
+            }
+            setScriptKerning(script, pair.left, pair.right, n)
+            onchange()
+          }}
+        />
+        <button
+          class="btn icon ghost sm"
+          aria-label={t('common.delete')}
+          title={t('common.delete')}
+          disabled={readOnly}
+          onclick={() => {
+            setScriptKerning(script, pair.left, pair.right, 0)
+            onchange()
+          }}><X size={14} /></button
+        >
+      {/each}
       <input
         class="input"
-        data-kerning-value
+        data-kerning-first
+        style={glyphFont}
+        list={uid + '-glyphs'}
+        bind:value={left}
+        aria-label={t('script.pairFirst')}
+        disabled={readOnly}
+        onfocus={() => (choosing = 'left')}
+        onblur={() => (choosing = null)}
+      />
+      <input
+        class="input"
+        data-kerning-second
+        style={glyphFont}
+        list={uid + '-glyphs'}
+        bind:value={right}
+        aria-label={t('script.pairSecond')}
+        disabled={readOnly}
+        onfocus={() => (choosing = 'right')}
+        onblur={() => (choosing = null)}
+      />
+      <input
+        class="input"
+        data-kerning-amount
         type="number"
         min={GLYPH_GAP_MIN}
         max={GLYPH_GAP_MAX}
         step="0.01"
-        value={pair.adjustment}
+        bind:value={amount}
         aria-label={t('script.pairAmount')}
+        placeholder="−0.05"
         disabled={readOnly}
-        onchange={(e) => {
-          if (readOnly) return
-          const n = e.currentTarget.valueAsNumber
-          if (!validGlyphGap(n)) {
-            e.currentTarget.value = String(pair.adjustment)
-            return
-          }
-          setScriptKerning(script, pair.left, pair.right, n)
-          onchange()
-        }}
       />
       <button
         class="btn icon ghost sm"
-        aria-label={t('common.delete')}
-        title={t('common.delete')}
-        disabled={readOnly}
-        onclick={() => {
-          setScriptKerning(script, pair.left, pair.right, 0)
-          onchange()
-        }}><X size={14} /></button
+        data-add-kerning
+        aria-label={t('script.savePair')}
+        title={t('script.savePair')}
+        disabled={!ready}
+        onclick={save}><Plus size={15} /></button
       >
-    {/each}
-    <input
-      class="input"
-      data-kerning-first
-      style={glyphFont}
-      list={uid + '-glyphs'}
-      bind:value={left}
-      aria-label={t('script.pairFirst')}
-      disabled={readOnly}
-      onfocus={() => (choosing = 'left')}
-      onblur={() => (choosing = null)}
-    />
-    <input
-      class="input"
-      data-kerning-second
-      style={glyphFont}
-      list={uid + '-glyphs'}
-      bind:value={right}
-      aria-label={t('script.pairSecond')}
-      disabled={readOnly}
-      onfocus={() => (choosing = 'right')}
-      onblur={() => (choosing = null)}
-    />
-    <input
-      class="input"
-      data-kerning-amount
-      type="number"
-      min={GLYPH_GAP_MIN}
-      max={GLYPH_GAP_MAX}
-      step="0.01"
-      bind:value={amount}
-      aria-label={t('script.pairAmount')}
-      placeholder="−0.05"
-      disabled={readOnly}
-    />
-    <button
-      class="btn icon ghost sm"
-      data-add-kerning
-      aria-label={t('script.savePair')}
-      title={t('script.savePair')}
-      disabled={!ready}
-      onclick={save}><Plus size={15} /></button
-    >
+    </div>
   </div>
   <datalist id={uid + '-glyphs'}
     >{#each choices as g (g.id)}<option value={g.char}
         >{[g.name, g.value].filter(Boolean).join(' · ')}</option
       >{/each}</datalist
   >
-</details>
+</fieldset>
 
 <style>
   .spacing {
-    border-block: 1px solid var(--border);
-    padding-block: 8px;
-    margin-block: 8px;
+    min-inline-size: 0;
+    margin: 12px 0 0;
+    padding: 0;
+    border: 0;
   }
-  summary {
-    cursor: pointer;
-    font-weight: 600;
-  }
-  .field {
-    margin-block: 8px;
+  legend {
+    margin-block-end: 4px;
+    padding: 0;
+    font-size: 12px;
+    color: var(--text-2);
   }
   .pairs {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(4.5em, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(5.25em, 1.15fr) auto;
     gap: 4px;
     align-items: center;
   }

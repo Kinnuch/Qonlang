@@ -4,6 +4,7 @@
  */
 import {
   BACKGROUND_FITS,
+  corpusBoldSettings,
   DEFAULT_BACKGROUND,
   EMPTY_FONTS,
   FONT_VARS,
@@ -88,6 +89,7 @@ export function exportSkinFile(
       light: strMap(skin.light, (k) => VAR_NAMES.has(k)),
       dark: strMap(skin.dark, (k) => VAR_NAMES.has(k)),
       fonts: { ...EMPTY_FONTS, ...strMap(skin.fonts, (k) => SLOTS.includes(k as FontSlot)) },
+      ...(skin.corpusBold ? { corpusBold: corpusBoldSettings(skin.corpusBold) } : {}),
       scriptFonts: strMap(skin.scriptFonts),
       fontSizes: fontSizeMap(skin.fontSizes, true),
       scriptFontSizes: fontSizeMap(skin.scriptFontSizes),
@@ -120,6 +122,9 @@ export function parseSkinFile(text: string): SkinParse {
       light: strMap(src.light, (k) => VAR_NAMES.has(k)),
       dark: strMap(src.dark, (k) => VAR_NAMES.has(k)),
       fonts: { ...EMPTY_FONTS, ...strMap(src.fonts, (k) => SLOTS.includes(k as FontSlot)) },
+      ...(src.corpusBold && typeof src.corpusBold === 'object'
+        ? { corpusBold: corpusBoldSettings(src.corpusBold) }
+        : {}),
       scriptFonts: strMap(src.scriptFonts),
       fontSizes: fontSizeMap(src.fontSizes, true),
       scriptFontSizes: fontSizeMap(src.scriptFontSizes),

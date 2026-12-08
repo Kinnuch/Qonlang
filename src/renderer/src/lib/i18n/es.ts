@@ -3300,7 +3300,7 @@ export default {
       moved: 'Oraciones movidas.',
       move: 'Mover a carpeta'
     },
-    textSize: 'Tamaño del texto de los ejemplos',
+    textSize: 'Tamaño del texto del corpus',
     textSizeHint:
       'Ajusta las escrituras, el texto original, los morfemas, las glosas y las traducciones de los ejemplos del corpus y del léxico. El 100 % conserva los tamaños originales; las exportaciones no cambian.',
     resetTextSize: 'Restablecer al 100 %',
@@ -3506,6 +3506,11 @@ export default {
   skin: {
     fontSizesHint:
       'El 100 % conserva el tamaño original. Un campo vacío hereda: original y escrituras de datos lingüísticos, traducciones de interfaz y glosas de monoespacio. Cada escritura puede tener su propio valor. Solo cambia la visualización, no el proyecto ni la exportación.',
+    boldCorpusOriginal: 'Mostrar en negrita el texto original del corpus',
+    corpusBoldMode: 'Estilo de negrita',
+    corpusBoldAuto: 'Automático',
+    corpusBoldCustom: 'Fuente de negrita personalizada',
+    corpusBoldFont: 'Fuente en negrita',
     exampleSizeHint:
       'Ajusta juntas las líneas de los ejemplos del corpus y del léxico y luego cada función. Se conserva el porcentaje existente.',
     fontSizeFor: 'Tamaño de {name} (%)',

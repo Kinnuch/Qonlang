@@ -1,4 +1,4 @@
-import { FONT_VARS, SKIN_EXTRA_VARS, SKIN_VARS, type Skin } from './presets'
+import { corpusBoldSettings, FONT_VARS, SKIN_EXTRA_VARS, SKIN_VARS, type Skin } from './presets'
 import { scriptFontVar } from '$lib/script/fonts'
 import {
   FONT_SCALE_VARS,
@@ -24,6 +24,17 @@ export function applySkin(skin: Skin, theme: 'light' | 'dark'): void {
   for (const [slot, name] of Object.entries(FONT_VARS) as [keyof Skin['fonts'], string][]) {
     const v = skin.fonts?.[slot]
     if (v && v.trim()) st.setProperty(name, v)
+  }
+  const bold = corpusBoldSettings(skin.corpusBold)
+  const custom = bold.enabled && bold.mode === 'custom' && bold.font
+  st.setProperty('--corpus-source-weight', bold.enabled ? '600' : '400')
+  if (custom) {
+    st.setProperty('--corpus-source-font', `${quoteFamily(bold.font)}, var(--font-corpus-text)`)
+    // 专门的粗体文件可能只登记了一个字面，保留它的笔画，避免浏览器再合成一层粗体。
+    st.setProperty('--corpus-source-synthesis', 'none')
+  } else {
+    st.removeProperty('--corpus-source-font')
+    st.removeProperty('--corpus-source-synthesis')
   }
   for (const slot of FONT_SIZE_SLOTS)
     st.setProperty(FONT_SCALE_VARS[slot], String(fontSize(skin, slot) / 100))

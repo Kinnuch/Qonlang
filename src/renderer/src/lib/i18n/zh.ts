@@ -3094,7 +3094,7 @@ export default {
       moved: '已移动例句。',
       move: '移动到文件夹'
     },
-    textSize: '例句文字大小',
+    textSize: '语料文字大小',
     textSizeHint:
       '同时调整语料和词条附例中的文字写法、原文、语素切分、gloss 与译文；100% 为原来的字号，不改变导出结果。',
     resetTextSize: '恢复 100%',
@@ -3287,6 +3287,11 @@ export default {
   skin: {
     fontSizesHint:
       '字号以原来的大小为 100%。留空时，语料原文与自定义文字跟随语言数据，译文跟随界面，gloss 跟随等宽；每套文字可单独覆盖。仅改变显示，不改变项目内容或导出。',
+    boldCorpusOriginal: '加粗语料原文',
+    corpusBoldMode: '加粗方式',
+    corpusBoldAuto: '自动',
+    corpusBoldCustom: '自定义粗体',
+    corpusBoldFont: '粗体字体',
     exampleSizeHint:
       '整体调整语料与词条附例的各行，再按下面的角色分别调整；原来的例句比例会继续保留。',
     fontSizeFor: '{name}字号（百分比）',

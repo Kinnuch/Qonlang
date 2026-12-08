@@ -2,6 +2,8 @@
 import { describe, it, expect } from 'vitest'
 import { exportSkinFile, parseSkinFile, SKIN_FILE_MARK } from '$lib/skin/transfer'
 import {
+  DEFAULT_SKIN,
+  corpusBoldSettings,
   FONT_CATALOG,
   fontSample,
   FONT_SAMPLE_CJK,
@@ -116,5 +118,27 @@ describe('字体库的预览文字', () => {
     for (const f of FONT_CATALOG)
       if (f.tags.includes('script') || f.tags.includes('symbols'))
         expect(fontSample(f), f.family).not.toBe('')
+  })
+})
+
+describe('语料原文加粗', () => {
+  it('旧主题默认自动加粗；无效的外部值采用兼容默认值', () => {
+    expect(corpusBoldSettings(undefined)).toEqual({ enabled: true, mode: 'auto', font: '' })
+    const old = parseSkinFile(JSON.stringify({ qonlangSkin: 1, skin: {} }))
+    expect(old.ok && corpusBoldSettings(old.skin.corpusBold).enabled).toBe(true)
+    expect(corpusBoldSettings({ enabled: 'false', mode: 'unknown', font: 23 })).toEqual({
+      enabled: true,
+      mode: 'auto',
+      font: ''
+    })
+  })
+  it('导入导出保留开关、方式和字体，关闭后的自定义选择也保留', () => {
+    for (const enabled of [true, false]) {
+      const corpusBold = { enabled, mode: 'custom' as const, font: 'Custom Bold' }
+      const read = parseSkinFile(
+        exportSkinFile({ ...DEFAULT_SKIN, corpusBold }, { name: 'QA bold', withBackground: false })
+      )
+      expect(read.ok && read.skin.corpusBold).toEqual(corpusBold)
+    }
   })
 })

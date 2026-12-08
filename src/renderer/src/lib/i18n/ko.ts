@@ -3212,7 +3212,7 @@ export default {
       moved: '예문을 옮겼습니다.',
       move: '폴더로 이동'
     },
-    textSize: '예문 글자 크기',
+    textSize: '말뭉치 글자 크기',
     textSizeHint:
       '말뭉치와 어휘 예문의 문자 표기, 원문, 형태소, 글로스와 번역문 크기를 함께 조절합니다. 100%가 기존 크기이며 내보내기 결과는 바뀌지 않습니다.',
     resetTextSize: '100%로 복원',
@@ -3410,6 +3410,11 @@ export default {
   skin: {
     fontSizesHint:
       '100%는 기존 크기입니다. 비워 두면 원문과 문자는 언어 데이터, 번역은 인터페이스, 글로스는 고정폭 크기를 따릅니다. 문자별로 따로 지정할 수 있습니다. 표시만 바뀌며 프로젝트와 내보내기는 그대로입니다.',
+    boldCorpusOriginal: '말뭉치 원문 굵게 표시',
+    corpusBoldMode: '굵게 표시하는 방법',
+    corpusBoldAuto: '자동',
+    corpusBoldCustom: '사용자 지정 굵은 글꼴',
+    corpusBoldFont: '굵은 글꼴',
     exampleSizeHint:
       '말뭉치와 어휘 예문의 모든 줄을 함께 조절한 후 아래에서 역할별 크기를 조절합니다. 기존 예문 비율은 유지됩니다.',
     fontSizeFor: '{name} 크기(백분율)',

@@ -3268,7 +3268,7 @@ const en: Dict = {
       moved: 'Sentences moved.',
       move: 'Move to folder'
     },
-    textSize: 'Example text size',
+    textSize: 'Corpus text size',
     textSizeHint:
       'Scale scripts, original text, morphemes, glosses and translations in corpus and lexicon examples. 100% keeps the original sizes; exports are unchanged.',
     resetTextSize: 'Reset to 100%',
@@ -3471,6 +3471,11 @@ const en: Dict = {
   skin: {
     fontSizesHint:
       '100% preserves the original sizes. Empty fields inherit: corpus text and scripts follow language data, translations follow the interface, and glosses follow monospace. Individual scripts can override this. Display only; projects and exports are unchanged.',
+    boldCorpusOriginal: 'Bold corpus source text',
+    corpusBoldMode: 'Bold style',
+    corpusBoldAuto: 'Automatic',
+    corpusBoldCustom: 'Custom bold font',
+    corpusBoldFont: 'Bold font',
     exampleSizeHint:
       'Scale all rows in corpus and lexicon examples together, then adjust individual roles below. Your existing example percentage is retained.',
     fontSizeFor: '{name} size (percent)',

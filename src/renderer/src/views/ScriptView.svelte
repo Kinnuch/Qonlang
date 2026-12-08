@@ -1647,11 +1647,6 @@
         >
       </div>
       <ScriptFolderScope {project} script={sc} readOnly={projectState.readOnly} onchange={touch} />
-      {#key sc.id}<ScriptSpacingEditor
-          script={sc}
-          readOnly={projectState.readOnly}
-          onchange={touch}
-        />{/key}
       <div class="field">
         <label for="s-dir">{t('script.direction')}</label>
         <select id="s-dir" class="select" bind:value={sc.direction} onchange={touch}>
@@ -1760,6 +1755,11 @@
       <button class="btn sm danger" onclick={() => removeScript(sc)}
         ><Trash2 size={14} />{t('common.delete')}</button
       >
+      {#key sc.id}<ScriptSpacingEditor
+          script={sc}
+          readOnly={projectState.readOnly}
+          onchange={touch}
+        />{/key}
     {/if}
   </Portal>
 {/if}

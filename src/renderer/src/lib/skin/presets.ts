@@ -5,11 +5,27 @@
 
 export type FontSlot = 'ui' | 'data' | 'mono' | 'corpusText' | 'corpusTr' | 'gloss' | 'script'
 
+export interface CorpusBold {
+  enabled: boolean
+  mode: 'auto' | 'custom'
+  font: string
+}
+
+export function corpusBoldSettings(value: unknown): CorpusBold {
+  const raw = (value && typeof value === 'object' ? value : {}) as Partial<CorpusBold>
+  return {
+    enabled: raw.enabled !== false,
+    mode: raw.mode === 'custom' ? 'custom' : 'auto',
+    font: typeof raw.font === 'string' ? raw.font.trim() : ''
+  }
+}
+
 export interface Skin {
   preset: string
   light: Record<string, string>
   dark: Record<string, string>
   fonts: Record<FontSlot, string>
+  corpusBold?: CorpusBold
   /** 字号百分比；缺省跟随角色的默认来源，不影响原有字体设置。 */
   fontSizes?: Partial<Record<FontSlot, number>>
   /** 单套文字的字号百分比；缺省跟随「自定义文字」。 */
@@ -136,6 +152,7 @@ export interface UserSkinPreset {
   light: Record<string, string>
   dark: Record<string, string>
   fonts: Record<FontSlot, string>
+  corpusBold?: CorpusBold
   fontSizes?: Partial<Record<FontSlot, number>>
   scriptFontSizes?: Record<string, number>
 }

@@ -29,6 +29,8 @@
     fontSample,
     previewFamily,
     DEFAULT_SKIN,
+    corpusBoldSettings,
+    type CorpusBold,
     EMPTY_FONTS,
     BACKGROUND_FITS,
     DEFAULT_BACKGROUND,
@@ -88,6 +90,13 @@
   const zh = $derived(i18n.locale.startsWith('zh'))
   const SLOTS: FontSlot[] = ['ui', 'data', 'mono', 'corpusText', 'corpusTr', 'gloss', 'script']
   const exampleSize = $derived(corpusTextSize(ui.prefs.corpusTextScale))
+  const sourceBold = $derived(corpusBoldSettings(skin.corpusBold))
+  function setSourceBold(change: Partial<CorpusBold>): void {
+    skin.corpusBold = corpusBoldSettings({ ...sourceBold, ...change })
+    skin.preset = 'custom'
+    bump('font:corpusText')
+    save()
+  }
   /** 顶栏搜索：字体按名称、说明、标签筛 */
   const fontQuery = $derived(parseQuery(ui.search, SEARCH_FIELDS.skin))
   const catalogShown = $derived(
@@ -187,6 +196,7 @@
       skin.light = { ...p.light }
       skin.dark = { ...p.dark }
       skin.fonts = { ...EMPTY_FONTS, ...p.fonts }
+      delete skin.corpusBold
       skin.fontSizes = {}
       presetFlash++
       save()
@@ -201,6 +211,7 @@
       skin.light = { ...p.light }
       skin.dark = { ...p.dark }
       skin.fonts = { ...EMPTY_FONTS, ...p.fonts }
+      skin.corpusBold = p.corpusBold ? corpusBoldSettings(p.corpusBold) : undefined
       skin.fontSizes = { ...p.fontSizes }
       skin.scriptFontSizes = { ...p.scriptFontSizes }
       presetFlash++
@@ -216,6 +227,7 @@
       light: { ...skin.light },
       dark: { ...skin.dark },
       fonts: { ...skin.fonts },
+      corpusBold: skin.corpusBold ? corpusBoldSettings(skin.corpusBold) : undefined,
       fontSizes: { ...skin.fontSizes },
       scriptFontSizes: { ...skin.scriptFontSizes }
     }
@@ -854,6 +866,44 @@
           }}>{t('corpus.resetTextSize')}</button
         >
       </div>
+      <div class="corpus-bold-controls" data-corpus-bold-controls>
+        <label class="check"
+          ><input
+            type="checkbox"
+            data-corpus-bold-toggle
+            checked={sourceBold.enabled}
+            onchange={(e) => setSourceBold({ enabled: e.currentTarget.checked })}
+          />{t('skin.boldCorpusOriginal')}</label
+        >
+        {#if sourceBold.enabled}
+          <label class="row"
+            ><span>{t('skin.corpusBoldMode')}</span>
+            <select
+              class="select"
+              data-corpus-bold-mode
+              value={sourceBold.mode}
+              onchange={(e) =>
+                setSourceBold({ mode: e.currentTarget.value === 'custom' ? 'custom' : 'auto' })}
+            >
+              <option value="auto">{t('skin.corpusBoldAuto')}</option>
+              <option value="custom">{t('skin.corpusBoldCustom')}</option>
+            </select>
+          </label>
+          {#if sourceBold.mode === 'custom'}
+            <label class="row"
+              ><span>{t('skin.corpusBoldFont')}</span>
+              <input
+                class="input"
+                data-corpus-bold-font
+                list="font-options"
+                value={sourceBold.font}
+                placeholder={t('skin.fontPlaceholder')}
+                onchange={(e) => setSourceBold({ font: e.currentTarget.value })}
+              />
+            </label>
+          {/if}
+        {/if}
+      </div>
       {#snippet sizeControl(key: string, name: string, script = false)}
         {@const explicit = script ? skin.scriptFontSizes?.[key] : skin.fontSizes?.[key as FontSlot]}
         {@const inherited = script
@@ -1155,7 +1205,7 @@
         {varLabel('--text-3')} · {zh ? '弱化提示' : 'muted hint'}
       </div>
     </div>
-    <div class="pv card">
+    <div class="pv card" style:--corpus-text-scale={exampleSize / 100}>
       <div
         class="pv-text"
         use:pvMark={pvp('font:corpusText')}
@@ -1493,6 +1543,18 @@ a > e / _i</span
     width: calc(70px * var(--font-scale-ui, 1));
     padding-inline: 6px;
   }
+  .corpus-bold-controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+    margin: 0 0 12px;
+  }
+  .corpus-bold-controls .input,
+  .corpus-bold-controls .select {
+    width: auto;
+    max-width: 100%;
+  }
   .text-size {
     flex-wrap: wrap;
     margin-block: 10px 16px;
@@ -1582,8 +1644,10 @@ a > e / _i</span
     font-size: 14px;
   }
   .pv-text {
-    font-family: var(--font-corpus-text);
-    font-size: 17px;
+    font-family: var(--corpus-source-font, var(--font-corpus-text));
+    font-weight: var(--corpus-source-weight, 600);
+    font-synthesis-weight: var(--corpus-source-synthesis, auto);
+    font-size: calc(17px * var(--corpus-text-scale, 1));
   }
   .pv-il {
     display: flex;
@@ -1597,22 +1661,22 @@ a > e / _i</span
   }
   .pv-gl {
     font-family: var(--font-corpus-text);
-    font-size: 14px;
+    font-size: calc(14px * var(--corpus-text-scale, 1));
   }
   .pv-gloss {
     font-family: var(--font-gloss);
-    font-size: 12px;
+    font-size: calc(12px * var(--corpus-text-scale, 1));
     color: var(--text-2);
   }
   .pv-tr {
     font-family: var(--font-corpus-tr);
-    font-size: 14px;
+    font-size: calc(14px * var(--corpus-text-scale, 1));
     font-style: italic;
     color: var(--text-2);
   }
   .pv-scr {
     font-family: var(--font-script);
-    font-size: 20px;
+    font-size: calc(20px * var(--corpus-text-scale, 1));
   }
   .pv-board {
     padding: 10px;
