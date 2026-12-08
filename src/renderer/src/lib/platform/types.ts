@@ -111,6 +111,7 @@ export interface Prefs {
   /** 词库列宽：列 key → 像素 */
   lexiconColWidths: Record<string, number>
   /** 高亮重复词条（关掉后只留黄色叹号） */
+  documentSelectionLookup: boolean
   highlightDuplicates: boolean
   /** 板块与检视器标题旁的「?」小标记 */
   showHelpDots: boolean
@@ -223,6 +224,7 @@ export const DEFAULT_PREFS: Prefs = {
   },
   skinPresets: [],
   lexiconColWidths: {},
+  documentSelectionLookup: true,
   highlightDuplicates: true,
   showHelpDots: true,
   examplesPerEntry: 3,

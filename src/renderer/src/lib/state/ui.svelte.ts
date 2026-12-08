@@ -878,7 +878,25 @@ class UiState {
     return this.prefs.theme
   }
 
+  private documentLookupChannel: BroadcastChannel | null = null
+  async setDocumentSelectionLookup(enabled: boolean): Promise<void> {
+    this.prefs.documentSelectionLookup = enabled
+    this.documentLookupChannel?.postMessage(enabled)
+    await this.savePrefs()
+  }
+
   async loadPrefs(): Promise<void> {
+    // 独立的文档窗口与主窗口共用这一项显示偏好；关闭时同步收起当前词卡。
+    if (
+      !this.documentLookupChannel &&
+      typeof window !== 'undefined' &&
+      'BroadcastChannel' in window
+    ) {
+      this.documentLookupChannel = new BroadcastChannel('qonlang-document-selection-lookup')
+      this.documentLookupChannel.onmessage = (event: MessageEvent<unknown>): void => {
+        if (typeof event.data === 'boolean') this.prefs.documentSelectionLookup = event.data
+      }
+    }
     this.prefs = await platform.getPrefs()
     this.prefs.shortcuts = normalizeShortcuts(
       this.prefs.shortcuts,
@@ -894,6 +912,7 @@ class UiState {
     if (!Array.isArray(this.prefs.skinPresets)) this.prefs.skinPresets = []
     this.prefs.lexiconColWidths ??= {}
     this.prefs.panelSizes ??= {}
+    this.prefs.documentSelectionLookup ??= true
     this.prefs.highlightDuplicates ??= true
     this.prefs.showHelpDots ??= true
     this.prefs.examplesPerEntry ??= 3

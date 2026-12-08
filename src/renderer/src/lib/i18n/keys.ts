@@ -58,6 +58,7 @@ const GROUP_OF: Record<string, string> = {
   tips: 'lexicon',
   stressSettings: 'lexicon',
   glyphPad: 'script',
+  glyphMarks: 'script',
   stressRule: 'soundChanges',
   sourceOrtho: 'phonology',
   consistency: 'paradigms',

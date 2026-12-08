@@ -5,6 +5,7 @@
 </script>
 
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   import { deletable, type DeleteOptions } from '$lib/ui/deletable'
   import { orthoIpaLabel } from '$lib/ui/labels'
   import { navScroll } from '$lib/ui/navScroll'
@@ -1054,7 +1055,7 @@
               {#snippet preview(p: Phrase)}
                 <div class="card neighbor-preview">
                   <div class="data text">{p.text.slice(0, 320)}</div>
-                  <div class="small tr">
+                  <div class="small tr" data-reading-text>
                     {pickText(p.translation, [i18n.locale, ...glossLangs]).slice(0, 320)}
                   </div>
                   {#if p.category}<span class="small muted">{p.category}</span>{/if}
@@ -1088,11 +1089,11 @@
                         style={fontCss(sc)}
                         dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
                       >
-                        {st}
+                        <ScriptText script={sc} text={st} />
                       </div>{/if}
                   {/each}
                   <div class="row">
-                    <span class="data text grow words"
+                    <span class="data text grow words" data-reading-text
                       >{#each view.spans as sp, i (i)}{#if sp.word}<span
                             class="w"
                             class:link={spanLinkable(p, view.tokens, sp)}
@@ -1113,6 +1114,7 @@
                   {/each}
                   {#each displayTextRows( p.translation, project.settings.translationDisplay, [i18n.locale, i18n.custom?.base ?? '', ...glossLangs] ) as row (row.language)}<div
                       class="small tr"
+                      data-reading-text
                       lang={row.language}
                     >
                       {row.text}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { projectReadingHeight, READING_HEIGHT_MIN, READING_HEIGHT_MAX } from '$lib/script/spacing'
   import { onMount } from 'svelte'
   import lockupSvg from '../assets/brand/lockup-full.svg?raw'
   import markSvg from '../assets/brand/mark.svg?raw'
@@ -438,6 +439,38 @@
         <section class="card group" use:filterRows={{ q: ui.search, sel: ':scope > .grid > *' }}>
           <h3><Scissors size={15} />{t('settings.groups.words')}</h3>
           <div class="grid">
+            <label class="field">
+              <span
+                >{t('settings.readingLineHeight')}
+                <HelpDot tip={t('settings.readingLineHeightHint')} /></span
+              >
+              <input
+                class="input"
+                data-reading-line-height
+                type="number"
+                step="0.05"
+                min={READING_HEIGHT_MIN}
+                max={READING_HEIGHT_MAX}
+                placeholder="—"
+                disabled={projectState.readOnly}
+                value={projectReadingHeight(project.settings.readingLineHeight) ?? ''}
+                onchange={(e) => {
+                  if (projectState.readOnly) return
+                  const input = e.currentTarget
+                  const height = projectReadingHeight(input.valueAsNumber)
+                  if (input.value === '' && !input.validity.badInput)
+                    delete project.settings.readingLineHeight
+                  else if (height !== undefined) project.settings.readingLineHeight = height
+                  else {
+                    input.value = String(
+                      projectReadingHeight(project.settings.readingLineHeight) ?? ''
+                    )
+                    return
+                  }
+                  projectState.touch()
+                }}
+              />
+            </label>
             <label class="field check"
               ><span
                 ><input

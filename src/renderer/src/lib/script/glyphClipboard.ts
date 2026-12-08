@@ -1,3 +1,4 @@
+import { validGlyphMark } from './glyphMarks'
 import type { Glyph, GlyphDrawing } from '$lib/core/model'
 import { newId } from '$lib/core/factory'
 import { canonicalG } from '$lib/ipa/equivalence'
@@ -6,12 +7,13 @@ export const GLYPH_CLIPBOARD_TYPE = 'application/x-qonlang-glyphs+json'
 type GlyphRecord = Omit<Glyph, 'id'>
 
 export function encodeGlyphs(glyphs: readonly Glyph[]): string {
-  const rows = glyphs.map(({ char, name, value, category, notes, drawing }) => ({
+  const rows = glyphs.map(({ char, name, value, category, notes, drawing, mark }) => ({
     char,
     name,
     value,
     category,
     notes,
+    ...(mark ? { mark } : {}),
     drawing
   }))
   return JSON.stringify({ version: 1, glyphs: rows })
@@ -66,17 +68,26 @@ export function decodeGlyphs(text: string): GlyphRecord[] | null {
   const glyphs: GlyphRecord[] = []
   for (const row of payload.glyphs) {
     if (!record(row)) return null
-    const { char, name, value, category, notes, drawing } = row
+    const { char, name, value, category, notes, drawing, mark } = row
     if (
       typeof char !== 'string' ||
       typeof name !== 'string' ||
       typeof value !== 'string' ||
       typeof category !== 'string' ||
       typeof notes !== 'string' ||
+      (mark !== undefined && !validGlyphMark(mark)) ||
       (drawing !== undefined && !validDrawing(drawing))
     )
       return null
-    glyphs.push({ char, name, value, category, notes, ...(drawing ? { drawing } : {}) })
+    glyphs.push({
+      char,
+      name,
+      value,
+      category,
+      notes,
+      ...(drawing ? { drawing } : {}),
+      ...(mark ? { mark } : {})
+    })
   }
   return glyphs
 }

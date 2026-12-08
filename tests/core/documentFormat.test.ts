@@ -69,6 +69,9 @@ describe('document formats and safety', () => {
     }
     p.docs.push(doc)
     const output = documentHtmlPage(doc)
+    expect(output).toContain('line-height:1.6')
+    expect(documentHtmlPage(doc, {}, 2.25)).toContain('line-height:2.25')
+    expect(documentHtmlPage(doc, {}, Infinity)).toContain('line-height:1.6')
     expect(output).toContain('&lt;/title&gt;')
     expect(output).not.toMatch(/<script|<img/)
     expect(output).toContain("default-src 'none'")

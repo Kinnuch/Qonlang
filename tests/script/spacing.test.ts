@@ -6,7 +6,19 @@ import {
   createScript,
   createSentence
 } from '$lib/core/factory'
-import { scriptSpacing } from '$lib/script/spacing'
+import {
+  scriptSpacing,
+  hasScriptClusterSpacing,
+  scriptClusterGap,
+  setScriptKerning,
+  projectReadingHeight
+} from '$lib/script/spacing'
+import {
+  parseProject,
+  serializeProject,
+  projectToFolder,
+  projectFromFolder
+} from '$lib/core/serialize'
 import { textScript, sentenceScriptText } from '$lib/script/lexiconScript'
 import { analyzeSentence } from '$lib/engine/gloss'
 describe('自造文字的空格展示', () => {
@@ -66,5 +78,53 @@ describe('自造文字的空格展示', () => {
     expect(sentenceScriptText(p, l, sc, s)).toBe('日月')
     expect(s.scriptForms[sc.id]).toBe('aa bb')
     expect(lex.custom[field.id]).toBe('aa bb')
+  })
+})
+
+describe('每套文字的排版参数', () => {
+  it('旧工程沿用原字距，字对按阅读顺序修正普通字距，换行处不插入间距', () => {
+    const s = createScript('spacing')
+    expect(hasScriptClusterSpacing(s)).toBe(false)
+    expect(scriptClusterGap(s, 'A', 'V')).toBe(0)
+    s.letterSpacing = 0.2
+    setScriptKerning(s, 'A', 'V', -0.08)
+    expect(scriptClusterGap(s, 'A', 'V')).toBeCloseTo(0.12)
+    expect(scriptClusterGap(s, 'V', 'A')).toBeCloseTo(0.2)
+    expect(scriptClusterGap(s, 'A', '\n')).toBe(0)
+    expect(scriptClusterGap(s, '', 'V')).toBe(0)
+  })
+  it('重复录入更新同一字对，兼容等价 Unicode 形式，可以删除', () => {
+    const s = createScript('spacing')
+    setScriptKerning(s, 'é', '𐠀', -0.1)
+    setScriptKerning(s, 'e\u0301', '𐠀', 0.15)
+    expect(s.kerningPairs).toHaveLength(1)
+    expect(scriptClusterGap(s, 'e\u0301', '𐠀')).toBe(0.15)
+    setScriptKerning(s, 'é', '𐠀', 0)
+    expect(hasScriptClusterSpacing(s)).toBe(false)
+    expect(s.kerningPairs).toBeUndefined()
+  })
+  it('两种工程存储均保留设置，非法数据沿用默认排版', () => {
+    const p = createProject({
+      name: 'spacing',
+      template: 'blank',
+      appVersion: '1.2.2',
+      uiLocale: 'zh'
+    })
+    const sc = createScript('spacing')
+    sc.letterSpacing = 0.12
+    setScriptKerning(sc, '甲', '乙', -0.2)
+    p.languages[0].scripts = [sc]
+    p.settings.readingLineHeight = 1.85
+    for (const saved of [
+      parseProject(serializeProject(p)),
+      projectFromFolder(projectToFolder(p))
+    ]) {
+      expect(saved.settings.readingLineHeight).toBe(1.85)
+      expect(scriptClusterGap(saved.languages[0].scripts[0], '甲', '乙')).toBeCloseTo(-0.08)
+    }
+    expect(hasScriptClusterSpacing({ letterSpacing: Infinity })).toBe(false)
+    expect(projectReadingHeight(0)).toBeUndefined()
+    expect(projectReadingHeight(NaN)).toBeUndefined()
+    expect(projectReadingHeight(undefined)).toBeUndefined()
   })
 })

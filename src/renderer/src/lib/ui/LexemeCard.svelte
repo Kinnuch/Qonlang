@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   /** 显示模式下的词条卡：只读、简约，把录入模式记录的信息排版出来 */
   import type {
     CustomFieldPosition,
@@ -183,7 +184,7 @@
     customFieldsFor(project, l.languageId)
       .map((f) => {
         const sc = customFieldScript(project, f)
-        return { f, value: (l.custom?.[f.id] ?? '').trim(), font: sc ? fontCss(sc) : undefined }
+        return { f, sc, value: (l.custom?.[f.id] ?? '').trim(), font: sc ? fontCss(sc) : undefined }
       })
       .filter((x) => x.value)
   )
@@ -219,11 +220,12 @@
       <h4>{pickText(x.f.name, glossLangs)}</h4>
       {#if x.f.kind === 'list'}
         <div class="cf-items">
-          {#each customItems(x.value) as it, i (i)}<span class="cf-item" style={x.font}>{it}</span
+          {#each customItems(x.value) as it, i (i)}<span class="cf-item" style={x.font}
+              ><ScriptText script={x.sc} text={it} /></span
             >{/each}
         </div>
       {:else}
-        <p class="cf-text" style={x.font}>{x.value}</p>
+        <p class="cf-text" style={x.font}><ScriptText script={x.sc} text={x.value} /></p>
       {/if}
     </section>
   {/each}
@@ -250,7 +252,7 @@
           dir={x.sc.direction === 'rtl' ? 'rtl' : 'ltr'}
           title={x.sc.name}
         >
-          {x.text}
+          <ScriptText script={x.sc} text={x.text} />
         </div>{/each}
       <div class="row meta">
         {#each headerPos as pos (pos.id)}<span

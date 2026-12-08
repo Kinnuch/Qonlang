@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   import type { Script } from '$lib/core/model'
   import type { Interlinear } from '$lib/engine/gloss'
   import { fontFamilyCss, mixedFontCss } from '$lib/script/fonts'
@@ -27,7 +28,8 @@
         scriptById.get(row.scriptId)}<span
         data-export-script={row.scriptId}
         style={script ? fontFamilyCss(script) : ''}
-        dir={script?.direction === 'rtl' ? 'rtl' : undefined}>{row.text}</span
+        dir={script?.direction === 'rtl' ? 'rtl' : undefined}
+        ><ScriptText {script} text={row.text} /></span
       >{newline}{/each}{parts.tail}{:else}{text}{/if}</pre>
 
 <style>

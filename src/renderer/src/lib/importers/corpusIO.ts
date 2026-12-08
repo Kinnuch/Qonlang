@@ -312,7 +312,7 @@ export function sentencesToText(
   const render = { leipzig: toLeipzig, markdown: toMarkdown, html: toHtml, latex: toLatex }[format]
   const scopes = createProjectScriptScopes(project)
   return sentences
-    .map((s) => render(interlinear(project, s, glossLang, scopes(s.languageId))))
+    .map((s) => render(interlinear(project, s, glossLang, scopes(s.languageId)), project))
     .join(format === 'html' ? '\n' : '\n\n')
 }
 

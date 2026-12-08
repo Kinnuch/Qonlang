@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   /** 词条下方的例句：默认只列几条，「全部」打开后滚动到底再加载下一批 */
   import { t, pickText, i18n } from '$lib/i18n/index.svelte'
   import { displayTextRows } from '$lib/core/displayLanguages'
@@ -109,11 +110,13 @@
           class="scr"
           style={fontCss(sc)}
           dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
-          title={sc.name}>{st}</span
+          title={sc.name}><ScriptText script={sc} text={st} /></span
         >{/if}
     {/each}
-    {#if h.excerptHtml}<div class="excerpt text data">{@html h.excerptHtml}</div>{:else}
-      <span class="text data"
+    {#if h.excerptHtml}<div class="excerpt text data" data-reading-text>
+        {@html h.excerptHtml}
+      </div>{:else}
+      <span class="text data" data-reading-text
         >{#each markParts(h.text, h.spans) as p, i (i)}{#if p.mark}<mark>{p.text}</mark
             >{:else}{p.text}{/if}{/each}</span
       >
@@ -121,10 +124,12 @@
     {#if h.translations}
       {#each displayTextRows( h.translations, project.settings.translationDisplay, [i18n.locale, i18n.custom?.base ?? '', ...glossLangs] ) as row (row.language)}<span
           class="tr small muted"
+          data-reading-text
           lang={row.language}
           data-example-translation={row.language}>{row.text}</span
         >{/each}
-    {:else if h.translation}<span class="tr small muted">{h.translation}</span>{/if}
+    {:else if h.translation}<span class="tr small muted" data-reading-text>{h.translation}</span
+      >{/if}
     {#if h.where && (withWhere || showScript)}<span class="tiny muted">{h.where}</span>{/if}
   </div>
 {/snippet}

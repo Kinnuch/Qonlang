@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   import { matchQuery, parseQuery } from '$lib/core/query'
   import { rangeFill } from '$lib/ui/rangeFill'
   import { sectionCollapsed } from '$lib/ui/section.svelte'
@@ -1186,9 +1187,12 @@
         title={t('skin.fontSlots.script')}
         style={previewScript ? fontFamilyCss(previewScript) : undefined}
       >
-        {previewLines
-          ? (previewLines.scripts[0]?.text ?? previewSentence?.text)
-          : 'ᛁᛚᛖᚾᛚᛖᚱ ᚲᚨᛊᛟᛞᚨ ᛃᚨᛏᛞᚢ'}
+        <ScriptText
+          script={previewScript}
+          text={previewLines
+            ? (previewLines.scripts[0]?.text ?? previewSentence?.text ?? '')
+            : 'ᛁᛚᛖᚾᛚᛖᚱ ᚲᚨᛊᛟᛞᚨ ᛃᚨᛏᛞᚢ'}
+        />
       </div>
     </div>
     <!-- 词条卡：用项目里内容最全的一个词，皮肤里调的字号、顺序马上反映在这里；悬停左边哪一行描出哪一块 -->

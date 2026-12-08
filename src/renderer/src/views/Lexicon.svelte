@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   import {
     availableRelationKinds,
     removeReciprocalTargets,
@@ -2381,7 +2382,8 @@
                   <td
                     class="scr"
                     style={sc ? fontCss(sc) : ''}
-                    dir={sc?.direction === 'rtl' ? 'rtl' : 'ltr'}>{cell(l, c.key)}</td
+                    dir={sc?.direction === 'rtl' ? 'rtl' : 'ltr'}
+                    ><ScriptText script={sc} text={cell(l, c.key)} /></td
                   >
                 {:else}
                   <td class:data={dataCol(c.key)} class:def={c.key.startsWith('def:')}
@@ -2511,6 +2513,7 @@
             touch(l)
           }}
         ></textarea>
+        {#if sc}<ScriptText preview script={sc} text={l.custom?.[f.id] ?? ''} />{/if}
       {/if}
     </div>
   {/each}
@@ -3060,6 +3063,7 @@
                   touch(l)
                 }}
               />
+              <ScriptText preview script={sc} text={lexemeScript(selLang, sc, l)} />
             </div>
             {#if sc.packing?.enabled && l.scriptForms?.[sc.id]}
               <label class="row check">

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { projectReadingHeight } from '$lib/script/spacing'
   import { moduleWindows } from '$lib/state/moduleWindows.svelte'
   import { moduleDrag } from '$lib/ui/moduleDrag'
   import ContextMenu from '$lib/ui/ContextMenu.svelte'
@@ -246,6 +247,9 @@
     if (ui.syntaxOpen) ui.syntaxOpen = false
     else ui.openSyntax(SYNTAX_ANCHORS[ui.section] ?? '')
   }
+  const readingHeight = $derived(
+    projectReadingHeight(projectState.project?.settings.readingLineHeight)
+  )
 </script>
 
 <SelectionMenu />
@@ -262,6 +266,8 @@
 
 <div
   class="shell"
+  data-reading-height={readingHeight}
+  style:--project-reading-height={readingHeight?.toString()}
   class:no-inspector={!ui.inspectorOpen}
   class:module-window={moduleWindows.isClient}
   class:readonly={projectState.readOnly}

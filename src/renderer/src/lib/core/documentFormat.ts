@@ -1,3 +1,4 @@
+import { projectReadingHeight } from '../script/spacing'
 /** 项目文档的格式与安全预览。parse5 只生成普通数据树，不创建 DOM、执行脚本或加载资源。 */
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { DocPage } from './model'
@@ -92,9 +93,11 @@ export function renderDocument(
 /** HTML 导出只含净化过的正文；标题也转义，不让文档标题进入HTML语法。 */
 export function documentHtmlPage(
   doc: Pick<DocPage, 'title' | 'format' | 'markdown'>,
-  opts: MdOptions = {}
+  opts: MdOptions = {},
+  lineHeight?: number
 ): string {
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:1.6;padding:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}</style></head><body><h1>${escapeDocumentText(doc.title)}</h1>${renderDocument(doc, opts)}</body></html>`
+  const leading = projectReadingHeight(lineHeight) ?? 1.6
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}</style></head><body><h1>${escapeDocumentText(doc.title)}</h1>${renderDocument(doc, opts)}</body></html>`
 }
 
 /** HTML 页导出 Markdown：按安全正文的结构转换，项目链接原样留下；不执行用户HTML。 */

@@ -71,6 +71,15 @@
           <option value="markdown">Markdown</option><option value="html">HTML</option>
         </select>
       </div>
+      <label class="row check wide">
+        <input
+          type="checkbox"
+          data-document-selection-toggle
+          checked={ui.prefs.documentSelectionLookup !== false}
+          onchange={(e) => ui.setDocumentSelectionLookup(e.currentTarget.checked)}
+        />
+        {t('settings.documentSelectionLookup')}
+      </label>
       <div class="field">
         <label for="s-gallery-long"
           >{t('settings.galleryLong')}<HelpDot tip={t('settings.galleryLongHint')} /></label

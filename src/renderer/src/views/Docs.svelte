@@ -19,7 +19,7 @@
     documentMarkdown
   } from '$lib/core/documentFormat'
   import { tick } from 'svelte'
-  import { documentWordHover } from '$lib/ui/documentWordHover'
+  import { documentSelectionLookup } from '$lib/ui/documentSelectionLookup'
   import { flashOn } from '$lib/ui/flash'
   import { hasSentenceTextMention } from '$lib/core/docReferences'
   import { docLink, DOC_LINK_TARGET, type DocLinkKind } from '$lib/core/docLinks'
@@ -414,18 +414,30 @@
   async function exportHtml(d: DocPage): Promise<void> {
     await platform.saveTextFile(
       `${d.title || 'doc'}.html`,
-      documentHtmlPage(d, { resolve: resolveLink })
+      documentHtmlPage(d, { resolve: resolveLink }, project.settings.readingLineHeight)
     )
   }
   async function exportPdf(d: DocPage): Promise<void> {
     // 链接照样解析：导出的纸面上不该留着 `语素:` 这样的前缀
-    const page = documentHtmlPage(d, { resolve: resolveLink })
+    const page = documentHtmlPage(d, { resolve: resolveLink }, project.settings.readingLineHeight)
     await platform.exportPdf(page, `${d.title || 'doc'}.pdf`)
   }
   /** 点链接：跳到对应模块并定位、高亮那一条（各页面自己认 pendingSelect） */
   function onPreviewClick(e: MouseEvent): void {
-    const a = (e.target as HTMLElement).closest('a[data-kind]') as HTMLElement | null
+    const a = (e.target as HTMLElement).closest('a')
     if (!a) return
+    const selection = a.ownerDocument.getSelection()
+    if (
+      e.detail > 0 &&
+      selection &&
+      !selection.isCollapsed &&
+      selection.rangeCount &&
+      selection.getRangeAt(0).intersectsNode(a)
+    ) {
+      e.preventDefault()
+      return
+    }
+    if (!a.dataset.kind) return
     e.preventDefault()
     followReference(a.dataset.kind as DocLinkKind, a.dataset.id!, a.dataset.sub)
   }
@@ -621,7 +633,21 @@
         />
       </div>{:else if selected}
       {@const d = selected}
-      <div class="editor" class:split={view === 'split'}>
+      <div
+        class="editor"
+        class:split={view === 'split'}
+        use:documentSelectionLookup={{
+          project,
+          languageId:
+            d.languageId ??
+            langId ??
+            project.settings.defaultLanguageId ??
+            project.languages[0]?.id,
+          revision: projectState.calculationRevision,
+          docId: d.id,
+          enabled: ui.prefs.documentSelectionLookup !== false
+        }}
+      >
         {#if view !== 'preview'}
           <div class="pane">
             <div class="row toolbar" data-tour="docs-toolbar">
@@ -660,15 +686,6 @@
             data-working-scroll="docs-preview"
             data-tour="docs-preview"
             role="presentation"
-            use:documentWordHover={() => ({
-              project,
-              languageId:
-                d.languageId ??
-                langId ??
-                project.settings.defaultLanguageId ??
-                project.languages[0]?.id,
-              revision: projectState.calculationRevision
-            })}
             onclick={onPreviewClick}
           >
             <h1>{d.title}</h1>

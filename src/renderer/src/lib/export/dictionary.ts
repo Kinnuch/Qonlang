@@ -4,6 +4,8 @@
 import type { Language, Lexeme, Project } from '$lib/core/model'
 import { makeCollator } from '$lib/core/collate'
 import { lexemeScript } from '$lib/script/render'
+import { scriptTextHtml } from '$lib/script/glyphMarks'
+import { projectReadingHeight } from '$lib/script/spacing'
 import { scriptFontFamily } from '$lib/script/fonts'
 import { posText, sensePos } from '$lib/core/pos'
 
@@ -102,7 +104,8 @@ export function dictionaryHtml(project: Project, lang: Language, o: DictOptions)
   const entryHtml = (e: DictEntry): string => {
     const parts: string[] = []
     parts.push(`<span class="lemma">${esc(e.lemma)}</span>`)
-    if (e.script) parts.push(`<span class="script">${esc(e.script)}</span>`)
+    if (e.script && script)
+      parts.push(`<span class="script">${scriptTextHtml(script, e.script)}</span>`)
     if (e.ipa) parts.push(`<span class="ipa">/${esc(e.ipa)}/</span>`)
     if (e.pos) parts.push(`<span class="pos">${esc(e.pos)}</span>`)
     const senses =
@@ -125,7 +128,7 @@ export function dictionaryHtml(project: Project, lang: Language, o: DictOptions)
     .join('\n')
   const css = `
   @page { size: A4; margin: 18mm 16mm; }
-  body { font-family: ${font}; font-size: 11pt; line-height: 1.45; color: #1a1a1a; margin: 0; padding: 24px; }
+  body { font-family: ${font}; font-size: 11pt; line-height: ${projectReadingHeight(project.settings.readingLineHeight) ?? 1.45}; color: #1a1a1a; margin: 0; padding: 24px; }
   h1 { font-size: 22pt; margin: 0 0 4px; }
   .meta { color: #666; font-size: 9pt; margin-bottom: 18px; }
   .columns { column-count: 2; column-gap: 28px; }

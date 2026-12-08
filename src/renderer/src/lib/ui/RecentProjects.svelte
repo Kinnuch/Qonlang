@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from './ScriptText.svelte'
   /**
    * 开始页的「最近项目」：一个项目一张卡片，右下角是这个项目自己的文字写的一个词。
    * 文件一个一个读（先把卡片画出来，名字、作者和文字慢慢补上），读不出来的就只显示文件名。
@@ -39,7 +40,7 @@
     author: string
     viewOnly?: boolean
     /** 右下角那几个字：用项目自己的文字写的一个词 */
-    art?: { text: string; css: string; vertical: boolean; rtl: boolean }
+    art?: { script: Script; text: string; css: string; vertical: boolean; rtl: boolean }
   }
 
   /** 最多显示几张 */
@@ -245,6 +246,7 @@
         if (!best) continue
         ensureScriptFont(sc)
         return {
+          script: sc,
           text: [...best].slice(0, ART_MAX).join(''),
           css: fontCss(sc),
           vertical: sc.direction === 'ttb',
@@ -286,7 +288,7 @@
               class:vertical={c.art.vertical}
               class:rtl={c.art.rtl}
               style={c.art.css}
-              aria-hidden="true">{c.art.text}</span
+              aria-hidden="true"><ScriptText script={c.art.script} text={c.art.text} /></span
             >
           {:else}
             <span class="art plain" aria-hidden="true"><Clock size={18} /></span>

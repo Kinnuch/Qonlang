@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ScriptText from './ScriptText.svelte'
+  import { scriptTextHtml } from '$lib/script/glyphMarks'
   /**
    * 开始页的画廊：从最近打开的项目里抽语料例句、短语和带配图的词，一张一张换着看。
    * 顺序按当天的日期打乱，同一天打开第一张不变；左右两侧的箭头悬停才出现。几个项目里都抽不到就整块不显示。
@@ -18,7 +20,7 @@
   import { parseProject, readProjectText } from '$lib/core/serialize'
   import { ensureScriptFont, fontCss } from '$lib/script/fonts'
   import { sentenceScriptText, textScript } from '$lib/script/lexiconScript'
-  import type { Id, LocalizedText, Project, Sentence, Token } from '$lib/core/model'
+  import type { Id, LocalizedText, Project, Script, Sentence, Token } from '$lib/core/model'
   import { analyzeToken, buildIndex, tokenize, type GlossIndex } from '$lib/engine/gloss'
   import { piecesOf } from '$lib/engine/gloss/candidates'
   import { tokensMatchText } from '$lib/engine/gloss/tokens'
@@ -141,10 +143,11 @@
     src: Source,
     sen: Sentence,
     kind: 'sentence' | 'phrase'
-  ): { id: Id; text: string; css: string; rtl: boolean; name: string }[] {
+  ): { id: Id; script: Script; text: string; css: string; rtl: boolean; name: string }[] {
     const lang = src.project.languages.find((l) => l.id === sen.languageId)
     if (!lang) return []
-    const out: { id: Id; text: string; css: string; rtl: boolean; name: string }[] = []
+    const out: { id: Id; script: Script; text: string; css: string; rtl: boolean; name: string }[] =
+      []
     const scope = src.scope(lang.id)
     for (const sc of kind === 'sentence' ? scope.visible(sen) : scope.applicable(sen)) {
       ensureScriptFont(sc)
@@ -153,7 +156,14 @@
           ? sentenceScriptText(src.project, lang, sc, sen, undefined, scope)
           : textScript(src.project, lang, sc, sen.text, sen.tokens)
       if (text.trim())
-        out.push({ id: sc.id, text, css: fontCss(sc), rtl: sc.direction === 'rtl', name: sc.name })
+        out.push({
+          id: sc.id,
+          script: sc,
+          text,
+          css: fontCss(sc),
+          rtl: sc.direction === 'rtl',
+          name: sc.name
+        })
     }
     return out
   }
@@ -461,10 +471,10 @@
     return ctx.measureText(text).width
   }
   /** 文字写法那一行：字体来自那套文字，拿藏着的探针量 */
-  function scriptW(css: string, text: string): number {
+  function scriptW(css: string, text: string, script: Script): number {
     if (!meter) return 0
     meter.style.cssText = `${css};position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;font-size:22px;line-height:1.3`
-    meter.textContent = text
+    meter.innerHTML = scriptTextHtml(script, text)
     return meter.getBoundingClientRect().width
   }
   /** 落款让出多宽（它最多占画廊宽的 34%，跟 .from 的 max-width 一致） */
@@ -491,19 +501,23 @@
       s.kind === 'sentence'
         ? scriptLines(src, s.sentence, 'sentence')
         : scriptLinesOf(src, s.languageId, s.text, s.phraseId)
-    return lines.every((l) => scriptW(l.css, l.text) <= inner)
+    return lines.every((l) => scriptW(l.css, l.text, l.script) <= inner)
   }
   function scriptLinesOf(
     src: Source,
     languageId: Id,
     text: string,
     phraseId: Id
-  ): { text: string; css: string }[] {
+  ): { text: string; css: string; script: Script }[] {
     const lang = src.project.languages.find((l) => l.id === languageId)
     if (!lang) return []
     const phrase = src.project.phrasebook.find((item) => item.id === phraseId)
     return (phrase ? src.scope(languageId).applicable(phrase) : [])
-      .map((sc) => ({ text: textScript(src.project, lang, sc, text), css: fontCss(sc) }))
+      .map((sc) => ({
+        script: sc,
+        text: textScript(src.project, lang, sc, text),
+        css: fontCss(sc)
+      }))
       .filter((x) => x.text.trim())
   }
   // skip 模式：画廊宽度一变（或者字体装好了）就重新挑一遍放得下的
@@ -658,7 +672,7 @@
               {@const pieces = current.pieces}
               {#each current.scripts as sl (sl.id)}
                 <span class="script" style={sl.css} dir={sl.rtl ? 'rtl' : 'ltr'} title={sl.name}
-                  >{sl.text}</span
+                  ><ScriptText script={sl.script} text={sl.text} /></span
                 >
               {/each}
               <!-- 截断模式：画到 mainCut 那一段为止，在词与词之间断开，后面补一个省略号 -->

@@ -90,6 +90,8 @@ export type DisplayLanguageSelection =
   { mode: 'one' | 'two'; languages: string[] } | { mode: 'all' }
 
 export interface ProjectSettings {
+  /** 项目正文的行高倍数；未指定时沿用各视图的默认行距。 */
+  readingLineHeight?: number
   /** 前置重音标记；语言未单独设置时采用此项目默认。缺省保留 IPA 的 ˈ / ˌ。 */
   stressSymbols?: StressSymbols
   /** 同名词库标签共用徽章色；未设置时跟随当前主题。 */
@@ -213,6 +215,14 @@ export interface Language {
 export type ScriptType =
   'alphabet' | 'abjad' | 'abugida' | 'syllabary' | 'logographic' | 'featural' | 'mixed' | 'other'
 
+export type GlyphMarkPosition = 'above' | 'below' | 'overlay' | 'left' | 'right'
+export interface GlyphMark {
+  position: GlyphMarkPosition
+  /** 单位 em，x 向右、y 向下。 */
+  x?: number
+  y?: number
+}
+
 export interface Glyph {
   id: Id
   /** 字符本身（可含组合符号，PUA 亦可） */
@@ -224,6 +234,8 @@ export interface Glyph {
   /** 分类（字母 / 元音符号 / 附标 / 数字 / 标点……用户可改） */
   category: string
   notes: string
+  /** 附着在同一段文字的前一个基字上，独立于分类及转写来源。 */
+  mark?: GlyphMark
   /** 手写板上画的字：有它时软件把它做成字体挂在这套文字最前面，字符没填时自动分一个私用区码位 */
   drawing?: GlyphDrawing
   /** 字体导入的来源编号；仅用于再次导入时识别同一字形，不参与转写。 */
@@ -260,7 +272,17 @@ export interface GlyphDrawing {
   advance: number
 }
 
+export interface GlyphKerningPair {
+  /** 按阅读顺序记录左右两个基字，附着在它们上面的附标不参与匹配。 */
+  left: string
+  right: string
+  adjustment: number
+}
+
 export interface Script {
+  /** 簇间的附加间距和指定字对的额外微调，均以 em 计。 */
+  letterSpacing?: number
+  kerningPairs?: GlyphKerningPair[]
   id: Id
   name: string
   type: ScriptType

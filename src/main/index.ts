@@ -123,6 +123,7 @@ interface Prefs {
   skin: unknown
   skinPresets: unknown[]
   lexiconColWidths: Record<string, number>
+  documentSelectionLookup: boolean
   highlightDuplicates: boolean
   showHelpDots: boolean
   examplesPerEntry: number
@@ -153,6 +154,7 @@ const DEFAULT_PREFS: Prefs = {
   },
   skinPresets: [],
   lexiconColWidths: {},
+  documentSelectionLookup: true,
   highlightDuplicates: true,
   showHelpDots: true,
   examplesPerEntry: 3,

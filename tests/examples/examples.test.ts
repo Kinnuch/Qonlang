@@ -1,4 +1,7 @@
 import { packWord } from '$lib/script/pack'
+import { layoutScriptText } from '$lib/script/glyphMarks'
+import { dictionaryHtml } from '$lib/export/dictionary'
+import { toHtml } from '$lib/engine/gloss'
 import { textScript } from '$lib/script/lexiconScript'
 /**
  * 示例项目（examples/*.laim.json）必须能被当前版本读回，且其中的规则集给出预期结果。
@@ -39,6 +42,42 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('maps the Aelith mark exercise without changing the text and keeps its layout on HTML export', () => {
+    const project = load('Aelith.laim.json')
+    const language = project.languages.find((item) => item.name === 'Aelith')!
+    const script = language.scripts.find((item) => item.name === 'Aelith 刻文')!
+    const word = project.lexemes.find((item) => item.languageId === language.id)!
+    const text = lexemeScript(language, script, { ...word, lemma: 'ka↑↓', scriptForms: {} })
+    expect(text).toBe('ᚲᚨ˙ˍ')
+    const parts = layoutScriptText(script, text)!
+    expect(parts.map((p) => p.base)).toEqual(['ᚲ', 'ᚨ'])
+    expect(parts[0].gapAfter).toBeCloseTo(-0.08)
+    expect(parts[1].marks.map((m) => m.position)).toEqual(['above', 'below'])
+    const line = {
+      scripts: [{ scriptId: script.id, name: script.name, text }],
+      words: [],
+      extra: [],
+      translation: ''
+    }
+    project.settings.readingLineHeight = 1.85
+    expect(toHtml(line, project)).toContain('data-script-text')
+    expect(toHtml(line, project)).toContain('line-height:1.85')
+    expect(toHtml(line)).toContain(text)
+    word.scriptForms[script.id] = text
+    const dictionary = dictionaryHtml(project, language, {
+      title: 'Spacing',
+      glossLangs: ['en'],
+      includeForms: false,
+      includeEtymology: false,
+      includeScript: true,
+      includeNotes: false,
+      groupByInitial: false
+    })
+    expect(dictionary).toContain('data-script-mark="above"')
+    expect(dictionary).toContain('data-script-mark="below"')
+    expect(dictionary).toContain('line-height: 1.85')
+  })
+
   it('reproduces the optional packing exercise on a copy of the public Tsahun data', () => {
     const p = load('Tsahun.laim.json')
     const lang = p.languages[0]

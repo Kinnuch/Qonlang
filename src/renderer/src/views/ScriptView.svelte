@@ -1,4 +1,7 @@
 <script lang="ts">
+  import GlyphMarkFields from '$lib/ui/GlyphMarkFields.svelte'
+  import ScriptText from '$lib/ui/ScriptText.svelte'
+  import ScriptSpacingEditor from '$lib/ui/ScriptSpacingEditor.svelte'
   import { mappingRuleSource } from '$lib/engine/sca'
   import { onDestroy, tick } from 'svelte'
   import { deletable } from '$lib/ui/deletable'
@@ -1254,7 +1257,9 @@
             <div class="auto-lines">
               {#each autoLines as r, i (i)}<div>
                   <span class="mono">{r.from} &gt;</span>
-                  <span class="glyph-to" style={fontFamilyCss(script!)}>{r.to}</span>
+                  <span class="glyph-to" style={fontFamilyCss(script!)}
+                    ><ScriptText {script} text={r.to} /></span
+                  >
                 </div>{/each}
             </div>
           {/if}
@@ -1484,7 +1489,10 @@
                   class="scr"
                   style={fontCss(script)}
                   dir={script.direction === 'rtl' ? 'rtl' : 'ltr'}
-                  >{scriptSpacing(project, lexemeScript(lang, script, l))}</td
+                  ><ScriptText
+                    {script}
+                    text={scriptSpacing(project, lexemeScript(lang, script, l))}
+                  /></td
                 >
                 <td class="muted small"
                   >{l.senses
@@ -1506,7 +1514,10 @@
               style={fontCss(script)}
               dir={script.direction === 'rtl' ? 'rtl' : 'ltr'}
             >
-              {sentenceScriptText(project, lang, script, s, undefined, scopeResolver)}
+              <ScriptText
+                {script}
+                text={sentenceScriptText(project, lang, script, s, undefined, scopeResolver)}
+              />
             </div>
             <div class="data">{s.text}</div>
             <div class="small muted">{pickText(s.translation, glossLangs)}</div>
@@ -1534,7 +1545,15 @@
       />
     {:else if tab === 'glyphs' && glyph}
       {@const g = glyph}
-      <div class="preview-glyph" style={fontCss(sc)}>{g.char || '·'}</div>
+      <div class="preview-glyph" data-glyph-mark-preview style={fontCss(sc)}>
+        <ScriptText
+          script={sc}
+          text={g.mark && g.char
+            ? (sc.glyphs.find((base) => base.id !== g.id && !base.mark && base.char.trim())?.char ||
+                '◌') + g.char
+            : g.char || '·'}
+        />
+      </div>
       <div class="row wrap draw-row">
         <button class="btn sm" data-edit-glyph={g.id} onclick={() => (padGlyphId = g.id)}
           ><PenTool size={14} />{g.drawing ? t('script.editDrawing') : t('script.drawThis')}</button
@@ -1585,6 +1604,7 @@
           oninput={touch}
         />
       </div>
+      <GlyphMarkFields glyph={g} disabled={projectState.readOnly} onchange={touch} />
       <div class="field">
         <label for="g-cat">{t('script.category')}</label>
         <select
@@ -1627,6 +1647,11 @@
         >
       </div>
       <ScriptFolderScope {project} script={sc} readOnly={projectState.readOnly} onchange={touch} />
+      {#key sc.id}<ScriptSpacingEditor
+          script={sc}
+          readOnly={projectState.readOnly}
+          onchange={touch}
+        />{/key}
       <div class="field">
         <label for="s-dir">{t('script.direction')}</label>
         <select id="s-dir" class="select" bind:value={sc.direction} onchange={touch}>
@@ -1716,7 +1741,8 @@
                   ><td class="data">{r.w}</td><td
                     class="scr"
                     style={fontCss(sc)}
-                    dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}>{r.out}</td
+                    dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
+                    ><ScriptText script={sc} text={r.out} /></td
                   ></tr
                 >{/each}</tbody
             >

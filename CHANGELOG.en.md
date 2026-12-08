@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2-beta.2 · Local test build
+
+- Set a glyph as an above, below, overlay, left or right mark and adjust its horizontal and vertical offsets. Mapped output uses the same placement; copied text retains its original characters and order.
+- Set tracking for each script and adjust kerning for specific adjacent pairs. Project settings also include a reading line-height control.
+- Select text in the document editor or preview to open a word card. This also works on both sides of split view. The General setting can turn document lookup off; corpus hover cards remain available.
+- The Aelith example includes a mark placement and kerning exercise. The syllabic-script and inflected-form writing features from the previous test build are included.
+
 ## 1.2.2-beta.1 · unreleased
 
 - Syllable packing can map punctuation, spaces and mathematical signs in context. Hovering over each resulting glyph shows its source. An entry can keep its fixed spelling across inflections or use a separate spelling for a particular slot.

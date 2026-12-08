@@ -979,7 +979,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
     },
@@ -1570,6 +1570,18 @@ export default {
     components: 'Componentes',
     componentsHint:
       'Los componentes solo sirven para ensamblar glifos. No participan en correspondencias, transliteración ni exportación de fuentes.'
+  },
+  glyphMarks: {
+    position: 'Posición de la marca',
+    normal: 'Glifo ordinario',
+    above: 'Arriba',
+    below: 'Abajo',
+    overlay: 'Superpuesta',
+    left: 'Izquierda',
+    right: 'Derecha',
+    horizontal: 'Desplazamiento horizontal (em)',
+    vertical: 'Desplazamiento vertical (em)',
+    help: 'La marca se une al glifo base anterior, que puede llevar varias marcas. Los valores positivos desplazan la marca hacia la derecha o hacia abajo. Un em equivale al tamaño de letra actual.'
   },
   glyphPad: {
     clearDrawingHint:
@@ -2490,6 +2502,17 @@ export default {
     pasted: '(contenido pegado)'
   },
   script: {
+    textSpacing: 'Espaciado y ajuste entre pares',
+    letterSpacing: 'Espaciado predeterminado (em)',
+    letterSpacingHint:
+      'El espaciado se ajusta al tamaño de la letra. Un valor positivo separa los signos y uno negativo los acerca. Las marcas se mueven con el signo base.',
+    pairKerning: 'Ajuste de pares',
+    pairKerningHint:
+      'Introduzca o seleccione dos signos contiguos en orden de lectura. El ajuste se suma al espaciado predeterminado. Use cero para restablecer el par.',
+    pairFirst: 'Primer signo',
+    pairSecond: 'Segundo signo',
+    pairAmount: 'Ajuste (em)',
+    savePair: 'Guardar par',
     starterGuide: 'Signos vocálicos y diccionarios Rime',
     moduleGuide: 'Guía completa de escrituras',
     glyphsCopied: 'Se han copiado {n} glifos',
@@ -3981,6 +4004,9 @@ export default {
     resetDirectory: 'Restablecer'
   },
   settings: {
+    readingLineHeight: 'Altura de línea del texto (factor)',
+    readingLineHeightHint:
+      'Se aplica a las escrituras creadas, el corpus, las frases y los documentos de este proyecto. Con 1,5, la altura es una vez y media el tamaño de la letra. Déjelo en blanco para conservar la altura original.',
     scriptShowSpaces: 'Conservar espacios en la escritura creada',
     scriptShowSpacesHint:
       'Al desactivar, solo se quitan los espacios de la escritura creada. La ortografía, el diccionario y la segmentación no cambian.',
@@ -4012,6 +4038,7 @@ export default {
     reopenLast: 'Abrir el último proyecto al iniciar',
     checkUpdates:
       'Buscar nuevas versiones automáticamente (se avisa en cuanto sale una; no se descarga ni se instala nada hasta pulsar «Descargar e instalar»)',
+    documentSelectionLookup: 'Mostrar una ficha al seleccionar texto en los documentos',
     highlightDuplicates:
       'Resaltar las entradas duplicadas (al desactivarlo solo queda la exclamación amarilla)',
     showHelpDots: 'Mostrar las pistas de uso «?» junto a los paneles',

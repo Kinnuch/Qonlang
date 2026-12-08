@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ScriptText from '$lib/ui/ScriptText.svelte'
   import {
     commitSentenceEdit,
     deferSentenceEdit,
@@ -1392,7 +1393,7 @@
       case 'markdown':
         return toMarkdown(il)
       case 'html':
-        return toHtml(il)
+        return toHtml(il, project)
       case 'latex':
         return toLatex(il)
       case 'template': {
@@ -1802,6 +1803,7 @@
                     title={sc.name}
                   >
                     <ScriptSourceText
+                      script={sc}
                       text={st}
                       source={s.text}
                       name={sc.name}
@@ -1987,6 +1989,7 @@
                           title={sc.name}
                         >
                           <ScriptSourceText
+                            script={sc}
                             text={st}
                             source={s.text}
                             name={sc.name}
@@ -2007,7 +2010,7 @@
                     <div class="row">
                       {#if spans}
                         <!-- 按原文画：词之间的空格、逗号句号这些标点原样留着，词才能悬浮 -->
-                        <span class="data text grow"
+                        <span class="data text grow" data-reading-text
                           >{#each spans as sp, k (k)}{#if sp.at >= 0}{@const tk =
                                 s.tokens[sp.at]}<span
                                 class="w"
@@ -2022,7 +2025,7 @@
                               >{:else}{sp.text}{/if}{/each}</span
                         >
                       {:else if s.tokens.length}
-                        <span class="data text grow words">
+                        <span class="data text grow words" data-reading-text>
                           {#each s.tokens as tk, i (i)}<span
                               class="w"
                               class:link={linkable(tk)}
@@ -2036,7 +2039,7 @@
                             >{/each}
                         </span>
                       {:else}
-                        <span class="data text grow">{s.text || '—'}</span>
+                        <span class="data text grow" data-reading-text>{s.text || '—'}</span>
                       {/if}
                       <span class="badge" class:accent={done}>{c.confirmed}/{c.total}</span>
                     </div>
@@ -2053,6 +2056,7 @@
                         class="tr-line"
                         lang={row.language}
                         data-corpus-translation={row.language}
+                        data-reading-text
                       >
                         {row.text}
                       </div>{/each}
@@ -2218,6 +2222,11 @@
                 else delete s.scriptForms[sc.id]
                 touch()
               }}
+            />
+            <ScriptText
+              preview
+              script={sc}
+              text={sentenceScriptText(project, language, sc, s, lookupWord)}
             />
           </div>
         {/each}

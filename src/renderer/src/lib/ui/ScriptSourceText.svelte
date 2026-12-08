@@ -1,4 +1,8 @@
 <script lang="ts">
+  import type { Script } from '$lib/core/model'
+  import { layoutScriptText, scriptPartsHtml } from '$lib/script/glyphMarks'
+  import { copyScriptSelection, scriptDomRange } from './scriptTextSelection'
+
   import { t } from '$lib/i18n/index.svelte'
   import type { SentenceScriptTrace } from '$lib/script/lexiconScript'
   import {
@@ -10,6 +14,7 @@
 
   let {
     text,
+    script,
     source,
     name,
     trace,
@@ -17,12 +22,17 @@
     context
   }: {
     text: string
+    script: Script
     source: string
     name: string
     trace: () => SentenceScriptTrace
     revision?: unknown
     context?: object
   } = $props()
+  const parts = $derived.by(() => {
+    void revision
+    return layoutScriptText(script, text)
+  })
   const uid = $props.id()
   let node = $state<HTMLSpanElement>()
   let spans = $state.raw<SourceHintSpan[] | null>(null)
@@ -76,13 +86,8 @@
     return spans
   }
   function rangeAt(index: number): Range | null {
-    const span = spans?.[index],
-      child = node?.firstChild
-    if (!span || !child || child.nodeType !== Node.TEXT_NODE) return null
-    const range = document.createRange()
-    range.setStart(child, span.start)
-    range.setEnd(child, span.end)
-    return range
+    const span = spans?.[index]
+    return node && span ? scriptDomRange(node, span.start, span.end) : null
   }
   function show(index: number, bounds: DOMRect): void {
     if (!bounds.width || !bounds.height) return
@@ -107,13 +112,22 @@
     const range = position ? null : pointDocument.caretRangeFromPoint?.(x, y)
     const target = position?.offsetNode ?? range?.startContainer,
       offset = position?.offset ?? range?.startOffset
-    if (target === node?.firstChild) return offset ?? null
-    if (target === node) return offset === 0 ? 0 : text.length
-    return null
+    if (!node || !target || !node.contains(target) || offset === undefined) return null
+    const prefix = document.createRange()
+    prefix.selectNodeContents(node)
+    prefix.setEnd(target, offset)
+    return prefix.toString().length
   }
   function pointer(event: PointerEvent): void {
     if (dismissed || event.buttons || window.getSelection()?.toString()) return close()
-    const offset = offsetAt(event.clientX, event.clientY)
+    const mark =
+      event.target instanceof Element
+        ? event.target.closest<HTMLElement>('[data-script-mark]')
+        : null
+    const offset =
+      mark && node?.contains(mark)
+        ? Number(mark.dataset.scriptStart)
+        : offsetAt(event.clientX, event.clientY)
     if (offset === null) return close()
     const rows = prepare(),
       at = sourceHintIndex(rows, offset)
@@ -261,7 +275,9 @@
   bind:this={node}
   tabindex="0"
   role="group"
+  data-script-text
   data-script-source={name}
+  oncopy={parts ? copyScriptSelection : undefined}
   data-script-source-active={active >= 0 ? true : undefined}
   data-delete-ignore
   aria-label={t('scriptSource.label', { name })}
@@ -280,7 +296,8 @@
     if (node?.matches(':focus-visible')) keyboardShow(0)
   }}
   onblur={() => close()}
-  onkeydown={keys}>{text}</span
+  onkeydown={keys}
+  >{#if parts}{@html scriptPartsHtml(parts)}{:else}{text}{/if}</span
 >
 {#if chosen && rect}
   <div

@@ -650,3 +650,14 @@ html.ink-switch::view-transition-new(root) {
       transparent calc(var(--ink-r) * 0.66)
     );
 }
+
+
+/* 仅在工程显式设置时改变正文行高，原有主题、标题和工具栏各自保留原来的排版。 */
+.shell[data-reading-height] :is(
+  [data-reading-text], [data-script-text], .scr:has([data-script-text]),
+  [data-document-source], [data-working-scroll='docs-preview'] .preview-body,
+  [data-working-scroll='docs-preview'] .preview-body :where(p, li, blockquote, pre, td, th),
+  [data-export-script], [data-script-export-preview], textarea.scr
+) {
+  line-height: var(--project-reading-height);
+}

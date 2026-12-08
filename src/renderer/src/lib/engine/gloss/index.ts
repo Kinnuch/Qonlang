@@ -1,3 +1,5 @@
+import { scriptTextHtml } from '$lib/script/glyphMarks'
+import { projectReadingHeight } from '$lib/script/spacing'
 import type { SpanMask } from './spanScreen'
 /**
  * 自动 gloss：分词 → 反向索引查询（已确认分析 / 词头 / 词干 / 屈折形 / 语素）→ 词缀剥离 → 候选排序。
@@ -1240,7 +1242,7 @@ export function toMarkdown(il: Interlinear): string {
   )
 }
 
-export function toHtml(il: Interlinear): string {
+export function toHtml(il: Interlinear, project?: Project): string {
   const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;')
   const words = il.words
     .map(
@@ -1248,8 +1250,17 @@ export function toHtml(il: Interlinear): string {
         `<span class="gl__w"><span class="gl__m">${esc(w.morphs)}</span><span class="gl__g">${esc(w.gloss)}</span></span>`
     )
     .join('')
-  const scr = il.scripts.map((x) => `<div class="gloss__script">${esc(x.text)}</div>`).join('')
-  return `<div class="gloss">${scr}<div class="gloss__row">${words}</div><div class="gloss__tr">${esc(il.translation)}</div></div>`
+  const scr = il.scripts
+    .map((row) => {
+      const script = project?.languages
+        .find((lang) => lang.scripts.some((sc) => sc.id === row.scriptId))
+        ?.scripts.find((sc) => sc.id === row.scriptId)
+      const content = script ? scriptTextHtml(script, row.text) : esc(row.text)
+      return `<div class="gloss__script">${content}</div>`
+    })
+    .join('')
+  const leading = projectReadingHeight(project?.settings.readingLineHeight)
+  return `<div class="gloss"${leading === undefined ? '' : ` style="line-height:${leading}"`}>${scr}<div class="gloss__row">${words}</div><div class="gloss__tr">${esc(il.translation)}</div></div>`
 }
 
 export function toLatex(il: Interlinear): string {
