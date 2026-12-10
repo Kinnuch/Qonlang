@@ -16,6 +16,7 @@ import { join } from 'path'
 import { parseProject } from '$lib/core/serialize'
 import { compareContext, compareGroups, soundPathOfWord, wordPath } from '$lib/core/compare'
 import { parseRuleText, runRules } from '$lib/engine/sca'
+import { projectSoundChain, traceSoundChain } from '$lib/engine/sca/soundChain'
 import { ExampleWordIndex, firstChangedExample } from '$lib/engine/sca/lexiconSample'
 import { analyzeWord, languageParseOptions } from '$lib/engine/phon'
 import { stressWord, transcribe } from '$lib/core/pronounce'
@@ -42,6 +43,27 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('looks up the attested outcomes and sources of Aelith sounds across the classical stage', () => {
+    const rs = load('Aelith.laim.json').ruleSets.find((item) => item.name === 'Proto → Aelith')!
+    const words = rs.testWords.trim().split(/\s+/)
+    const trace = traceSoundChain(
+      parseRuleText(rs.text),
+      words.map((word) => ({ id: word, word }))
+    )
+    const ends = ['祖语', '现代语'].map(
+      (name) => trace.stages.find((stage) => stage.name === name)!.id
+    )
+    const graph = projectSoundChain(trace, ends)
+    const witnesses = (from: string, to: string) =>
+      graph.edges
+        .find((edge) => edge.from === from && edge.to === to)
+        ?.evidence.map((item) => item.word)
+    expect(witnesses('th', 't')).toContain('θura')
+    expect(witnesses('th', 's')).toContain('metha')
+    expect(witnesses('t', 't')).toContain('teli')
+    expect(witnesses('i', 'i')).toContain('ilen')
+  })
+
   it('maps the Aelith mark exercise without changing the text and keeps its layout on HTML export', () => {
     const project = load('Aelith.laim.json')
     const language = project.languages.find((item) => item.name === 'Aelith')!

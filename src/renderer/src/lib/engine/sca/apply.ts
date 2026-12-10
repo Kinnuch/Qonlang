@@ -52,7 +52,17 @@ export interface WordStress {
   stress?: number | null
 }
 
+export interface RuleExecutionPoint {
+  phase: 'input' | 'enter' | 'leave' | 'representation'
+  step?: RuleProgram['steps'][number]
+  text: string
+  stage: string
+  replacements: [string, string][]
+  ref?: string
+}
 export interface RunOptions {
+  /** 仅在需要音段来源时启用；内部形式、字体替换、同时组均在实际执行的边界上观察。 */
+  observeExecution?: (point: RuleExecutionPoint) => void
   observeEdits?: ObserveRuleEdits
   /** 正字法输入可能含同形字母/标点，不把自定义显示符号作为重音剥离。 */
   recognizeStressSymbols?: boolean
@@ -254,12 +264,24 @@ function applyBranches(
           ? !(start < x.start && x.start < end)
           : end <= x.start || start >= x.end
     )
-  const take = (branch: RuleBranch, m: RegExpExecArray | RegExpMatchArray): void => {
+  const take = (
+    branch: RuleBranch,
+    m: RegExpExecArray | RegExpMatchArray,
+    contextIndex?: number
+  ): void => {
     const start = m.index ?? 0
     const end = start + m[0].length
     if (!free(start, end)) return
     const out = substitute(branch, m[0], m.groups, caseInsensitive)
-    spans.push(observe ? editForMatch(branch, m, out, caseInsensitive) : { start, end, out })
+    spans.push(
+      observe
+        ? {
+            ...editForMatch(branch, m, out, caseInsensitive),
+            contextIndex,
+            branch: branch === branches.then ? 'then' : 'otherwise'
+          }
+        : { start, end, out }
+    )
   }
   const inContext = (c: CompiledContext): RegExpMatchArray[] => {
     const ranges = exclusionRanges(c.excludes, input, caseInsensitive)
@@ -267,7 +289,8 @@ function applyBranches(
       (m) => !excluded(ranges, m.index ?? 0, (m.index ?? 0) + m[0].length)
     )
   }
-  for (const c of branches.then.compiled) for (const m of inContext(c)) take(branches.then, m)
+  for (const c of branches.then.compiled)
+    for (const m of inContext(c)) take(branches.then, m, branches.then.compiled.indexOf(c))
   // x2 满足环境的位置：留给上面那一路（改不改看 x1），这里不动
   const inside = new Set<number>()
   for (const c of branches.otherwise.compiled)
@@ -360,12 +383,16 @@ function applyMarked(
             ? !(start < x.start && x.start < end)
             : end <= x.start || start >= x.end
       )
-    const take = (branch: RuleBranch, h: Hit): void => {
+    const take = (branch: RuleBranch, h: Hit, contextIndex?: number): void => {
       if (!free(h.start, h.end)) return
       spans.push({
         start: h.start,
         end: h.end,
         operation: branch.replacement,
+        ...(observe && {
+          contextIndex,
+          branch: branch === b.then ? ('then' as const) : ('otherwise' as const)
+        }),
         out: keepMarks(
           substitute(branch, h.text, h.groups, caseInsensitive),
           h,
@@ -381,7 +408,8 @@ function applyMarked(
         (h) => !excluded(ranges, h.start, h.end)
       )
     }
-    for (const c of b.then.compiled) for (const h of inContext(c)) take(b.then, h)
+    for (const c of b.then.compiled)
+      for (const h of inContext(c)) take(b.then, h, b.then.compiled.indexOf(c))
     const inside = new Set<number>()
     for (const c of b.otherwise.compiled) for (const h of inContext(c)) inside.add(h.start)
     for (const h of hitsOf(b.otherwise.anywhere, ann, input, caseInsensitive))
@@ -413,7 +441,13 @@ function applyMarked(
         h,
         rule.explicitStress
       )
-      edits?.push({ start: h.start, end: h.end, out: replacement, operation: rule.replacement })
+      edits?.push({
+        start: h.start,
+        end: h.end,
+        out: replacement,
+        operation: rule.replacement,
+        contextIndex: rule.compiled.indexOf(c)
+      })
       out += current.slice(pos, h.start) + replacement
       pos = h.end
     }
@@ -435,7 +469,7 @@ function applyRule(
   if (rule.marks) return applyMarked(rule, input, program, caseInsensitive, observe)
   if (rule.branches) return applyBranches(rule.branches, input, caseInsensitive, observe)
   let current = input
-  for (const { main, excludes } of rule.compiled) {
+  for (const [contextIndex, { main, excludes }] of rule.compiled.entries()) {
     const ranges = exclusionRanges(excludes, current, caseInsensitive)
     let out = '',
       cursor = 0
@@ -448,7 +482,8 @@ function applyRule(
         if (ranges.some(([s, e]) => offset >= s && end <= e)) continue
       }
       const replacement = substitute(rule, match, m.groups, caseInsensitive)
-      if (edits) edits.push(editForMatch(rule, m, replacement, caseInsensitive))
+      if (edits)
+        edits.push({ ...editForMatch(rule, m, replacement, caseInsensitive), contextIndex })
       out += current.slice(cursor, offset) + replacement
       cursor = offset + match.length
     }
@@ -500,7 +535,7 @@ function simultaneousEdits(
     return hits(context.main).filter((h) => !excluded(ranges, h.start, h.end))
   }
   const edits: SimultaneousEdit[] = []
-  const take = (branch: Substitution, hit: Hit): void => {
+  const take = (branch: Substitution, hit: Hit, contextIndex?: number): void => {
     const out = keepMarks(
       substitute(branch, hit.text, hit.groups, caseInsensitive),
       hit,
@@ -509,16 +544,29 @@ function simultaneousEdits(
     const change = hit.originalMatch
       ? editForMatch(branch, hit.originalMatch, out, caseInsensitive)
       : { start: hit.start, end: hit.end, out, operation: branch.replacement }
-    const edit = { ...change, rule, order }
+    const direction = rule.branches
+      ? branch === rule.branches.then
+        ? ('then' as const)
+        : ('otherwise' as const)
+      : undefined
+    const edit = {
+      ...change,
+      rule,
+      order,
+      ...(traceOrigins && { contextIndex, branch: direction })
+    }
     edits.push(edit)
   }
   if (rule.branches) {
     for (const context of rule.branches.then.compiled)
-      for (const hit of within(context)) take(rule.branches.then, hit)
+      for (const hit of within(context))
+        take(rule.branches.then, hit, rule.branches.then.compiled.indexOf(context))
     const inside = new Set(rule.branches.otherwise.compiled.flatMap(within).map((hit) => hit.start))
     for (const hit of hits(rule.branches.otherwise.anywhere))
       if (hit.end > hit.start && !inside.has(hit.start)) take(rule.branches.otherwise, hit)
-  } else for (const context of rule.compiled) for (const hit of within(context)) take(rule, hit)
+  } else
+    for (const context of rule.compiled)
+      for (const hit of within(context)) take(rule, hit, rule.compiled.indexOf(context))
   return edits
 }
 
@@ -566,22 +614,33 @@ function applySimultaneous(
 }
 
 // 编译结果只读，同一个映射块批量处理词库时复用匹配器。
-const mappingFunctions = new WeakMap<MappingLine, (word: string) => string>()
-function applyMapping(step: MappingLine, word: string): string {
+const mappingFunctions = new WeakMap<MappingLine, ReturnType<typeof prepareLiteralMapping>>()
+function applyMapping(step: MappingLine, word: string, observe?: ObserveRuleEdits): string {
   let convert = mappingFunctions.get(step)
   if (!convert) {
     convert = prepareLiteralMapping(step.block.rows, step.block.ignoreCase)
     mappingFunctions.set(step, convert)
   }
-  return convert(word)
+  if (!observe) return convert(word)
+  const edits: RuleEdit[] = []
+  const result = convert(word, (start, end, out) => edits.push({ start, end, out }))
+  if (edits.length) observe(word, edits)
+  return result
 }
 
 /** 对一个词运行整套规则 */
 export function runRules(program: RuleProgram, word: string, options: RunOptions = {}): RunResult {
   program = programForInput(program, word)
   const input = word
-  if (program.stressSymbols && options.recognizeStressSymbols !== false)
-    word = recognizeStressSymbols(word, program.stressSymbols)
+  if (program.stressSymbols && options.recognizeStressSymbols !== false) {
+    const edits: RuleEdit[] | undefined = options.observeExecution ? [] : undefined
+    word = recognizeStressSymbols(
+      word,
+      program.stressSymbols,
+      edits ? (start, end, out) => edits.push({ start, end, out }) : undefined
+    )
+    if (edits?.length) options.observeEdits?.(input, edits)
+  }
   const keep = options.keepUnits?.length ? new Set(options.keepUnits) : null
   const replacements = keep
     ? program.replacements.filter(([, to]) => !keep.has(to))
@@ -594,7 +653,22 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
     (options.stopAtLine === undefined || first.line <= options.stopAtLine)
       ? first
       : undefined
-  if (initialMapping) word = applyMapping(initialMapping, word)
+  const point = (
+    phase: RuleExecutionPoint['phase'],
+    text: string,
+    step?: RuleExecutionPoint['step'],
+    stage = ''
+  ): void => options.observeExecution?.({ phase, text, step, stage, replacements })
+  point('input', word)
+  if (initialMapping) {
+    point('enter', word, initialMapping)
+    word = applyMapping(
+      initialMapping,
+      word,
+      options.observeExecution ? options.observeEdits : undefined
+    )
+  }
+  point('representation', word)
   let current = applyReplacements(
     word,
     program.replacements,
@@ -620,31 +694,42 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
           active = true
           stage = step.name
           stages.push({ name: step.name, form: revertReplacements(current, replacements) })
+          point('leave', current, step, stage)
         }
         continue
       }
       stage = step.name
       stages.push({ name: step.name, form: revertReplacements(current, replacements) })
+      point('leave', current, step, stage)
       if (options.stopAt && step.name === options.stopAt) break
       continue
     }
     if (step.kind === 'include') {
       if (!active) continue
       const sub = step.program
-      if (!sub) continue
+      if (!sub) {
+        point('leave', current, step, stage)
+        continue
+      }
+      point('representation', current)
       // 引用的那套有自己的音类与多合字母：先换回写法交给它，跑完再按这边的换回去
       const sr = runRules(sub, revertReplacements(current, replacements, options.observeEdits), {
         ...options,
         startAt: step.from ?? undefined,
         stopAt: step.to ?? undefined,
         stopAtLine: undefined,
-        trace: options.trace
+        trace: options.trace,
+        observeExecution: options.observeExecution
+          ? (p) =>
+              options.observeExecution!({ ...p, ref: p.ref ? step.ref + ' → ' + p.ref : step.ref })
+          : undefined
       })
       for (const st of sr.stages) {
         stage = st.name
         stages.push(st)
       }
       if (options.trace !== false) for (const t of sr.trace) trace.push({ ...t, ref: step.ref })
+      point('representation', sr.output)
       current = applyReplacements(
         sr.output,
         program.replacements,
@@ -654,22 +739,35 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
         undefined,
         options.observeEdits
       )
+      point('leave', current, step, stage)
       // 外面要停在引用段里的某个阶段：停在这里
       if (options.stopAt && sr.stages.some((x) => x.name === options.stopAt)) break
       continue
     }
     if (!active) continue
     if (step.kind === 'mapping') {
-      if (step === initialMapping || !step.block.rows.length) continue
+      if (step === initialMapping || !step.block.rows.length) {
+        point('leave', current, step, stage)
+        continue
+      }
       const original = revertReplacements(current, program.replacements)
       const converted = applyMapping(step, original)
       if (original !== converted) {
+        if (options.observeExecution) {
+          point('representation', current)
+          revertReplacements(current, program.replacements, options.observeEdits)
+          point('enter', original, step, stage)
+          applyMapping(step, original, options.observeEdits)
+          point('representation', converted)
+        }
         current = applyReplacements(
           converted,
           program.replacements,
           options.keepDots,
           false,
-          options.caseInsensitive
+          options.caseInsensitive,
+          undefined,
+          options.observeExecution ? options.observeEdits : undefined
         )
         if (options.trace !== false)
           trace.push({
@@ -681,6 +779,7 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
             replacement: converted
           })
       }
+      point('leave', current, step, stage)
       continue
     }
     if (step.kind === 'rule' && step.simultaneous) {
@@ -691,6 +790,7 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       const members = program.steps.filter(
         (item): item is ParsedRule => item.kind === 'rule' && item.simultaneous?.line === group.line
       )
+      point('enter', current, step, stage)
       const result = applySimultaneous(members, current, program, options)
       if (options.trace !== false)
         for (const member of result.changed)
@@ -704,8 +804,10 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
             simultaneous: { line: group.line, name: group.name }
           })
       current = result.output
+      point('leave', current, step, stage)
       continue
     }
+    point('enter', current, step, stage)
     const next =
       step.kind === 'stress'
         ? assignStress(step, current, program, options.word, options.caseInsensitive)
@@ -735,7 +837,9 @@ export function runRules(program: RuleProgram, word: string, options: RunOptions
       }
       current = next
     }
+    point('leave', current, step, stage)
   }
+  point('representation', current)
   return {
     input,
     output: revertReplacements(current, replacements, options.observeEdits),

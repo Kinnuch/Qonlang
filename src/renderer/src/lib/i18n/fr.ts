@@ -988,7 +988,7 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire. Le graphe permet de suivre un son ancien ou de retrouver les origines d’un son moderne.',
       tsahun:
         'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil. Filtrez par « Autre » pour trouver un classificateur.'
     },
@@ -1126,6 +1126,40 @@ export default {
     }
   },
   soundChanges: {
+    chainAllWords: 'Tous les exemples',
+    chainSkipped: 'Traçage incomplet pour {n} exemples',
+    chainTrials: 'Essais de règles',
+    chainTrialBusy: 'Essai des règles…',
+    chainTrialEmpty: 'Aucun exemple généré ne déclenche sa règle cible dans la suite complète.',
+    chainTrialLimit: 'La limite de temps est atteinte. Les essais terminés sont affichés.',
+    chainTrialNote:
+      'Ces mots sont générés à partir des règles. Jusqu’à 32 exemples sont vérifiés avec la suite complète.',
+    chainSource: 'Source des mots',
+    chainTestWords: 'Mots du banc d’essai',
+    chainLexicon: 'Lemmes du lexique ({name})',
+    chainSampleCount: '{n} exemples sur {total}',
+    chainMoreSamples: 'Plus d’exemples',
+    chainStages: 'Étapes comparées',
+    chainAddStage: 'Ajouter une étape',
+    chainRemoveStage: 'Retirer de la comparaison',
+    chainFoldStage: 'Replier l’étape',
+    chainUnfoldStage: 'Déplier l’étape',
+    chainReset: 'Rétablir les étapes initiales',
+    chainRetain: 'Afficher les maintiens isolés',
+    chainEarlier: 'Étape initiale',
+    chainLater: 'Étape ultérieure',
+    chainNeedStages: 'Ajoutez ou dépliez au moins deux étapes.',
+    chainNoSamples:
+      'Saisissez des mots dans le banc d’essai ou choisissez une langue avec des entrées.',
+    chainNoChanges:
+      'Aucun changement entre les étapes visibles pour ces exemples. Affichez les maintiens isolés pour voir les sons conservés.',
+    chainExamples: 'Exemples de mots',
+    chainMerge: 'Fusion',
+    chainSplit: 'Scission',
+    chainTransfer: 'Changement',
+    chainRetention: 'Maintien',
+    chainInserted: 'Insertion',
+    chainDeleted: 'Chute',
     simultaneousShort: 'Simultané',
     simultaneousUnnamed: 'Groupe simultané',
     simultaneousAdd: 'Ajouter un groupe simultané',
@@ -1242,6 +1276,14 @@ export default {
     noStagesYet:
       'Aucun marqueur de stade pour l’instant : les règles s’appliquent toutes dans l’ordre.',
     viewChain: 'Graphe en chaîne',
+    lookupForward: 'Résultats par son ancien',
+    lookupReverse: 'Origines par son récent',
+    lookupRetained: 'conservé',
+    lookupElse: 'hors du contexte {env}',
+    lookupConsonants: 'Consonnes',
+    lookupVowels: 'Voyelles',
+    lookupOther: 'Autres sons et séquences',
+    lookupZero: 'Correspondance avec zéro (∅)',
     ruleN: 'Règle {n}',
     upTo: 'Jusqu’à la règle {n}',
     sample: 'Exemple',
@@ -1250,7 +1292,7 @@ export default {
     editRule: 'Modifier',
     input: 'Saisie',
     chainHint:
-      'Chaque colonne est un stade et chaque arête une règle ; survolez une arête pour voir l’environnement, cliquez dessus pour sélectionner la règle dans le banc d’essai.',
+      'Les traits pleins indiquent un changement et les pointillés un maintien. Sélectionnez un son ou un trait pour voir les parcours et les mots concernés. Retirer ou replier une colonne ne modifie que cette comparaison.',
     chainEmpty: 'Aucune règle à dessiner pour l’instant.'
   },
   stressRule: {
@@ -1965,7 +2007,7 @@ export default {
         'Chaque jeu de règles de changement phonétique a son propre onglet ; un jeu contient en général toute la chaîne de changements qui mène d’une proto-langue à une langue fille.',
         'La liste des règles contient tous les changements phonétiques, un par ligne ; pour leur écriture exacte, reportez-vous à la syntaxe des règles, en haut à droite. En bas à gauche, vous pouvez aussi passer en vue graphe ou en vue source.',
         'En vue liste, les changements se déroulent dans l’ordre des nœuds ; en vue graphe, ils sont organisés par stades et reliés par des traits ; la vue source convient pour modifier directement les changements ou saisir des commentaires.',
-        'Voici le graphe en chaîne : un stade par colonne, pour bien voir ce qu’un son est devenu tout au long du parcours ; un clic sur l’un d’eux mène aussi à la règle correspondante dans la liste.',
+        'Chaque colonne représente une étape. Sélectionnez un son ou un trait pour voir ses parcours, ses règles et ses exemples. Ajoutez, retirez ou repliez des colonnes, puis utilisez les deux tableaux pour consulter les résultats d’un son ancien ou les origines d’un son ultérieur.',
         'Cliquez ici pour déplier l’évolution de tout le lexique : les entrées d’une langue passent en bloc par ce jeu de règles, et les résultats obtenus peuvent être écrits directement dans le lexique de la langue fille.',
         'L’inspecteur accepte plusieurs mots d’essai et affiche par défaut le résultat de chaque stade ; lorsque vous cliquez sur un changement précis à gauche, il montre en plus le résultat obtenu jusqu’à l’étape sélectionnée.'
       ],

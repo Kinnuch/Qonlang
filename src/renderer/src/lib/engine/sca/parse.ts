@@ -656,6 +656,10 @@ export interface RuleEdit {
   out: string
   operation?: string
   pieces?: RuleEdit[]
+  /** 命中的具体环境；同时音变的成员和二路规则不能从整词前后形式反推。 */
+  contextIndex?: number
+  branch?: 'then' | 'otherwise'
+  rule?: ParsedRule
 }
 export type ObserveRuleEdits = (before: string, edits: readonly RuleEdit[]) => void
 
@@ -702,7 +706,19 @@ export function applyReplacements(
       }
       t += convert(s.slice(cursor))
     } else t = convert(s)
-    if (!classLists) return keepDots ? t : t.split('.').join('')
+    if (!classLists) {
+      if (!keepDots && observe && t.includes('.')) {
+        observe(
+          prefix + t + text.slice(suffixAt),
+          Array.from(t.matchAll(/\./g), (m) => ({
+            start: prefix.length + m.index!,
+            end: prefix.length + m.index! + 1,
+            out: ''
+          }))
+        )
+      }
+      return keepDots ? t : t.split('.').join('')
+    }
     return keepDots
       ? t
       : t.replace(/\[[^\]]*\]|\./gu, (part, offset: number) => {

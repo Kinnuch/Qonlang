@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4-beta.1 · Local test build
+
+- The sound-change graph traces individual sounds through sample words. Inspect the forms and rules behind mergers, splits, shifts, retention, insertion and loss. A separate rule-generated sample lets you try rules before entering any words.
+- Add a checkpoint at a rule boundary, remove a stage from the comparison, or collapse and restore intermediate stages. Rules in hidden stages still apply.
+- Compare any two visible stages in both directions. Look up the outcomes of an earlier sound or the sources of a later sound, with conditions alongside each correspondence.
+
 ## 1.2.3 · 2026-12-10
 
 - Set the punctuation after sense numbers in Project settings. The lexicon, numbered word cards and dictionary exports honor the setting. Restore defaults at any time.

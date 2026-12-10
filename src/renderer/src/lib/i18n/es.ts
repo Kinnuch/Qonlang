@@ -980,7 +980,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
     },
@@ -1119,6 +1119,39 @@ export default {
     }
   },
   soundChanges: {
+    chainAllWords: 'Todos los ejemplos',
+    chainSkipped: 'No se pudo seguir por completo {n} ejemplos',
+    chainTrials: 'Pruebas de reglas',
+    chainTrialBusy: 'Probando las reglas…',
+    chainTrialEmpty: 'Ninguna muestra generada activó su regla en la secuencia completa.',
+    chainTrialLimit: 'Se agotó el tiempo. Se muestran las pruebas completadas.',
+    chainTrialNote:
+      'Las reglas generan estas muestras. Se verifican hasta 32 ejemplos en la secuencia completa.',
+    chainSource: 'Origen de los ejemplos',
+    chainTestWords: 'Palabras de prueba',
+    chainLexicon: 'Lemas del léxico ({name})',
+    chainSampleCount: '{n} de {total} ejemplos',
+    chainMoreSamples: 'Mostrar más ejemplos',
+    chainStages: 'Etapas comparadas',
+    chainAddStage: 'Añadir etapa',
+    chainRemoveStage: 'Quitar de la comparación',
+    chainFoldStage: 'Contraer etapa',
+    chainUnfoldStage: 'Expandir etapa',
+    chainReset: 'Restablecer etapas',
+    chainRetain: 'Mostrar conservaciones aisladas',
+    chainEarlier: 'Etapa anterior',
+    chainLater: 'Etapa posterior',
+    chainNeedStages: 'Añade o expande al menos dos etapas.',
+    chainNoSamples: 'Introduce palabras de prueba o selecciona una lengua con entradas léxicas.',
+    chainNoChanges:
+      'No hay cambios entre las etapas visibles para estos ejemplos. Activa las conservaciones aisladas para ver los sonidos conservados.',
+    chainExamples: 'Ejemplos',
+    chainMerge: 'Fusión',
+    chainSplit: 'Escisión',
+    chainTransfer: 'Cambio',
+    chainRetention: 'Conservación',
+    chainInserted: 'Inserción',
+    chainDeleted: 'Pérdida',
     simultaneousShort: 'Simultáneo',
     simultaneousUnnamed: 'Grupo simultáneo',
     simultaneousAdd: 'Añadir grupo simultáneo',
@@ -1234,6 +1267,14 @@ export default {
     stageItems: '{n} líneas',
     noStagesYet: 'Todavía no hay marcadores de etapa. Las reglas se aplicarán todas en orden.',
     viewChain: 'Diagrama de cadena',
+    lookupForward: 'Resultados por sonido antiguo',
+    lookupReverse: 'Orígenes por sonido posterior',
+    lookupRetained: 'conservado',
+    lookupElse: 'fuera de {env}',
+    lookupConsonants: 'Consonantes',
+    lookupVowels: 'Vocales',
+    lookupOther: 'Otros sonidos y secuencias',
+    lookupZero: 'Correspondencia con cero (∅)',
     ruleN: 'Regla {n}',
     upTo: 'Hasta la regla {n}',
     sample: 'Ejemplo',
@@ -1242,7 +1283,7 @@ export default {
     editRule: 'Editar',
     input: 'Entrada',
     chainHint:
-      'Cada columna es una etapa y cada arista, una regla; al pasar el ratón por encima se ve el entorno y, al pulsar, se selecciona esa regla en el banco de pruebas.',
+      'Las líneas continuas indican cambios y las discontinuas, conservaciones. Selecciona un sonido o una línea para ver los recorridos y sus ejemplos. Quitar o contraer columnas solo afecta a esta comparación.',
     chainEmpty: 'Todavía no hay reglas que dibujar.'
   },
   stressRule: {
@@ -1952,7 +1993,7 @@ export default {
         'Cada conjunto de reglas de cambio fonético tiene su propia pestaña; un conjunto suele contener toda la cadena de cambios que va de la protolengua a la lengua hija.',
         'La lista de reglas contiene todos los cambios fonéticos, uno por línea; para la sintaxis concreta de cada cambio, consulte la «Sintaxis de las reglas» de la esquina superior derecha. Además, abajo a la izquierda puede pasar al modo de diagrama de cadena o al de código fuente.',
         'En el modo de lista los cambios se despliegan en el orden de los nodos; en el de diagrama de cadena se organizan por etapas y unidos con líneas; y el de código fuente va bien para editar los cambios directamente o escribir comentarios.',
-        'Este es el diagrama de cadena: cada etapa ocupa una columna, así se ve con claridad en qué acabó convirtiéndose un sonido; al pulsar uno de ellos, también se salta a la regla correspondiente de la lista.',
+        'Cada columna es una etapa. Selecciona un sonido o una línea para ver sus recorridos, reglas y ejemplos. Añade, quita o contrae columnas y consulta en las dos tablas los resultados de un sonido anterior o los orígenes de uno posterior.',
         'Pulse aquí para desplegar la evolución del léxico: hace pasar de una vez todas las entradas de una lengua por este conjunto de cambios, y los resultados obtenidos se pueden escribir directamente en el léxico de la lengua hija.',
         'El inspector admite varias palabras de prueba y muestra por defecto el resultado de cada etapa de cambio fonético; al pulsar un cambio concreto de la izquierda, muestra además el resultado hasta el paso seleccionado.'
       ],

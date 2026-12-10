@@ -122,7 +122,7 @@
   $effect(() => {
     const text = active?.text ?? ''
     const opts = languageParseOptions(baseLanguage, project)
-    if (view === 'list') {
+    if (view !== 'source') {
       program = parseRuleText(text, opts)
       return
     }
@@ -435,7 +435,15 @@
         </div>
       {:else if view === 'chain'}
         <div class="list-wrap chain" data-tour="sc-chain">
-          <RuleChainGraph {program} bind:selectedLine />
+          {#key rs.id}<RuleChainGraph
+              {program}
+              {project}
+              language={baseLanguage}
+              ruleSet={rs}
+              {words}
+              bind:selectedLine
+              bind:selectedWord
+            />{/key}
         </div>
       {:else}
         <div class="list-wrap" data-tour="sc-list" use:navScroll={'soundChanges'}>
@@ -556,7 +564,7 @@
             </tr>
           </thead>
           <tbody>
-            {#each results as r, ri (r.input)}
+            {#each results as r, ri (ri)}
               {@const changed =
                 selectedLine != null && r.trace.some((e) => e.line === selectedLine)}
               {@const cs = cells(r)}

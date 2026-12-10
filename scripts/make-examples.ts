@@ -821,7 +821,7 @@ function makeAelith(): void {
     ].join('\n')
   )
   protoRs.notes = '「整库演化」用它把祖语的语素表整体推到 Aelith 词库。'
-  protoRs.testWords = 'kasu\nteli\nnol\nkel\nsor\nkara\nθura\nmetha\ntaku'
+  protoRs.testWords = 'kasu\nteli\nnol\nkel\nsor\nkara\nθura\nmetha\ntaku\nilen'
   protoRs.stageLanguages = { 祖语: P.id, 古典期: L.id, 现代语: L.id }
   protoRs.stageLanguageStages = { 古典期: L.stages[0].id, 现代语: L.stages[1].id }
   p.ruleSets.push(protoRs)
@@ -1309,6 +1309,8 @@ function makeAelith(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在「音变」打开「Proto → Aelith」的链图。用测试台里的 θura 和 metha 查 th（规则里写作 θ），可看到它在词首变 t、在其他位置变 s；反查 t，还能看到 teli 原有的 t。折叠古典期，比较祖语和现代语，再展开检查中间词形。',
     '',
     'HTML 文档「位格例句」引用了语料中的原句。打开例句后，可以从引用它的文档列表返回。',
     '',
@@ -1930,6 +1932,8 @@ function makeTsahun(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在 Aelith 示例中打开「Proto → Aelith」的链图，可按早期音查询 th（规则里写作 θ）的两个去向，再按晚期音 t 查看其来源。',
     '',
     '在「Tsahun 音节文字」下试写半角问号，可看到全角问号。词库里的 lun35「人」用 lu 的字形作为固定写法。语料中 lun35lun35「人们」按复数格位添写重字符 々。悬浮任一字形可查看对应原文。',
     '',

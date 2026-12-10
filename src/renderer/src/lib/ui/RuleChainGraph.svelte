@@ -1,288 +1,782 @@
 <script lang="ts">
-  /**
-   * 音变链图：按阶段分层。每一列是一个阶段快照，节点是该阶段出现的音段 / 音类，
-   * 边是规则（目标 → 替换），跨阶段自然串成链，如 k → c → s。
-   */
+  import { tick, untrack } from 'svelte'
+  import { ChevronLeft, ChevronRight, Plus, RotateCcw, X } from '@lucide/svelte'
+  import type { Language, Project, RuleSet } from '$lib/core/model'
+  import { lexemeStress, stressForWord } from '$lib/core/stressInfo'
+  import type { RuleProgram } from '$lib/engine/sca'
+  import { traceSoundChain, projectSoundChain } from '$lib/engine/sca/soundChain'
+  import { startChainTrials } from '$lib/engine/sca/chainTrialRunner'
+  import type { SoundChainSample } from '$lib/engine/sca/soundChain'
   import { t } from '$lib/i18n/index.svelte'
+  import { ui } from '$lib/state/ui.svelte'
+  import ChainCorrespondenceTable from './ChainCorrespondenceTable.svelte'
   import HelpDot from './HelpDot.svelte'
-  import { ruleOrdinals, type ParsedRule, type RuleProgram } from '$lib/engine/sca'
+  import {
+    chainHighlight,
+    chainStageMemory,
+    restoreChainColumns,
+    layoutChain,
+    visiblePair,
+    type ChainViewState,
+    type ChainStage,
+    type ChainEdge
+  } from './chainView'
 
   let {
     program,
-    selectedLine = $bindable<number | null>(null)
-  }: { program: RuleProgram | null; selectedLine?: number | null } = $props()
-
-  interface Node {
-    id: string
-    col: number
-    label: string
-    isClass: boolean
-    y: number
-    x: number
-    w: number
+    project,
+    language,
+    ruleSet,
+    words,
+    selectedLine = $bindable(null),
+    selectedWord = $bindable(null)
+  }: {
+    program: RuleProgram | null
+    project: Project
+    language: Language | null
+    ruleSet: RuleSet
+    words: string[]
+    selectedLine?: number | null
+    selectedWord?: string | null
+  } = $props()
+  const uid = $props.id()
+  const memo = ui.memo<{ chainViews: Record<string, ChainViewState> }>('soundChanges')
+  let preferences = $state<ChainViewState>(untrack(() => ({ ...memo.chainViews?.[ruleSet.id] })))
+  function change(patch: Partial<ChainViewState>): void {
+    const next = { ...patch }
+    if (patch.included) next.included = patch.included.map(memory.key)
+    if (patch.folded) next.folded = patch.folded.map(memory.key)
+    if (patch.earlier) next.earlier = memory.key(patch.earlier)
+    if (patch.later) next.later = memory.key(patch.later)
+    preferences = { ...preferences, ...next }
+    memo.chainViews = { ...memo.chainViews, [ruleSet.id]: $state.snapshot(preferences) }
+    ui.saveWorkingStateSoon()
   }
-  interface Edge {
-    /** 规则行号；if-else 规则两条边同一行，用 key 区分 */
-    key: string
-    line: number
-    from: string
-    to: string
-    rule: ParsedRule
-    ordinal: number
-  }
-
-  const COL_W = 190
-  const ROW_H = 30
-  const PAD_X = 24
-  const PAD_Y = 44
-
-  const graph = $derived.by(() => {
-    if (!program) return null
-    const ordinals = ruleOrdinals(program)
-    const columns: string[] = []
-    const hasPre = program.steps.length > 0 && program.steps[0].kind !== 'marker'
-    if (hasPre) columns.push(t('soundChanges.input'))
-    for (const m of program.markers) columns.push(m)
-    const last = program.steps[program.steps.length - 1]
-    if (!last || last.kind !== 'marker') columns.push(t('soundChanges.output'))
-    if (columns.length < 2) columns.push(t('soundChanges.output'))
-
-    const nodes = new Map<string, Node>()
-    const edges: Edge[] = []
-    const order: string[][] = columns.map(() => [])
-    const label = (s: string): string => s || '∅'
-    const getNode = (col: number, s: string): Node => {
-      const id = `${col}:${s}`
-      let n = nodes.get(id)
-      if (!n) {
-        n = {
-          id,
-          col,
-          label: label(s),
-          isClass: /^[A-Z]$|^\{.*\}$|\[.*\]/.test(s),
-          y: 0,
-          x: 0,
-          w: 0
-        }
-        nodes.set(id, n)
-        order[col].push(id)
-      }
-      return n
+  const lang = $derived(
+    language ??
+      project.languages.find((l) => l.id === project.settings.defaultLanguageId) ??
+      project.languages[0]
+  )
+  const hasLexicon = $derived(
+    !!lang && project.lexemes.some((w) => w.languageId === lang.id && w.lemma.trim())
+  )
+  const source = $derived(
+    preferences.source ?? (words.length ? 'test' : hasLexicon ? 'lexicon' : 'rules')
+  )
+  let trialResult = $state.raw<{
+    program: RuleProgram
+    samples: SoundChainSample[]
+    limited: boolean
+  } | null>(null)
+  const trials = $derived(trialResult?.program === program ? trialResult : null)
+  $effect(() => {
+    const p = program
+    if (source !== 'rules' || !p) {
+      trialResult = null
+      return
     }
-    let col = hasPre ? 0 : -1
-    for (const step of program.steps) {
-      if (step.kind === 'marker') {
-        col++
-        continue
-      }
-      // 重音规则不改音，图上不画
-      if (col < 0 || step.kind !== 'rule') continue
-      const paths = step.branches
-        ? [
-            { key: `${step.line}:then`, ...step.branches.then },
-            { key: `${step.line}:else`, ...step.branches.otherwise }
-          ]
-        : [{ key: String(step.line), target: step.target, replacement: step.replacement }]
-      for (const b of paths) {
-        const from = getNode(col, b.target)
-        const to = getNode(
-          Math.min(col + 1, columns.length - 1),
-          b.replacement === '\\'
-            ? b.target.split('').reverse().join('')
-            : b.replacement === '2'
-              ? b.target + b.target
-              : b.replacement
-        )
-        edges.push({
-          key: b.key,
-          line: step.line,
-          from: from.id,
-          to: to.id,
-          rule: step,
-          ordinal: ordinals.get(step.line) ?? 0
-        })
-      }
-    }
-    // 重心排序：按前驱平均位置排每一列
-    const pos = new Map<string, number>()
-    order[0].forEach((id, i) => pos.set(id, i))
-    for (let c = 1; c < columns.length; c++) {
-      const bary = new Map<string, number>()
-      for (const id of order[c]) {
-        const preds = edges.filter((e) => e.to === id).map((e) => pos.get(e.from) ?? 0)
-        bary.set(
-          id,
-          preds.length
-            ? preds.reduce((a, b) => a + b, 0) / preds.length
-            : order[c].indexOf(id) + 1000
-        )
-      }
-      order[c].sort((a, b) => bary.get(a)! - bary.get(b)!)
-      order[c].forEach((id, i) => pos.set(id, i))
-    }
-    let maxRows = 1
-    order.forEach((ids, c) => {
-      maxRows = Math.max(maxRows, ids.length)
-      ids.forEach((id, i) => {
-        const n = nodes.get(id)!
-        n.x = PAD_X + c * COL_W
-        n.y = PAD_Y + i * ROW_H
-        n.w = Math.max(30, Array.from(n.label).length * 9 + 16)
-      })
+    trialResult = null
+    return startChainTrials($state.snapshot(p), (samples, limited) => {
+      trialResult = { program: p, samples, limited }
     })
-    return {
-      columns,
-      nodes: [...nodes.values()],
-      edges,
-      width: PAD_X * 2 + columns.length * COL_W,
-      height: PAD_Y + maxRows * ROW_H + 20,
-      nodeById: nodes
+  })
+  let limit = $state(untrack(() => preferences.limit ?? 96)),
+    examplesLimit = $state(8)
+  const inputs = $derived.by(() => {
+    const samples: {
+      id: string
+      word: string
+      label?: string
+      stress?: ReturnType<typeof stressForWord>
+    }[] = []
+    let total = 0
+    if (source === 'rules')
+      return { samples: trials?.samples ?? [], total: trials?.samples.length ?? 0 }
+    if (source === 'test') {
+      for (const word of new Set(words)) {
+        if (total++ < limit)
+          samples.push({
+            id: 'test:' + word,
+            word,
+            stress: program?.hasStress ? stressForWord(project, lang?.id, word) : undefined
+          })
+      }
+    } else if (lang) {
+      for (const entry of project.lexemes) {
+        if (entry.languageId !== lang.id || !entry.lemma.trim()) continue
+        if (total++ < limit)
+          samples.push({
+            id: entry.id,
+            word: entry.lemma.trim(),
+            stress: program?.hasStress ? lexemeStress(project, entry) : undefined
+          })
+      }
+    }
+    return { samples, total }
+  })
+  let focusedSample = $state(untrack(() => preferences.sample ?? ''))
+  const chosenSample = $derived(inputs.samples.find((s) => s.id === focusedSample))
+  let examplesPane = $state<HTMLElement>()
+  const traced = $derived.by(() => {
+    if (!program) return { trace: null, error: '' }
+    try {
+      const units = [
+        ...(lang?.phonemes.map((p) => p.symbol) ?? []),
+        ...(lang?.digraphs.map((d) => d.from) ?? [])
+      ]
+      return {
+        trace: traceSoundChain(program, chosenSample ? [chosenSample] : inputs.samples, units),
+        error: ''
+      }
+    } catch (error) {
+      return { trace: null, error: error instanceof Error ? error.message : String(error) }
     }
   })
-
-  let hover = $state<number | null>(null)
-
-  function path(e: Edge): string {
-    const a = graph!.nodeById.get(e.from)!
-    const b = graph!.nodeById.get(e.to)!
-    const x1 = a.x + a.w
-    const y1 = a.y
-    const x2 = b.x
-    const y2 = b.y
-    const dx = Math.max(40, (x2 - x1) / 2)
-    return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`
+  const trace = $derived(traced.trace)
+  const all = $derived(trace?.stages ?? [])
+  const memory = $derived(chainStageMemory(all, program))
+  const includedIds = $derived(
+    restoreChainColumns(preferences.included, memory, trace?.defaultStageIds ?? [])
+  )
+  const included = $derived(all.filter((s) => includedIds.includes(s.id)))
+  const folded = $derived((preferences.folded ?? []).flatMap((key) => memory.id(key) ?? []))
+  const visible = $derived(included.filter((s) => !folded.includes(s.id)))
+  const visibleIds = $derived(visible.map((s) => s.id))
+  const available = $derived(all.filter((s) => !included.some((item) => item.id === s.id)))
+  let addChoice = $derived(available[0]?.id ?? '')
+  const pair = $derived(
+    visiblePair(visibleIds, memory.id(preferences.earlier), memory.id(preferences.later))
+  )
+  const graph = $derived(trace && visible.length > 1 ? projectSoundChain(trace, visibleIds) : null)
+  const comparison = $derived(
+    trace && pair
+      ? graph?.stages.length === 2 &&
+        graph.stages[0].id === pair[0] &&
+        graph.stages[1].id === pair[1]
+        ? graph
+        : projectSoundChain(trace, pair)
+      : null
+  )
+  const map = $derived(
+    layoutChain(
+      graph ?? { stages: visible, nodes: [], edges: [] },
+      included,
+      folded,
+      preferences.retain ?? true
+    )
+  )
+  let selection = $state<{ kind: 'node' | 'graph' | 'table'; id: string } | null>(null)
+  let observedText = untrack(() => ruleSet.text)
+  $effect(() => {
+    const text = ruleSet.text
+    if (text !== observedText) {
+      observedText = text
+      selection = null
+    }
+  })
+  const node = $derived(
+    selection?.kind === 'node' ? (graph?.nodes.find((n) => n.id === selection?.id) ?? null) : null
+  )
+  const edge = $derived(
+    selection && selection.kind !== 'node'
+      ? ((selection.kind === 'table' ? comparison : graph)?.edges.find(
+          (e) => e.id === selection?.id
+        ) ?? null)
+      : null
+  )
+  const highlighted = $derived(graph && (node || edge) ? chainHighlight(graph, node, edge) : null)
+  const details = $derived.by(() => {
+    const lines = edge
+      ? [edge]
+      : node
+        ? map.edges.filter((e) => e.source === node.id || e.target === node.id)
+        : []
+    const records: { key: string; edge: ChainEdge; example: ChainEdge['evidence'][number] }[] = []
+    const seen = new Set<string>()
+    for (const line of lines)
+      for (const example of line.evidence) {
+        const key = JSON.stringify([
+          line.id,
+          example.sampleId,
+          example.fromForm,
+          example.toForm,
+          example.rules.map((r) => [r.ref, r.line, r.context])
+        ])
+        if (!seen.has(key)) {
+          seen.add(key)
+          records.push({ key, edge: line, example })
+        }
+      }
+    return records
+  })
+  function label(s: ChainStage): string {
+    if (s.kind === 'input') return t('soundChanges.input')
+    if (s.kind === 'output') return t('soundChanges.output')
+    return s.kind === 'rule' ? t('soundChanges.lineN', { n: s.line ?? 0 }) + ' · ' + s.name : s.name
   }
-  function edgeTitle(e: Edge): string {
-    return `${t('soundChanges.ruleN', { n: e.ordinal })}  ${e.rule.raw.trim()}${e.rule.simultaneous ? ' · ' + t('soundChanges.simultaneousTrace', { name: e.rule.simultaneous.name || t('soundChanges.simultaneousUnnamed') }) : ''}`
+  const names = $derived(new Map(all.map((s) => [s.id, label(s)])))
+  function add(): void {
+    if (!available.some((s) => s.id === addChoice)) return
+    change({
+      included: [...included.map((s) => s.id), addChoice],
+      folded: folded.filter((id) => id !== addChoice)
+    })
+    selection = null
   }
-  function connected(id: string): boolean {
-    if (selectedLine == null || !graph) return false
-    const e = graph.edges.find((x) => x.line === selectedLine)
-    return !!e && (e.from === id || e.to === id)
+  function remove(id: string): void {
+    change({
+      included: included.filter((s) => s.id !== id).map((s) => s.id),
+      folded: folded.filter((v) => v !== id)
+    })
+    selection = null
+  }
+  function fold(id: string): void {
+    change({ folded: folded.includes(id) ? folded.filter((v) => v !== id) : [...folded, id] })
+    selection = null
+  }
+  const sound = (v: string | null): string => v || '∅'
+  const brief = (v: string | null): string => {
+    const cps = Array.from(sound(v))
+    return cps.length > 20 ? cps.slice(0, 19).join('') + '…' : cps.join('')
+  }
+  function choose(kind: 'graph' | 'table' | 'node', id: string): void {
+    selection = selection?.id === id && selection.kind === kind ? null : { kind, id }
+    examplesLimit = 8
+  }
+  function pickEdge(e: ChainEdge, kind: 'graph' | 'table'): void {
+    choose(kind, e.id)
+    const rule = e.evidence[0]?.rules[0]
+    if (rule && !rule.ref) selectedLine = rule.line
+    if (source === 'test' && e.evidence[0]) selectedWord = e.evidence[0].word
+    if (kind === 'table' && selection)
+      void tick().then(() => examplesPane?.scrollIntoView({ block: 'nearest' }))
+  }
+  function edgeLabel(e: ChainEdge): string {
+    return e.from === null
+      ? t('soundChanges.chainInserted')
+      : e.to === null
+        ? t('soundChanges.chainDeleted')
+        : e.from === e.to
+          ? t('soundChanges.chainRetention')
+          : t('soundChanges.chainTransfer')
   }
 </script>
 
-{#if !graph || graph.edges.length === 0}
-  <p class="muted">{t('soundChanges.chainEmpty')}</p>
-{:else}
-  <div class="row"><span class="grow"></span><HelpDot tip={t('soundChanges.chainHint')} /></div>
-  <div class="wrap">
-    <svg width={graph.width} height={graph.height} class="chain">
-      {#each graph.columns as c, i (i)}
-        <text x={PAD_X + i * COL_W} y={22} class="col">{c}</text>
-        <line
-          x1={PAD_X + i * COL_W - 10}
-          y1={30}
-          x2={PAD_X + i * COL_W - 10}
-          y2={graph.height - 10}
-          class="sep"
-        />
-      {/each}
-      {#each graph.edges as e (e.key)}
-        <path
-          d={path(e)}
-          class="edge"
-          class:sel={selectedLine === e.line}
-          class:hov={hover === e.line}
-          role="button"
-          tabindex="-1"
-          onmouseenter={() => (hover = e.line)}
-          onmouseleave={() => (hover = null)}
-          onclick={() => (selectedLine = selectedLine === e.line ? null : e.line)}
-          onkeydown={(ev) => ev.key === 'Enter' && (selectedLine = e.line)}
+<div class="chain-view" data-sound-chain>
+  <div class="toolbar">
+    <label
+      >{t('soundChanges.chainSource')}
+      <select
+        class="select"
+        data-chain-source
+        value={source}
+        onchange={(e) => {
+          change({ source: e.currentTarget.value as 'test' | 'lexicon' | 'rules' })
+          limit = 96
+          change({ limit, sample: '' })
+          selection = null
+          focusedSample = ''
+        }}
+      >
+        <option value="test">{t('soundChanges.chainTestWords')}</option>
+        <option value="lexicon"
+          >{t('soundChanges.chainLexicon', { name: lang?.name ?? '—' })}</option
         >
-          <title>{edgeTitle(e)}</title>
-        </path>
-      {/each}
-      {#each graph.nodes as n (n.id)}
-        <g
-          class="node"
-          class:cls={n.isClass}
-          class:lit={connected(n.id)}
-          transform={`translate(${n.x}, ${n.y})`}
-        >
-          <rect x="0" y="-11" width={n.w} height="22" rx="11" />
-          <text x={n.w / 2} y="4">{n.label}</text>
-        </g>
-      {/each}
-      {#each graph.edges as e (e.key + 'l')}
-        {#if selectedLine === e.line || hover === e.line}
-          {@const a = graph.nodeById.get(e.from)!}
-          {@const b = graph.nodeById.get(e.to)!}
-          <text x={(a.x + a.w + b.x) / 2} y={(a.y + b.y) / 2 - 6} class="elabel"
-            >{e.ordinal}: {e.rule.contexts.map((c) => `${c.left}_${c.right}`).join(', ')}</text
-          >
-        {/if}
-      {/each}
-    </svg>
+        <option value="rules">{t('soundChanges.chainTrials')}</option>
+      </select>
+    </label>
+    {#if inputs.samples.length}<select
+        class="select word-select"
+        data-chain-word-choice
+        aria-label={t('soundChanges.chainExamples')}
+        value={chosenSample?.id ?? ''}
+        onchange={(e) => {
+          focusedSample = e.currentTarget.value
+          change({ sample: focusedSample })
+          selection = null
+          if (source === 'test')
+            selectedWord = inputs.samples.find((s) => s.id === focusedSample)?.word ?? null
+        }}
+      >
+        <option value="">{t('soundChanges.chainAllWords')}</option>
+        {#each inputs.samples as sample (sample.id)}<option value={sample.id}>{sample.word}</option
+          >{/each}
+      </select>{/if}
+    <span class="muted small"
+      >{t('soundChanges.chainSampleCount', {
+        n: Math.max(0, (chosenSample ? 1 : inputs.samples.length) - (trace?.skippedSamples ?? 0)),
+        total: inputs.total
+      })}</span
+    >
+    {#if trace?.skippedSamples}<span class="small muted"
+        >{t('soundChanges.chainSkipped', { n: trace.skippedSamples })}</span
+      >{/if}
+    <HelpDot tip={t('soundChanges.chainHint')} />
+    {#if source === 'rules'}
+      <span class="small muted" role="status" data-chain-trial-status>
+        {trials
+          ? trials.limited
+            ? t('soundChanges.chainTrialLimit')
+            : t('soundChanges.chainTrialNote')
+          : t('soundChanges.chainTrialBusy')}
+      </span>
+    {/if}
+    {#if inputs.samples.length < inputs.total}<button
+        class="btn sm"
+        onclick={() => {
+          limit += 96
+          change({ limit })
+        }}>{t('soundChanges.chainMoreSamples')}</button
+      >{/if}
   </div>
-{/if}
+  {#if trace}
+    <div class="toolbar">
+      <label
+        >{t('soundChanges.chainStages')}
+        <select
+          class="select stage-choice"
+          data-chain-stage-choice
+          bind:value={addChoice}
+          disabled={!available.length}
+        >
+          {#if !available.length}<option value="">—</option>{/if}
+          {#each available as stage (stage.id)}<option value={stage.id}>{label(stage)}</option
+            >{/each}
+        </select>
+      </label>
+      <button class="btn sm" data-chain-add-stage disabled={!available.length} onclick={add}
+        ><Plus size={14} />{t('soundChanges.chainAddStage')}</button
+      >
+      {#if preferences.included !== undefined || folded.length}<button
+          class="btn ghost sm"
+          data-chain-reset-stages
+          title={t('soundChanges.chainReset')}
+          onclick={() => {
+            change({ included: undefined, folded: undefined, earlier: undefined, later: undefined })
+            selection = null
+          }}><RotateCcw size={13} />{t('soundChanges.chainReset')}</button
+        >{/if}
+      <label class="check"
+        ><input
+          type="checkbox"
+          checked={preferences.retain ?? true}
+          onchange={(e) => {
+            change({ retain: e.currentTarget.checked })
+            selection = null
+          }}
+        />{t('soundChanges.chainRetain')}</label
+      >
+    </div>
+    {#if included.length}
+      <div class="plot" data-chain-plot>
+        <div
+          class="heads"
+          style:width={map.width + 'px'}
+          style:grid-template-columns={map.stages.map((s) => s.width + 'px').join(' ')}
+        >
+          {#each map.stages as col (col.stage.id)}
+            <div
+              class="head"
+              class:folded={col.folded}
+              data-chain-stage={col.stage.id}
+              data-chain-stage-label={label(col.stage)}
+              data-chain-folded={col.folded}
+            >
+              <strong title={label(col.stage)}>{label(col.stage)}</strong>
+              <div class="actions">
+                <button
+                  class="btn sm ghost icon"
+                  data-chain-toggle-stage={col.stage.id}
+                  aria-expanded={!col.folded}
+                  title={t(
+                    col.folded ? 'soundChanges.chainUnfoldStage' : 'soundChanges.chainFoldStage'
+                  )}
+                  aria-label={t(
+                    col.folded ? 'soundChanges.chainUnfoldStage' : 'soundChanges.chainFoldStage'
+                  ) +
+                    ' · ' +
+                    label(col.stage)}
+                  onclick={() => fold(col.stage.id)}
+                >
+                  {#if col.folded}<ChevronRight size={14} />{:else}<ChevronLeft size={14} />{/if}
+                </button>
+                <button
+                  class="btn sm ghost icon"
+                  data-chain-remove-stage={col.stage.id}
+                  title={t('soundChanges.chainRemoveStage')}
+                  aria-label={t('soundChanges.chainRemoveStage') + ' · ' + label(col.stage)}
+                  onclick={() => remove(col.stage.id)}><X size={13} /></button
+                >
+              </div>
+            </div>
+          {/each}
+        </div>
+        {#if graph && map.edges.length}
+          <svg
+            width={map.width}
+            height={map.height}
+            class="diagram"
+            aria-label={t('soundChanges.viewChain')}
+          >
+            <defs
+              ><marker
+                id={uid + '-head'}
+                viewBox="0 0 8 8"
+                refX="7"
+                refY="4"
+                orient="auto"
+                markerWidth="6"
+                markerHeight="6"><path d="M0,0 L8,4 L0,8 Z" fill="context-stroke" /></marker
+              ></defs
+            >
+            {#each map.edges as e (e.id)}
+              {@const a = map.nodes.get(e.source)}{@const b = map.nodes.get(e.target)}
+              {#if a && b}
+                {@const x1 = a.x + a.width / 2}{@const x2 = b.x - b.width / 2 - 2}{@const mid =
+                  (x1 + x2) / 2}
+                {@const path =
+                  'M' +
+                  x1 +
+                  ' ' +
+                  a.y +
+                  ' C' +
+                  mid +
+                  ' ' +
+                  a.y +
+                  ' ' +
+                  mid +
+                  ' ' +
+                  b.y +
+                  ' ' +
+                  x2 +
+                  ' ' +
+                  b.y}
+                <g
+                  class="edge"
+                  class:stable={e.from === e.to}
+                  class:lit={highlighted?.has(e.id)}
+                  class:dim={highlighted && !highlighted.has(e.id)}
+                  data-chain-edge-from={sound(e.from)}
+                  data-chain-edge-to={sound(e.to)}
+                  data-chain-left={e.fromStageId}
+                  data-chain-right={e.toStageId}
+                  data-chain-lit={highlighted?.has(e.id) ?? false}
+                  role="button"
+                  tabindex="0"
+                  aria-label={sound(e.from) + ' → ' + sound(e.to) + ' · ' + edgeLabel(e)}
+                  onclick={() => pickEdge(e, 'graph')}
+                  onkeydown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                      event.preventDefault()
+                      pickEdge(e, 'graph')
+                    }
+                  }}
+                >
+                  <title>{sound(e.from)} → {sound(e.to)} · {edgeLabel(e)} ({e.count})</title>
+                  <path d={path} class="hit" /><path
+                    d={path}
+                    class="stroke"
+                    marker-end={'url(#' + uid + '-head)'}
+                  />
+                </g>
+              {/if}
+            {/each}
+            {#each [...map.nodes.values()] as n (n.node.id)}
+              <g
+                transform={'translate(' + n.x + ' ' + n.y + ')'}
+                class="sound"
+                class:chosen={node?.id === n.node.id}
+                class:lit={highlighted?.has(n.node.id)}
+                class:dim={highlighted && !highlighted.has(n.node.id)}
+                data-chain-node={sound(n.node.sound)}
+                data-chain-at={n.node.stageId}
+                role="button"
+                tabindex="0"
+                aria-label={names.get(n.node.stageId) + ' · ' + sound(n.node.sound)}
+                aria-pressed={node?.id === n.node.id}
+                onclick={() => choose('node', n.node.id)}
+                onkeydown={(event) => {
+                  if (event.key === 'Enter' || event.key === ' ') {
+                    event.preventDefault()
+                    choose('node', n.node.id)
+                  }
+                }}
+              >
+                <title>{names.get(n.node.stageId)} · {sound(n.node.sound)}</title>
+                <rect x={-n.width / 2} y="-16" width={n.width} height="32" rx="6" />
+                <text class="symbol" y={n.inCount > 1 || n.outCount > 1 ? -1 : 5}
+                  >{brief(n.node.sound)}</text
+                >
+                {#if n.inCount > 1 || n.outCount > 1}<text class="role-label" y={11}
+                    >{[
+                      n.inCount > 1 ? t('soundChanges.chainMerge') + ' ' + n.inCount + '→1' : '',
+                      n.outCount > 1 ? t('soundChanges.chainSplit') + ' 1→' + n.outCount : ''
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}</text
+                  >{/if}
+              </g>
+            {/each}
+          </svg>
+        {/if}
+      </div>
+    {/if}
+    {#if visible.length < 2}<p class="muted small">{t('soundChanges.chainNeedStages')}</p>
+    {:else if !inputs.samples.length}
+      {#if source !== 'rules' || trials}<p class="muted small">
+          {t(source === 'rules' ? 'soundChanges.chainTrialEmpty' : 'soundChanges.chainNoSamples')}
+        </p>{/if}
+    {:else if !map.edges.length}<p class="muted small">{t('soundChanges.chainNoChanges')}</p>{/if}
+    {#if (edge || node) && details.length}
+      <section class="examples" data-chain-examples bind:this={examplesPane}>
+        <div class="row">
+          <strong
+            >{t(
+              source === 'rules' ? 'soundChanges.chainTrials' : 'soundChanges.chainExamples'
+            )}</strong
+          >
+          <span class="data"
+            >{edge ? sound(edge.from) + ' → ' + sound(edge.to) : sound(node?.sound ?? null)}</span
+          >
+          <span class="grow"></span><button
+            class="btn sm ghost icon"
+            title={t('common.close')}
+            aria-label={t('common.close')}
+            onclick={() => (selection = null)}><X size={14} /></button
+          >
+        </div>
+        {#each details.slice(0, examplesLimit) as item (item.key)}
+          <div class="example" data-chain-word={item.example.word}>
+            <button
+              class="btn sm ghost example-word"
+              onclick={() => {
+                focusedSample = item.example.sampleId
+                change({ sample: focusedSample })
+                if (source === 'test') selectedWord = item.example.word
+              }}
+              title={item.example.label ?? item.example.word}>{item.example.word}</button
+            >
+            <span class="data">{item.example.fromForm} → {item.example.toForm}</span>
+            <span class="muted small">{sound(item.edge.from)} → {sound(item.edge.to)}</span>
+            {#each item.example.rules as r, index (index)}<button
+                class="link rule"
+                title={r.raw}
+                onclick={() => {
+                  if (!r.ref) selectedLine = r.line
+                  selectedWord = item.example.word
+                }}
+                >{r.ref ? r.ref + ' · ' : ''}{t('soundChanges.lineN', { n: r.line })}{r.context
+                  ? ' · ' + r.context
+                  : ''}</button
+              >{/each}
+          </div>
+        {/each}
+        {#if details.length > examplesLimit}<button
+            class="btn ghost sm"
+            onclick={() => (examplesLimit += 16)}>{t('soundChanges.chainMoreSamples')}</button
+          >{/if}
+      </section>
+    {/if}
+    {#if pair && comparison}
+      <div class="toolbar lookup-pair">
+        <label
+          >{t('soundChanges.chainEarlier')}
+          <select
+            class="select"
+            data-chain-compare-from
+            value={pair[0]}
+            onchange={(e) => {
+              change({ earlier: e.currentTarget.value })
+              selection = null
+            }}
+          >
+            {#each visible.slice(0, -1) as s (s.id)}<option value={s.id}>{label(s)}</option>{/each}
+          </select>
+        </label>
+        <span aria-hidden="true">→</span>
+        <label
+          >{t('soundChanges.chainLater')}
+          <select
+            class="select"
+            data-chain-compare-to
+            value={pair[1]}
+            onchange={(e) => {
+              change({ later: e.currentTarget.value })
+              selection = null
+            }}
+          >
+            {#each visible.slice(visibleIds.indexOf(pair[0]) + 1) as s (s.id)}<option value={s.id}
+                >{label(s)}</option
+              >{/each}
+          </select>
+        </label>
+      </div>
+      <ChainCorrespondenceTable
+        {comparison}
+        classes={program?.classes}
+        replacements={program?.replacements}
+        onselectedge={(e) => pickEdge(e, 'table')}
+      />
+    {/if}
+  {:else if traced.error}<p class="small muted" role="status">{traced.error}</p>{/if}
+</div>
 
 <style>
-  .wrap {
-    flex: 1;
+  .chain-view {
+    min-width: 0;
     min-height: 0;
+    flex: 1;
     overflow: auto;
+    padding: 2px 5px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px 12px;
+    flex-wrap: wrap;
+  }
+  .toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-2);
+    font-size: 12px;
+  }
+  .toolbar .select {
+    max-width: min(230px, 48vw);
+    width: auto;
+  }
+  .plot {
+    overflow: auto;
+    max-height: 43vh;
+    min-height: 66px;
+    flex: none;
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg-elev);
   }
-  .chain {
+  .heads {
+    display: grid;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg-elev);
+    border-bottom: 1px solid var(--border);
+  }
+  .head {
+    padding: 5px 7px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 3px;
+    min-width: 0;
+    border-inline-end: 1px solid var(--border);
+  }
+  .head strong {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-size: 13px;
+  }
+  .head.folded {
+    flex-direction: column;
+    background: var(--bg-sunken);
+  }
+  .actions {
+    display: flex;
+    align-items: center;
+  }
+  .actions .btn {
+    min-width: 22px;
+    padding: 2px;
+  }
+  .diagram {
     display: block;
-    font-family: var(--font-data);
-  }
-  .col {
-    font-family: var(--font-mono);
-    font-size: 12px;
-    font-weight: 700;
-    fill: var(--accent-text);
-  }
-  .sep {
-    stroke: var(--border);
-    stroke-dasharray: 2 4;
   }
   .edge {
+    cursor: pointer;
+    stroke: var(--text-2);
+    opacity: 0.77;
+  }
+  .edge .hit {
+    stroke: transparent;
+    stroke-width: 12;
     fill: none;
-    stroke: var(--border-strong);
+  }
+  .edge .stroke {
+    stroke: inherit;
     stroke-width: 1.5;
+    fill: none;
+    pointer-events: none;
+  }
+  .edge.stable .stroke {
+    stroke-dasharray: 4 3;
+  }
+  .edge:hover,
+  .edge:focus,
+  .edge.lit {
+    stroke: var(--accent-text);
+    opacity: 1;
+  }
+  .edge.lit .stroke,
+  .edge:focus .stroke {
+    stroke-width: 2.75;
+  }
+  .sound {
     cursor: pointer;
   }
-  .edge.hov {
-    stroke: var(--text-2);
-    stroke-width: 2.5;
-  }
-  .edge.sel {
-    stroke: var(--accent);
-    stroke-width: 3;
-  }
-  .node rect {
+  .sound rect {
     fill: var(--bg);
     stroke: var(--border-strong);
+    stroke-width: 1;
   }
-  .node.cls rect {
-    fill: #f3e8ff;
-    stroke: #8b5cf6;
-  }
-  :global([data-theme='dark']) .node.cls rect {
-    fill: #2e1f4a;
-  }
-  .node.lit rect {
-    stroke: var(--accent);
-    stroke-width: 2;
-    fill: var(--accent-soft);
-  }
-  .node text {
-    font-size: 14px;
+  .sound text {
     text-anchor: middle;
     fill: var(--text);
+    pointer-events: none;
   }
-  .elabel {
-    font-family: var(--font-mono);
+  .sound .symbol {
+    font-family: var(--font-data);
+    font-size: 14px;
+  }
+  .role-label {
+    font-family: var(--font-ui);
+    font-size: 9px;
+  }
+  .sound:hover rect,
+  .sound:focus rect,
+  .sound.lit rect {
+    stroke: var(--accent-text);
+    stroke-width: 2;
+  }
+  .sound.chosen rect {
+    fill: var(--accent-soft);
+  }
+  .dim {
+    opacity: 0.22;
+  }
+  .examples {
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .example {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    margin-block-start: 3px;
+  }
+  .example-word {
+    font: inherit;
+  }
+  .rule {
     font-size: 11px;
-    fill: var(--accent-text);
-    text-anchor: middle;
-    paint-order: stroke;
-    stroke: var(--bg-elev);
-    stroke-width: 4;
+  }
+  .lookup-pair {
+    padding-block-start: 4px;
   }
 </style>

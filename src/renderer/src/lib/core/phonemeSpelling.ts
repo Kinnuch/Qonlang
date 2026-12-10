@@ -215,7 +215,7 @@ export function preparePhonemeMapping(
 export function prepareLiteralMapping(
   rows: readonly { from: string; to: string }[],
   ignoreCase = false
-): (text: string) => string {
+): (text: string, observe?: (start: number, end: number, replacement: string) => void) => string {
   if (!rows.length) return (text) => text
   const key = JSON.stringify([ignoreCase, rows.map((row) => [row.from, row.to])])
   let cached = mappingCache.get(key)
@@ -236,14 +236,18 @@ export function prepareLiteralMapping(
     if (mappingCache.size >= 128) mappingCache.delete(mappingCache.keys().next().value!)
     mappingCache.set(key, cached)
   }
-  return (text) =>
-    text.replace(cached!.pattern, (match) => {
+  return (text, observe) =>
+    text.replace(cached!.pattern, (match, offset: number) => {
+      const emit = (value: string): string => {
+        if (observe && value !== match) observe(offset, offset + match.length, value)
+        return value
+      }
       const key = canonicalG(ignoreCase ? match.toLowerCase() : match)
       const exact = cached!.replacements.get(key)
-      if (exact !== undefined) return exact
+      if (exact !== undefined) return emit(exact)
       // Unicode简单大小写折叠（如长s）可能与toLowerCase不同，仍按来源顺序取首条。
       for (const [source, value] of cached!.replacements)
-        if (new RegExp(`^${gLiteralPattern(source)}$`, 'iu').test(match)) return value
+        if (new RegExp(`^${gLiteralPattern(source)}$`, 'iu').test(match)) return emit(value)
       return match
     })
 }
