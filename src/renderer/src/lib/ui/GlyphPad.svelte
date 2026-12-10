@@ -71,6 +71,7 @@
     type Pt
   } from '$lib/script/glyphGeometry'
   import { t } from '$lib/i18n/index.svelte'
+  import { GLYPH_IMAGE_ACCEPT, readGlyphImage } from '$lib/script/glyphRaster'
   import {
     PenLine,
     Shapes,
@@ -143,6 +144,33 @@
     onsave: (d: GlyphDrawing, name?: string) => void
     oncancel: () => void
   } = $props()
+
+  let traceInput: HTMLInputElement
+  let traceUrl = $state('')
+  let showTrace = $state(true)
+  let traceError = $state('')
+  let traceTicket = 0
+  async function loadTrace(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement,
+      file = input.files?.[0]
+    input.value = ''
+    if (!file) return
+    const ticket = ++traceTicket
+    traceError = ''
+    try {
+      const canvas = await readGlyphImage(file, true)
+      if (ticket !== traceTicket) return
+      traceUrl = canvas.toDataURL('image/webp', 0.84)
+      showTrace = true
+    } catch (error) {
+      if (ticket === traceTicket)
+        traceError = t(
+          error instanceof Error && error.message === 'IMAGE_TOO_LARGE'
+            ? 'glyphPad.imageTooLarge'
+            : 'glyphPad.imageUnreadable'
+        )
+    }
+  }
 
   const MARGIN = 160
   const STAB_KEY = 'qianyuji.glyphPad.stabilizer'
@@ -1253,6 +1281,7 @@
     if (!initial && canLoad) loadFromFont(true)
     measure()
     return () => {
+      traceTicket++
       window.removeEventListener('keydown', onKey, true)
       cancelAnimationFrame(raf)
       if (opener?.isConnected) opener.focus()
@@ -1325,6 +1354,28 @@
 >
   <div class="row head">
     <strong class="grow">{title}</strong>
+    <input
+      type="file"
+      hidden
+      accept={GLYPH_IMAGE_ACCEPT}
+      bind:this={traceInput}
+      data-glyph-trace-file
+      onchange={loadTrace}
+    />
+    <button
+      class="btn sm"
+      data-glyph-trace-open
+      title={t('glyphPad.traceHint')}
+      onclick={() => traceInput.click()}>{t('glyphPad.traceImage')}</button
+    >
+    {#if traceUrl}
+      <label class="row small"
+        ><input type="checkbox" data-glyph-trace-toggle bind:checked={showTrace} />{t(
+          'glyphPad.showTrace'
+        )}</label
+      >
+    {/if}
+    {#if traceError}<span class="small" role="alert">{traceError}</span>{/if}
     {#if canLoad}
       <button class="btn sm" title={t('glyphPad.loadFontHint')} onclick={() => loadFromFont()}
         ><FileDown size={14} />{t('glyphPad.loadFont')}</button
@@ -1648,6 +1699,20 @@
       width={advance}
       height={GUIDES.ascender - GUIDES.descender}
     />
+    {#if traceUrl && showTrace}
+      <image
+        data-glyph-trace-layer
+        href={traceUrl}
+        x="0"
+        y={-GUIDES.ascender}
+        width={advance}
+        height={GUIDES.ascender - GUIDES.descender}
+        preserveAspectRatio="xMidYMid meet"
+        opacity="0.32"
+        pointer-events="none"
+        aria-hidden="true"
+      />
+    {/if}
     {#if editor.showGrid}<rect
         data-glyph-grid
         x={-5000}

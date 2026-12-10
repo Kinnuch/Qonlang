@@ -9,15 +9,19 @@ export function showTokenHover(
   token: Token,
   rect: DOMRect,
   assign: HoverAssign | null = null,
-  onPick: ((choice: HoverChoice) => void) | null = null
+  onPick: ((choice: HoverChoice) => void) | null = null,
+  pinOnHold = false
 ): void {
   const candidates = resolver.candidatesOf(token, sentence)
-  if (candidates.length > 1) return wordHover.showCandidates(candidates, rect, onPick, assign)
+  if (candidates.length > 1)
+    return wordHover.showCandidates(candidates, rect, onPick, assign, pinOnHold)
   const parts = resolver.hoverParts(token)
   const missing = parts.findIndex((part) => part.missing)
-  if (missing !== -1) wordHover.showMissing(parts[missing].label, missing, rect, parts, assign)
-  else if (candidates[0]?.lexemeId) wordHover.show(candidates[0].lexemeId, rect, parts, assign)
+  if (missing !== -1)
+    wordHover.showMissing(parts[missing].label, missing, rect, parts, assign, pinOnHold)
+  else if (candidates[0]?.lexemeId)
+    wordHover.show(candidates[0].lexemeId, rect, parts, assign, pinOnHold)
   else if (candidates[0]?.morphemeId)
-    wordHover.showMorpheme(candidates[0].morphemeId, rect, parts, assign)
-  else wordHover.showMissing(token.surface, null, rect, parts, assign)
+    wordHover.showMorpheme(candidates[0].morphemeId, rect, parts, assign, pinOnHold)
+  else wordHover.showMissing(token.surface, null, rect, parts, assign, pinOnHold)
 }

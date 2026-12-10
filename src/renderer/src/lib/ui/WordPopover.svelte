@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { HOVER_PIN_DELAY } from './hoverHold'
+  import { senseMarker } from '$lib/core/displayLanguages'
   /**
    * 悬浮词卡：把词库显示模式的词条卡以浮层形式显示在某个词旁，可跳到词库。
    * 复合词与词根语素列成小块，点一下就切过去看那一部分。
@@ -276,12 +278,12 @@
       data-hover-pin
       aria-pressed={wordHover.pinned}
       title={wordHover.pinPending
-        ? t('corpusHover.holding')
+        ? t(wordHover.pinPending.index === null ? 'corpusHover.holdingCard' : 'corpusHover.holding')
         : wordHover.pinned
           ? t('corpusHover.unpin')
           : t('corpusHover.pin')}
       aria-label={wordHover.pinPending
-        ? t('corpusHover.holding')
+        ? t(wordHover.pinPending.index === null ? 'corpusHover.holdingCard' : 'corpusHover.holding')
         : wordHover.pinned
           ? t('corpusHover.unpin')
           : t('corpusHover.pin')}
@@ -291,9 +293,15 @@
         {#key wordHover.pinPending.serial}<svg
             class="pin-meter"
             data-hover-progress
+            style:--pin-duration={HOVER_PIN_DELAY + 'ms'}
+            style:--pin-delay={Math.min(0, wordHover.pinPending.startedAt - performance.now()) +
+              'ms'}
             viewBox="0 0 20 20"
-            aria-hidden="true"><circle cx="10" cy="10" r="7" pathLength="1" /></svg
-          >{/key}
+            aria-hidden="true"
+          >
+            <circle class="track" cx="10" cy="10" r="7" />
+            <circle class="elapsed" cx="10" cy="10" r="7" />
+          </svg>{/key}
       {:else}<Pin size={14} />{/if}
       {#if wordHover.pinned}{#key wordHover.pinRevision}<span class="pin-flash" aria-hidden="true"
           ></span>{/key}{/if}
@@ -342,9 +350,13 @@
               {#if posAbbr(x.lexeme.posId)}<span class="badge">{posAbbr(x.lexeme.posId)}</span>{/if}
             </div>
             <ol class="cand-senses">
-              {#each x.lexeme.senses.slice(0, 4) as se (se.id)}
+              {#each x.lexeme.senses.slice(0, 4) as se, senseIndex (se.id)}
                 {@const sp = project ? sensePos(project, x.lexeme, se) : undefined}
-                <li>
+                <li
+                  data-sense-number={project?.settings.senseNumberSuffix !== undefined
+                    ? senseMarker(senseIndex, project?.settings.senseNumberSuffix)
+                    : undefined}
+                >
                   {#if sp}<span class="spos">{posText(sp, glossLangs)}</span>{/if}{pickText(
                     se.definition,
                     glossLangs
@@ -561,6 +573,9 @@
   .cand-lemma {
     font-size: 18px;
   }
+  .cand-senses li[data-sense-number]::marker {
+    content: attr(data-sense-number);
+  }
   .cand-senses {
     margin: 0;
     padding-inline-start: 18px;
@@ -692,11 +707,17 @@
   }
   .pin-meter circle {
     fill: none;
-    stroke: var(--accent);
     stroke-width: 2;
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-    animation: hold-progress 2s linear forwards;
+  }
+  .pin-meter .track {
+    stroke: var(--border-strong);
+  }
+  .pin-meter .elapsed {
+    stroke: var(--accent-text);
+    stroke-linecap: round;
+    stroke-dasharray: 44 44;
+    stroke-dashoffset: 44;
+    animation: hold-progress var(--pin-duration) linear var(--pin-delay) both;
   }
   .pin-flash {
     position: absolute;
@@ -846,11 +867,11 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .pop,
-    .pin-meter circle {
+    .pin-meter .elapsed {
       animation: none;
     }
-    .pin-meter circle {
-      stroke-dashoffset: 0.5;
+    .pin-meter .elapsed {
+      stroke-dashoffset: 22;
     }
     .pin-flash {
       display: none;

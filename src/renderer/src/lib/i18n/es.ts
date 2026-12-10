@@ -191,6 +191,7 @@ export default {
     violation: 'No coincide con la plantilla de clases'
   },
   corpusHover: {
+    holdingCard: 'Mantén el puntero dos segundos para fijar esta ficha',
     pin: 'Fijar este componente (o mantener el cursor dos segundos)',
     unpin: 'Desfijar',
     holding: 'Mantenga el cursor dos segundos para fijar este componente'
@@ -979,7 +980,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
     },
@@ -1584,6 +1585,20 @@ export default {
     help: 'La marca se une al glifo base anterior, que puede llevar varias marcas. Los valores positivos desplazan la marca hacia la derecha o hacia abajo. Un em equivale al tamaño de letra actual.'
   },
   glyphPad: {
+    invertImage: 'Invertir primer plano y fondo',
+    fromImage: 'Importar carácter desde imagen',
+    sourceImage: 'Imagen original',
+    outlinePreview: 'Vista previa del glifo',
+    imageThreshold: 'Umbral del contorno',
+    noImageInk: 'No se encontró un contorno. Ajusta el umbral o elige otra imagen.',
+    imageTooLarge: 'Elige una imagen de 32 MB o menos.',
+    imageUnreadable: 'No se puede leer esta imagen. Elige un archivo PNG, JPEG, WebP, GIF o BMP.',
+    noFreeCode: 'No hay puntos de código de uso privado disponibles.',
+    traceImage: 'Importar imagen para calcar',
+    showTrace: 'Mostrar imagen de calco',
+    imageHint:
+      'Reduce la imagen a escala y convierte el mapa de bits en contornos monocromos editables.',
+    traceHint: 'Esta referencia gris translúcida solo se usa durante esta sesión de calco.',
     clearDrawingHint:
       'Se borrarán todos los trazos y contornos del lienzo actual. Puede recuperarlos con Deshacer en el editor de dibujo.',
     title: 'Dibujar: {name}',
@@ -2502,13 +2517,29 @@ export default {
     pasted: '(contenido pegado)'
   },
   script: {
+    kerningGroup: 'Grupos de interletraje',
+    kerningGroupHint:
+      'Use un grupo común o grupos distintos para la primera y la segunda posición en el orden de lectura.',
+    bothKerningSides: 'Ambas posiciones',
+    separateKerningSides: 'Grupos separados',
+    asFirstGlyph: 'Como primer signo',
+    asSecondGlyph: 'Como segundo signo',
+    newKerningGroup: 'Nuevo grupo…',
+    singleKerningGlyph: 'Signo individual',
+    moreKerningPairs: 'Ver más reglas ({n} restantes)',
+    kerningFound: 'Grupos: {groups}. Reglas de interletraje: {pairs}.',
+    noFontKerning: 'No hay reglas de interletraje horizontal para importar.',
+    partialFontKerning:
+      'Se muestra el interletraje horizontal editable. La fuente original gestiona los demás ajustes.',
+    unsupportedFontKerning:
+      'No se puede representar este posicionamiento. Solo se importarán los signos.',
     textSpacing: 'Espaciado y ajuste entre pares',
     letterSpacing: 'Espaciado predeterminado (em)',
     letterSpacingHint:
       'El espaciado se ajusta al tamaño de la letra. Un valor positivo separa los signos y uno negativo los acerca. Las marcas se mueven con el signo base.',
     pairKerning: 'Ajuste de pares',
     pairKerningHint:
-      'Introduzca o seleccione dos signos contiguos en orden de lectura. El ajuste se suma al espaciado predeterminado. Use cero para restablecer el par.',
+      'Elija un signo o grupo en cada lado. Un par individual prevalece sobre uno mixto y este sobre dos grupos. Cero anula el ajuste heredado; eliminar la regla lo restaura.',
     pairFirst: 'Primer signo',
     pairSecond: 'Segundo signo',
     pairAmount: 'Ajuste (em)',
@@ -2608,7 +2639,8 @@ export default {
         'La lista de glifos o la fuente cambió después de la vista previa. Importe y confirme de nuevo.',
       details:
         'Se agruparon {aliases} alias Unicode y se asignaron caracteres de uso privado a {unencoded} glifos sin codificar.',
-      embedOnly: 'Este formato solo se incrusta. Use TTF, OTF o TTC para leer la lista de glifos.',
+      embedOnly:
+        'Este formato solo permite incrustar la fuente. Para leer los signos y el interletraje, use TTF, OTF, TTC, WOFF o WOFF2.',
       failed: 'No se pudo leer la fuente: {err}',
       source: 'Glifo de fuente {gid} · {codes}',
       unencoded: 'Sin codificación Unicode; asignado a un carácter de uso privado'
@@ -4108,6 +4140,8 @@ export default {
       'Cómo se delimitan las palabras en el texto original del corpus; de forma predeterminada, por los espacios entre palabras.',
     tokenizerPattern: 'Expresión regular del separador',
     complexSlots: 'Modo complejo: las ranuras con más categorías se definen por su cuenta',
+    senseNumberSuffix: 'Signo tras el número de acepción',
+    resetSenseSuffix: 'Restablecer',
     paradigmsFollowLanguage: 'Filtrar los paradigmas por el idioma actual',
     complexSlotsHint:
       'En el modo sencillo, una ranura con más categorías (por ejemplo, tiempo-aspecto-persona) hereda de forma predeterminada el contenido de la que tiene menos (tiempo-aspecto); en el modo complejo todas las ranuras son independientes y no hay ninguna relación entre ellas.',

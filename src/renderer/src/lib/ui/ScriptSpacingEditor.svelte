@@ -6,7 +6,8 @@
   import {
     GLYPH_GAP_MIN,
     GLYPH_GAP_MAX,
-    setScriptKerning,
+    writeKerningRule,
+    kerningRuleKey,
     validGlyphGap
   } from '$lib/script/spacing'
   import HelpDot from './HelpDot.svelte'
@@ -18,6 +19,11 @@
     right = $state(''),
     amount = $state<number>()
   let choosing = $state<'left' | 'right' | null>(null)
+  let leftGroup = $state(''),
+    rightGroup = $state(''),
+    shown = $state(40)
+  const groups = $derived(script.kerningGroups ?? [])
+  const groupNames = $derived(new Map(groups.map((g) => [g.id, g.name])))
   const pairs = $derived(script.kerningPairs ?? [])
   const glyphFont = $derived(fontFamilyCss(script))
   // 用字符、名称或转写值找字；避免导入大型字体后一次展开几千项。
@@ -47,11 +53,22 @@
     )
   }
   const ready = $derived(
-    !readOnly && validChar(left) && validChar(right) && validGlyphGap(amount) && amount !== 0
+    !readOnly &&
+      (leftGroup ? groupNames.has(leftGroup) : validChar(left)) &&
+      (rightGroup ? groupNames.has(rightGroup) : validChar(right)) &&
+      validGlyphGap(amount)
   )
   function save(): void {
     if (!ready || amount === undefined) return
-    setScriptKerning(script, left, right, amount)
+    writeKerningRule(script, {
+      left: leftGroup || left,
+      right: rightGroup || right,
+      adjustment: amount,
+      ...(leftGroup && { leftGroup: true }),
+      ...(rightGroup && { rightGroup: true })
+    })
+    leftGroup = ''
+    rightGroup = ''
     left = ''
     right = ''
     amount = undefined
@@ -99,10 +116,18 @@
       <span class="small muted">{t('script.pairFirst')}</span>
       <span class="small muted">{t('script.pairSecond')}</span>
       <span class="small muted">{t('script.pairAmount')}</span><span></span>
-      {#each pairs as pair (JSON.stringify([pair.left, pair.right]))}
-        <span class="glyph" style={glyphFont}>{pair.left}</span><span
+      {#each pairs.slice(0, shown) as pair (kerningRuleKey(pair))}
+        <span
           class="glyph"
-          style={glyphFont}>{pair.right}</span
+          class:group={pair.leftGroup}
+          style={pair.leftGroup ? undefined : glyphFont}
+          >{pair.leftGroup ? (groupNames.get(pair.left) ?? '—') : pair.left}</span
+        >
+        <span
+          class="glyph"
+          class:group={pair.rightGroup}
+          style={pair.rightGroup ? undefined : glyphFont}
+          >{pair.rightGroup ? (groupNames.get(pair.right) ?? '—') : pair.right}</span
         >
         <input
           class="input"
@@ -121,7 +146,7 @@
               e.currentTarget.value = String(pair.adjustment)
               return
             }
-            setScriptKerning(script, pair.left, pair.right, n)
+            writeKerningRule(script, { ...pair, adjustment: n })
             onchange()
           }}
         />
@@ -131,33 +156,60 @@
           title={t('common.delete')}
           disabled={readOnly}
           onclick={() => {
-            setScriptKerning(script, pair.left, pair.right, 0)
+            writeKerningRule(script, pair, true)
             onchange()
           }}><X size={14} /></button
         >
       {/each}
-      <input
-        class="input"
-        data-kerning-first
-        style={glyphFont}
-        list={uid + '-glyphs'}
-        bind:value={left}
-        aria-label={t('script.pairFirst')}
-        disabled={readOnly}
-        onfocus={() => (choosing = 'left')}
-        onblur={() => (choosing = null)}
-      />
-      <input
-        class="input"
-        data-kerning-second
-        style={glyphFont}
-        list={uid + '-glyphs'}
-        bind:value={right}
-        aria-label={t('script.pairSecond')}
-        disabled={readOnly}
-        onfocus={() => (choosing = 'right')}
-        onblur={() => (choosing = null)}
-      />
+      {#if pairs.length > shown}<button class="btn ghost sm more" onclick={() => (shown += 80)}
+          >{t('script.moreKerningPairs', { n: pairs.length - shown })}</button
+        >{/if}
+      <div class="endpoint">
+        {#if groups.length}<select
+            class="select"
+            data-kerning-first-kind
+            bind:value={leftGroup}
+            disabled={readOnly}
+            aria-label={t('script.pairFirst')}
+          >
+            <option value="">{t('script.singleKerningGlyph')}</option>
+            {#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+          </select>{/if}
+        {#if !leftGroup}<input
+            class="input"
+            data-kerning-first
+            style={glyphFont}
+            list={uid + '-glyphs'}
+            bind:value={left}
+            aria-label={t('script.pairFirst')}
+            disabled={readOnly}
+            onfocus={() => (choosing = 'left')}
+            onblur={() => (choosing = null)}
+          />{/if}
+      </div>
+      <div class="endpoint">
+        {#if groups.length}<select
+            class="select"
+            data-kerning-second-kind
+            bind:value={rightGroup}
+            disabled={readOnly}
+            aria-label={t('script.pairSecond')}
+          >
+            <option value="">{t('script.singleKerningGlyph')}</option>
+            {#each groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}
+          </select>{/if}
+        {#if !rightGroup}<input
+            class="input"
+            data-kerning-second
+            style={glyphFont}
+            list={uid + '-glyphs'}
+            bind:value={right}
+            aria-label={t('script.pairSecond')}
+            disabled={readOnly}
+            onfocus={() => (choosing = 'right')}
+            onblur={() => (choosing = null)}
+          />{/if}
+      </div>
       <input
         class="input"
         data-kerning-amount
@@ -188,6 +240,23 @@
 </fieldset>
 
 <style>
+  .endpoint {
+    display: grid;
+    gap: 3px;
+    min-width: 0;
+  }
+  .endpoint .select {
+    min-width: 0;
+    width: 100%;
+  }
+  .more {
+    grid-column: 1/-1;
+  }
+  .group {
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-radius: var(--radius-sm);
+  }
   .spacing {
     min-inline-size: 0;
     margin: 12px 0 0;

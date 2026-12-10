@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localizedSenseSuffix, senseMarker } from '$lib/core/displayLanguages'
   import { projectReadingHeight, READING_HEIGHT_MIN, READING_HEIGHT_MAX } from '$lib/script/spacing'
   import { onMount } from 'svelte'
   import lockupSvg from '../assets/brand/lockup-full.svg?raw'
@@ -398,6 +399,44 @@
                 projectState.touch()
               }}
             />
+            <div class="field">
+              <label for="p-sense-suffix">{t('settings.senseNumberSuffix')}</label>
+              <div class="row">
+                <input
+                  id="p-sense-suffix"
+                  class="input"
+                  type="text"
+                  value={project.settings.senseNumberSuffix ?? localizedSenseSuffix(i18n.locale)}
+                  disabled={projectState.readOnly}
+                  oninput={(event) => {
+                    project.settings.senseNumberSuffix = event.currentTarget.value
+                    projectState.touch()
+                  }}
+                />
+                <button
+                  class="btn sm"
+                  disabled={projectState.readOnly ||
+                    project.settings.senseNumberSuffix === undefined}
+                  onclick={() => {
+                    delete project.settings.senseNumberSuffix
+                    projectState.touch()
+                  }}
+                >
+                  {t('settings.resetSenseSuffix')}
+                </button>
+              </div>
+              <span class="small muted" data-sense-number-preview>
+                {[0, 1, 2]
+                  .map((i) =>
+                    senseMarker(
+                      i,
+                      project.settings.senseNumberSuffix,
+                      localizedSenseSuffix(i18n.locale)
+                    )
+                  )
+                  .join('  ')}
+              </span>
+            </div>
             <DisplayLanguagePicker
               kind="translation"
               label={t('displayLanguages.translation')}

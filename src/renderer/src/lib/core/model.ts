@@ -111,6 +111,8 @@ export interface ProjectSettings {
    * 不写（或空）就只给当前界面语言一个框；已经有内容的语言不管在不在这里都照样显示
    */
   glossInputs?: string[]
+  /** 义项序号后的文字；未设置时沿用当前界面和导出格式的默认标点。 */
+  senseNumberSuffix?: string
   definitionDisplay?: DisplayLanguageSelection
   translationDisplay?: DisplayLanguageSelection
   /** 例句分词时视为语素边界的符号 */
@@ -236,6 +238,8 @@ export interface Glyph {
   notes: string
   /** 附着在同一段文字的前一个基字上，独立于分类及转写来源。 */
   mark?: GlyphMark
+  /** 阅读顺序中充当前字或后字时的字偶群组，可共用一个群组。 */
+  kerningGroups?: { first?: Id; second?: Id }
   /** 手写板上画的字：有它时软件把它做成字体挂在这套文字最前面，字符没填时自动分一个私用区码位 */
   drawing?: GlyphDrawing
   /** 字体导入的来源编号；仅用于再次导入时识别同一字形，不参与转写。 */
@@ -276,6 +280,11 @@ export interface GlyphKerningPair {
   /** 按阅读顺序记录左右两个基字，附着在它们上面的附标不参与匹配。 */
   left: string
   right: string
+  /** 标志为真时端点是群组 ID，否则沿用实际字符。 */
+  leftGroup?: true
+  rightGroup?: true
+  /** 未改动的字体规则可在换字体时更新；手动编辑会移除此标志。 */
+  importedFrom?: string
   adjustment: number
 }
 
@@ -283,6 +292,11 @@ export interface Script {
   /** 簇间的附加间距和指定字对的额外微调，均以 em 计。 */
   letterSpacing?: number
   kerningPairs?: GlyphKerningPair[]
+  kerningGroups?: { id: Id; name: string }[]
+  /** 来源字体的水平字距已写入项目，显示时避免重复应用原生 kern。 */
+  importedKerning?: string
+  /** 混合字体：仅从显示副本移除已还原的 kern lookup，保留上下文定位。 */
+  projectKerningLookups?: number[]
   id: Id
   name: string
   type: ScriptType

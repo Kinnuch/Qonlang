@@ -1,3 +1,4 @@
+import { fontWithRemainingKerning } from './fontKerning'
 /** 把文字里内嵌的字体注册成 FontFace；返回该文字应使用的 font-family。 */
 import type { Script } from '$lib/core/model'
 import { buildDrawnFont, drawnGlyphs } from './drawnFont'
@@ -5,7 +6,7 @@ import { hasDrawingContent } from './glyphGeometry'
 import { scriptCacheStamp, scriptCacheValid } from './render'
 import { scriptFontScaleVar } from '$lib/skin/fontSizes'
 
-const registered = new Map<string, { url: string; face: FontFace }>()
+const registered = new Map<string, { url: string; lookups: string; face: FontFace }>()
 /** 手写字形做成的字体：scriptId → { 画的内容，已注册的 FontFace } */
 const drawnRegistered = new Map<string, { key: string; face: FontFace | null }>()
 
@@ -61,19 +62,25 @@ export function ensureScriptFont(script: Script): void {
   ensureDrawnFont(script)
   const url = script.font.dataUrl
   const previous = registered.get(script.id)
-  if (previous?.url === url) return
+  const lookups = script.projectKerningLookups?.join(',') ?? ''
+  if (previous?.url === url && previous?.lookups === lookups) return
   if (previous) document.fonts.delete(previous.face)
   registered.delete(script.id)
   if (!url) return
   try {
-    const face = new FontFace(`qy-script-${script.id}`, `url(${url})`)
+    const decoded =
+      lookups && script.importedKerning ? base64ToBuffer(url.slice(url.indexOf(',') + 1)) : null
+    const source = decoded
+      ? fontWithRemainingKerning(decoded, script.projectKerningLookups!)
+      : `url(${url})`
+    const face = new FontFace(`qy-script-${script.id}`, source)
     face
       .load()
       .then((f) => {
         if (registered.get(script.id)?.face === f) document.fonts.add(f)
       })
       .catch(() => {})
-    registered.set(script.id, { url, face })
+    registered.set(script.id, { url, lookups, face })
   } catch {
     /* 非浏览器环境 */
   }

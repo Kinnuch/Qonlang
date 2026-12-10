@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { senseMarker } from '$lib/core/displayLanguages'
   import ScriptText from '$lib/ui/ScriptText.svelte'
   /** 显示模式下的词条卡：只读、简约，把录入模式记录的信息排版出来 */
   import type {
@@ -342,7 +343,11 @@
           'preferred'
         )[0]?.language}
         {@const sp = sensePos(project, l, s)}
-        <li>
+        <li
+          data-sense-number={project.settings.senseNumberSuffix !== undefined
+            ? senseMarker(si, project.settings.senseNumberSuffix)
+            : undefined}
+        >
           {#if onpicksense}
             <!-- 语料里悬浮时：点一个义项就把这个词（或正看着的那一段）换成它 -->
             <div
@@ -642,6 +647,9 @@
     gap: 8px;
   }
   .scr {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
     font-size: calc(1.6em * var(--font-role-scale, 1) / var(--font-scale-ui, 1));
     line-height: 1.3;
     margin: 2px 0 4px;
@@ -718,6 +726,9 @@
   }
   .pick:hover {
     background: var(--bg-hover);
+  }
+  .senses li[data-sense-number]::marker {
+    content: attr(data-sense-number);
   }
   .senses {
     margin: 0;

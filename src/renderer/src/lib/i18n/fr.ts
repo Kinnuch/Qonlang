@@ -194,6 +194,7 @@ export default {
     violation: 'Ne correspond pas au gabarit de classes'
   },
   corpusHover: {
+    holdingCard: 'Survolez le mot pendant deux secondes pour épingler sa fiche',
     pin: 'Épingler ce composant (ou le survoler deux secondes)',
     unpin: 'Détacher',
     holding: 'Survolez ce composant deux secondes pour le fixer'
@@ -987,7 +988,7 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire.',
       tsahun:
         'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil. Filtrez par « Autre » pour trouver un classificateur.'
     },
@@ -1596,6 +1597,21 @@ export default {
     help: 'Le signe se rattache au caractère de base précédent, qui peut porter plusieurs signes. Une valeur positive déplace le signe vers la droite ou vers le bas. Un em correspond à la taille de police actuelle.'
   },
   glyphPad: {
+    invertImage: 'Inverser le premier plan et le fond',
+    fromImage: 'Importer un caractère depuis une image',
+    sourceImage: 'Image originale',
+    outlinePreview: 'Aperçu du glyphe',
+    imageThreshold: 'Seuil du contour',
+    noImageInk: 'Aucun contour détecté. Réglez le seuil ou choisissez une autre image.',
+    imageTooLarge: 'Choisissez une image de 32 Mo maximum.',
+    imageUnreadable:
+      'Impossible de lire cette image. Choisissez un fichier PNG, JPEG, WebP, GIF ou BMP.',
+    noFreeCode: 'Aucun point de code privé disponible.',
+    traceImage: 'Importer un calque de référence',
+    showTrace: 'Afficher le calque',
+    imageHint:
+      'L’image est réduite proportionnellement puis convertie en contours monochromes modifiables.',
+    traceHint: 'Ce calque gris translucide sert uniquement de référence pendant cette session.',
     clearDrawingHint:
       'Tous les traits et contours du canevas seront effacés. La commande Annuler de l’éditeur de dessin permet de les restaurer.',
     title: 'Tracé : {name}',
@@ -2512,13 +2528,29 @@ export default {
     pasted: '(contenu collé)'
   },
   script: {
+    kerningGroup: 'Groupes de crénage',
+    kerningGroupHint:
+      'Choisissez un groupe commun ou des groupes différents selon la position du glyphe dans l’ordre de lecture.',
+    bothKerningSides: 'Les deux positions',
+    separateKerningSides: 'Groupes distincts',
+    asFirstGlyph: 'Premier glyphe',
+    asSecondGlyph: 'Second glyphe',
+    newKerningGroup: 'Nouveau groupe…',
+    singleKerningGlyph: 'Glyphe individuel',
+    moreKerningPairs: 'Afficher davantage de règles ({n} restantes)',
+    kerningFound: 'Groupes : {groups}. Règles de crénage : {pairs}.',
+    noFontKerning: 'Aucune règle de crénage horizontal à importer.',
+    partialFontKerning:
+      'Le crénage horizontal modifiable est affiché. La police d’origine gère les autres positionnements.',
+    unsupportedFontKerning:
+      'Ce positionnement ne peut pas être représenté. Seuls les glyphes seront importés.',
     textSpacing: 'Espacement et crénage',
     letterSpacing: 'Espacement par défaut (em)',
     letterSpacingHint:
       'L’espacement suit la taille du texte. Une valeur positive écarte les lettres, une valeur négative les rapproche. Les signes attachés suivent leur lettre.',
     pairKerning: 'Paires de crénage',
     pairKerningHint:
-      'Saisissez ou choisissez deux glyphes voisins dans l’ordre de lecture. La valeur s’ajoute à l’espacement par défaut. Zéro réinitialise la paire.',
+      'Choisissez un glyphe ou un groupe de chaque côté. Une paire individuelle prime sur une paire mixte, puis sur deux groupes. Zéro annule l’ajustement hérité ; supprimer la règle le rétablit.',
     pairFirst: 'Premier glyphe',
     pairSecond: 'Second glyphe',
     pairAmount: 'Ajustement (em)',
@@ -2615,7 +2647,7 @@ export default {
       details:
         '{aliases} alias Unicode regroupés ; caractères privés attribués à {unencoded} glyphes non encodés.',
       embedOnly:
-        'Ce format est seulement incorporé. Utilisez TTF, OTF ou TTC pour lire la liste des glyphes.',
+        'Ce format permet uniquement d’incorporer la police. Pour lire les glyphes et le crénage, utilisez TTF, OTF, TTC, WOFF ou WOFF2.',
       failed: 'Impossible de lire la police : {err}',
       source: 'Glyphe de police {gid} · {codes}',
       unencoded: 'Sans encodage Unicode ; associé à un caractère privé'
@@ -4124,6 +4156,8 @@ export default {
     tokenizerPattern: 'Expression régulière du séparateur',
     complexSlots:
       'Mode complexe : chaque emplacement à nombreuses catégories se règle pour lui-même',
+    senseNumberSuffix: 'Signe après le numéro de sens',
+    resetSenseSuffix: 'Rétablir la valeur par défaut',
     paradigmsFollowLanguage: 'Filtrer les paradigmes selon la langue active',
     complexSlotsHint:
       'En mode simple, un emplacement comportant beaucoup de catégories (temps-aspect-personne) hérite par défaut du contenu de l’emplacement qui en comporte moins (temps-aspect) ; en mode complexe, tous les emplacements sont distincts et n’ont aucun lien entre eux.',

@@ -1,6 +1,15 @@
 /** 多语言显示选择；与输入框、搜索、导出和原始记录内容分开。 */
 import type { DisplayLanguageSelection, LocalizedText, Project } from './model'
 
+export function localizedSenseSuffix(locale: string): string {
+  return locale.startsWith('zh') ? '、' : '. '
+}
+
+/** 表格和导出使用相同的项目设置；没有设置时保留各视图原来的编号样式。 */
+export function senseMarker(index: number, suffix: string | undefined, fallback = ''): string {
+  return String(index + 1) + (typeof suffix === 'string' ? suffix : fallback)
+}
+
 export type DisplayLanguageKind = 'definition' | 'translation'
 const unique = (values: readonly string[]): string[] => [
   ...new Set(values.map((value) => value.trim()).filter(Boolean))

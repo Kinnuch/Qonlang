@@ -236,6 +236,7 @@
   }
   .ex .scr {
     display: block;
+    overflow-wrap: anywhere;
     max-width: 100%;
     font-size: calc(18px * var(--corpus-text-scale, 1));
     line-height: 1.3;

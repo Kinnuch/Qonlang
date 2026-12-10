@@ -2,6 +2,7 @@
  * 词典导出：HTML（含打印样式，供 PDF）、Markdown、按用户模板逐条渲染。
  */
 import type { Language, Lexeme, Project } from '$lib/core/model'
+import { senseMarker } from '$lib/core/displayLanguages'
 import { makeCollator } from '$lib/core/collate'
 import { lexemeScript } from '$lib/script/render'
 import { scriptTextHtml } from '$lib/script/glyphMarks'
@@ -110,7 +111,7 @@ export function dictionaryHtml(project: Project, lang: Language, o: DictOptions)
     if (e.pos) parts.push(`<span class="pos">${esc(e.pos)}</span>`)
     const senses =
       e.senses.length > 1
-        ? `<ol class="senses">${e.senses.map((s) => `<li lang="${s.lang}">${s.pos ? `<span class="spos">${esc(s.pos)}</span> ` : ''}${esc(s.text)}${s.tags.length ? ` <span class="tags">${esc(s.tags.join(', '))}</span>` : ''}</li>`).join('')}</ol>`
+        ? `<ol class="senses">${e.senses.map((s, i) => `<li lang="${s.lang}"${typeof project.settings.senseNumberSuffix === 'string' ? ` data-sense-number="${esc(senseMarker(i, project.settings.senseNumberSuffix)).replace(/"/g, '&quot;')}"` : ''}>${s.pos ? `<span class="spos">${esc(s.pos)}</span> ` : ''}${esc(s.text)}${s.tags.length ? ` <span class="tags">${esc(s.tags.join(', '))}</span>` : ''}</li>`).join('')}</ol>`
         : e.senses[0]
           ? `<span class="sense" lang="${e.senses[0].lang}">${e.senses[0].pos ? `<span class="spos">${esc(e.senses[0].pos)}</span> ` : ''}${esc(e.senses[0].text)}</span>`
           : ''
@@ -138,6 +139,7 @@ export function dictionaryHtml(project: Project, lang: Language, o: DictOptions)
   .script { font-family: ${scriptFont ? `'${scriptFont}', ` : ''}${font}; font-size: 12pt; margin-left: 2px; }
   .ipa { color: #444; }
   .pos { font-style: italic; color: #555; font-size: 10pt; }
+  .senses li[data-sense-number]::marker { content: attr(data-sense-number); }
   .senses { margin: 0; padding-left: 1.4em; text-indent: 0; }
   .tags { color: #888; font-size: 9pt; }
   .spos { font-style: italic; color: #888; font-size: 9.5pt; }
@@ -162,7 +164,12 @@ export function dictionaryMarkdown(project: Project, lang: Language, o: DictOpti
     if (e.pos) head += ` *${e.pos}*`
     const senses =
       e.senses.length > 1
-        ? e.senses.map((s, i) => `${i + 1}. ${s.pos ? `*${s.pos}* ` : ''}${s.text}`).join(' ')
+        ? e.senses
+            .map(
+              (s, i) =>
+                `${senseMarker(i, project.settings.senseNumberSuffix, '. ')}${s.pos ? `*${s.pos}* ` : ''}${s.text}`
+            )
+            .join(' ')
         : e.senses[0]
           ? `${e.senses[0].pos ? `*${e.senses[0].pos}* ` : ''}${e.senses[0].text}`
           : ''

@@ -71,13 +71,20 @@ class WordHover {
    */
   pinned = $state(false)
   /** 进度只记意图，固定时掠过邻项不先换内容。 */
-  pinPending = $state<{ index: number; serial: number } | null>(null)
+  pinPending = $state<{ index: number | null; serial: number; startedAt: number } | null>(null)
   pinRevision = $state(0)
-  private partHold = new HoverHold<{ part: HoverPart; index: number }>(
+  private pinHold = new HoverHold<{
+    part: HoverPart | null
+    index: number | null
+    startedAt: number
+  }>(
     (value, serial) => {
-      this.pinPending = value ? { index: value.index, serial } : null
+      this.pinPending = value ? { index: value.index, serial, startedAt: value.startedAt } : null
     },
-    ({ part, index }) => this.pinPart(part, index)
+    ({ part, index }) => {
+      if (part && index !== null) this.pinPart(part, index)
+      else this.pin()
+    }
   )
   /** 分不出是哪一个时的候选（两个以上才用），挑中一个就交给 onPick */
   candidates = $state<HoverChoice[]>([])
@@ -103,12 +110,14 @@ class WordHover {
   }
 
   /** 稍等一下再换内容：鼠标只是划过去时不闪 */
-  private open(fill: () => void): void {
+  private open(fill: () => void, pinOnHold = false): void {
     // 正在卡片里改词：路过别的词不抢走这张卡片（改到一半被换掉，挑的就是别的词了）
     if (this.pinned || this.missing?.edit) return
     this.cancel()
     this.pinned = false
+    const entered = performance.now()
     this.showTimer = setTimeout(() => {
+      this.showTimer = null
       this.candidates = []
       this.missing = null
       this.lexemeId = null
@@ -116,33 +125,41 @@ class WordHover {
       this.partIndex = null
       fill()
       this.base = { lexemeId: this.lexemeId, morphemeId: this.morphemeId }
+      // 倒计时从鼠标进入原词开始，弹卡的防抖时间也算在两秒内。
+      if (pinOnHold)
+        this.pinHold.start(
+          { part: null, index: null, startedAt: entered },
+          performance.now() - entered
+        )
     }, 280)
   }
   show(
     lexemeId: Id,
     rect: DOMRect,
     parts: HoverPart[] = [],
-    assign: HoverAssign | null = null
+    assign: HoverAssign | null = null,
+    pinOnHold = false
   ): void {
     this.open(() => {
       this.lexemeId = lexemeId
       this.rect = rect
       this.parts = parts
       this.assign = assign
-    })
+    }, pinOnHold)
   }
   showMorpheme(
     morphemeId: Id,
     rect: DOMRect,
     parts: HoverPart[] = [],
-    assign: HoverAssign | null = null
+    assign: HoverAssign | null = null,
+    pinOnHold = false
   ): void {
     this.open(() => {
       this.morphemeId = morphemeId
       this.rect = rect
       this.parts = parts
       this.assign = assign
-    })
+    }, pinOnHold)
   }
   /** 找不到：整个词（index 为 null）或切分里的一段 */
   showMissing(
@@ -150,7 +167,8 @@ class WordHover {
     index: number | null,
     rect: DOMRect,
     parts: HoverPart[],
-    assign: HoverAssign | null
+    assign: HoverAssign | null,
+    pinOnHold = false
   ): void {
     this.open(() => {
       this.missing = { label, index }
@@ -158,14 +176,15 @@ class WordHover {
       this.rect = rect
       this.parts = parts
       this.assign = assign
-    })
+    }, pinOnHold)
   }
   /** 同时浮出几个候选让用户挑；挑中之后调 onPick（通常是把它写进分析并确认） */
   showCandidates(
     cands: HoverChoice[],
     rect: DOMRect,
     onPick: ((c: HoverChoice) => void) | null = null,
-    assign: HoverAssign | null = null
+    assign: HoverAssign | null = null,
+    pinOnHold = false
   ): void {
     this.open(() => {
       this.parts = []
@@ -173,7 +192,7 @@ class WordHover {
       this.candidates = cands
       this.onPick = onPick
       this.rect = rect
-    })
+    }, pinOnHold)
   }
   pick(c: HoverChoice): void {
     const fn = this.onPick
@@ -272,10 +291,10 @@ class WordHover {
     if (this.missing?.edit || (this.pinned && this.partIndex === index)) return
     if (!part.lexemeId && !part.morphemeId && !part.missing) return
     if (!this.pinned) this.previewPart(part, index)
-    this.partHold.start({ part, index })
+    this.pinHold.start({ part, index, startedAt: performance.now() })
   }
   cancelPartHover(): void {
-    this.partHold.cancel()
+    this.pinHold.cancel()
   }
   private previewPart(part: HoverPart, index: number): void {
     this.candidates = []
@@ -295,7 +314,7 @@ class WordHover {
     this.pinRevision++
   }
   togglePin(): void {
-    if (this.pinPending) return this.partHold.finish()
+    if (this.pinPending) return this.pinHold.finish()
     if (!this.pinned) return this.pin()
     this.cancel()
     this.pinned = false

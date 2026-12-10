@@ -200,5 +200,11 @@ export function scriptPartsHtml(parts: ScriptTextPart[]): string {
 /** 应用内和可打印 HTML 共用渲染，所有用户字符只作为转义文本输出。 */
 export function scriptTextHtml(script: Script, text: string): string {
   const parts = layoutScriptText(script, text)
-  return '<span data-script-text>' + (parts ? scriptPartsHtml(parts) : escape(text)) + '</span>'
+  return (
+    (script.importedKerning && !script.projectKerningLookups?.length
+      ? '<span data-script-text style="font-kerning:none">'
+      : '<span data-script-text>') +
+    (parts ? scriptPartsHtml(parts) : escape(text)) +
+    '</span>'
+  )
 }

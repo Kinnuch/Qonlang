@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { localizedSenseSuffix, senseMarker } from '$lib/core/displayLanguages'
   import ScriptText from '$lib/ui/ScriptText.svelte'
   import {
     availableRelationKinds,
@@ -1048,8 +1049,13 @@
       const g = key.slice(4)
       const parts = l.senses.map((s) => s.definition[g] ?? '').filter(Boolean)
       if (parts.length < 2) return parts[0] ?? ''
-      const sep = i18n.locale.startsWith('zh') ? '、' : '. '
-      return parts.map((d, i) => `${i + 1}${sep}${d}`).join(' ')
+      return parts
+        .map(
+          (d, i) =>
+            senseMarker(i, project.settings.senseNumberSuffix, localizedSenseSuffix(i18n.locale)) +
+            d
+        )
+        .join(' ')
     }
     if (key === 'tags') return l.tags.join(', ')
     if (key === 'dialect')
@@ -2696,7 +2702,7 @@
             <span class="muted" data-sense-drag title={t('recordOrder.dragSenses')}
               ><GripVertical size={14} /></span
             >
-            <span class="num">{i + 1}</span>
+            <span class="num">{senseMarker(i, project.settings.senseNumberSuffix)}</span>
             <select
               class="select sense-pos"
               title={t('lexicon.sensePos')}

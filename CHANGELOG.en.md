@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.2.3-beta.1 · Local test build
+
+- Set the punctuation after sense numbers in Project settings. The lexicon, numbered word cards and dictionary exports honor the setting. Restore defaults at any time.
+- Create or select kerning groups for glyphs and set spacing between characters, groups or a mixture of both. An explicit character pair takes precedence. A glyph can have different groups on the first and second sides of a pair.
+- Import editable horizontal kerning classes and pair adjustments from TTF, OTF, the first face in a TTC, WOFF and WOFF2. Pair-only fonts retain their individual rules. When a font mixes static kerning with complex positioning, its remaining native positioning is preserved without applying the same adjustment twice.
+- Constructed-script spellings in the corpus inspector share one field for display and editing. Long text, large spacing adjustments and attached marks fit a narrow panel while preserving the full text when copied.
+- A visible progress ring beside the pin counts down the two-second hover on a corpus word or a component. Leaving the target or switching to a different one cancels the previous hold.
+- Create a glyph from an image. Resize it proportionally, adjust the threshold and preview the compressed monochrome outline, including counters, before adding it. The imported glyph can be edited or exported as part of a font.
+- The glyph drawing pad can show a translucent grayscale tracing image. Toggle the guide while drawing; only the drawn strokes are saved or exported. The guide is local to the current drawing session.
+- The Aelith runic script now demonstrates kerning groups and a character-pair exception. Both language editions of the guides have been updated.
+
 ## 1.2.2 · 2026-12-08
 
 - Attach script glyphs above, below, to the left or right of the preceding base, or overlay them on it. Adjust each mark horizontally or vertically in em. A base can carry several marks. Mapping and syllabic output use the same layout, and copying preserves the underlying character sequence.

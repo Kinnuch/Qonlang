@@ -52,6 +52,10 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     const parts = layoutScriptText(script, text)!
     expect(parts.map((p) => p.base)).toEqual(['ᚲ', 'ᚨ'])
     expect(parts[0].gapAfter).toBeCloseTo(-0.08)
+    for (const sample of ['ke', 'ki']) {
+      const groupText = lexemeScript(language, script, { ...word, lemma: sample, scriptForms: {} })
+      expect(layoutScriptText(script, groupText)![0].gapAfter).toBeCloseTo(-0.02)
+    }
     expect(parts[1].marks.map((m) => m.position)).toEqual(['above', 'below'])
     const line = {
       scripts: [{ scriptId: script.id, name: script.name, text }],

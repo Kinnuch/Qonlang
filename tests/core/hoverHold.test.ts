@@ -15,6 +15,16 @@ describe('component hover hold', () => {
     expect(completed).toHaveBeenCalledExactlyOnceWith({ index: 0 })
     expect(changed.mock.calls.at(-1)?.[0]).toBeNull()
   })
+  it('counts the pending word-card display time toward the two-second hold', () => {
+    vi.useFakeTimers()
+    const complete = vi.fn()
+    const hold = new HoverHold(() => {}, complete)
+    hold.start('first word', 280)
+    vi.advanceTimersByTime(1719)
+    expect(complete).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    expect(complete).toHaveBeenCalledExactlyOnceWith('first word')
+  })
   it('leaving or closing cancels the pending intent', () => {
     vi.useFakeTimers()
     const completed = vi.fn(),

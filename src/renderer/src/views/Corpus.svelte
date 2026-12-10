@@ -1,5 +1,5 @@
 <script lang="ts">
-  import ScriptText from '$lib/ui/ScriptText.svelte'
+  import ScriptOverrideField from '$lib/ui/ScriptOverrideField.svelte'
   import {
     commitSentenceEdit,
     deferSentenceEdit,
@@ -1214,7 +1214,8 @@
       tk,
       (e.currentTarget as HTMLElement).getBoundingClientRect(),
       assignOf(tk, s),
-      (choice) => pickCandidate(s.id, at, surface, choice)
+      (choice) => pickCandidate(s.id, at, surface, choice),
+      true
     )
   }
   function clickWord(e: MouseEvent, tk: Token, s: Sentence): void {
@@ -2196,7 +2197,7 @@
       <div class="field" data-script-overrides>
         <span class="small muted">{t('script.override')}</span>
         {#each language.scripts as sc (sc.id)}
-          <div class="row kv">
+          <div class="script-override-row">
             {#if applicable.length > 1 && applicable.some((script) => script.id === sc.id)}
               <label class="small oname script-check"
                 ><input
@@ -2208,25 +2209,18 @@
                 /><span>{sc.name}</span></label
               >
             {:else}<span class="small oname">{sc.name}</span>{/if}
-            <input
-              class="input scr"
-              style={fontCss(sc)}
-              dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
+            <ScriptOverrideField
+              script={sc}
               value={s.scriptForms?.[sc.id] ?? ''}
               placeholder={textScript(project, language, sc, s.text, s.tokens, lookupWord)}
-              title={t('script.overrideHint')}
-              oninput={(e) => {
+              output={sentenceScriptText(project, language, sc, s, lookupWord, scriptScope)}
+              readOnly={projectState.readOnly}
+              onedit={(value) => {
                 if (!s.scriptForms) s.scriptForms = {}
-                const v = (e.currentTarget as HTMLInputElement).value
-                if (v) s.scriptForms[sc.id] = v
+                if (value) s.scriptForms[sc.id] = value
                 else delete s.scriptForms[sc.id]
                 touch()
               }}
-            />
-            <ScriptText
-              preview
-              script={sc}
-              text={sentenceScriptText(project, language, sc, s, lookupWord)}
             />
           </div>
         {/each}
@@ -2663,6 +2657,26 @@
   .lbl {
     width: 90px;
     flex: none;
+  }
+  [data-script-overrides] {
+    container-type: inline-size;
+  }
+  .script-override-row {
+    display: grid;
+    grid-template-columns: minmax(0, min(90px, 30%)) minmax(0, 1fr);
+    gap: 4px 6px;
+    align-items: start;
+    margin-block-end: 4px;
+  }
+  .script-override-row .oname {
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  @container (max-width: 280px) {
+    .script-override-row {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .script-check {
     display: flex;

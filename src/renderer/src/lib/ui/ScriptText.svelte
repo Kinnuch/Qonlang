@@ -16,6 +16,9 @@
 </script>
 
 {#if !preview || parts}<span
+    style:font-kerning={script?.importedKerning && !script.projectKerningLookups?.length
+      ? 'none'
+      : undefined}
     data-script-text={script ? '' : undefined}
     data-script-input-preview={preview ? '' : undefined}
     style={preview && script ? fontCss(script) : undefined}

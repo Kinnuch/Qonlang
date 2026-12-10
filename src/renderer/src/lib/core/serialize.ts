@@ -136,6 +136,8 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
   ] as const) {
     if (!Array.isArray(merged[key])) (merged as unknown as Record<string, unknown>)[key] = []
   }
+  if (typeof merged.settings.senseNumberSuffix !== 'string')
+    delete merged.settings.senseNumberSuffix
   if (merged.settings.lexiconTagColors !== undefined) {
     const colors = normalizeLexiconTagColors(merged.settings.lexiconTagColors)
     if (colors) merged.settings.lexiconTagColors = colors
