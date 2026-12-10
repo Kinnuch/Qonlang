@@ -1542,6 +1542,17 @@ export default {
     help: '부호는 바로 앞 기본 글자에 붙습니다. 한 글자에 여러 부호를 붙일 수 있습니다. 양수는 오른쪽 또는 아래로 이동합니다. 1 em은 현재 글꼴 크기입니다.'
   },
   glyphPad: {
+    inkLayer: '획',
+    traceLayer: '밑그림',
+    traceX: '가로 이동',
+    traceY: '세로 이동',
+    traceWidth: '너비 (%)',
+    traceHeight: '높이 (%)',
+    traceAngle: '회전 (°)',
+    traceLock: '비율 고정',
+    traceReset: '밑그림 초기화',
+    traceEditHint:
+      '틀 안을 끌어 이동하고 모서리를 끌어 크기를 조절합니다. 위쪽 원형 손잡이로 회전합니다. 양수는 오른쪽과 위쪽 이동 또는 시계 방향 회전입니다.',
     invertImage: '전경과 배경 반전',
     fromImage: '이미지에서 문자 가져오기',
     sourceImage: '원본 이미지',
@@ -2460,6 +2471,7 @@ export default {
     separateKerningSides: '앞뒤 그룹 따로 지정',
     asFirstGlyph: '앞 글자일 때',
     asSecondGlyph: '뒤 글자일 때',
+    kerningGroupName: '그룹 이름',
     newKerningGroup: '새 커닝 그룹…',
     singleKerningGlyph: '개별 글자',
     moreKerningPairs: '규칙 더 보기({n}개 남음)',

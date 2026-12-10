@@ -540,6 +540,10 @@
   let newDrawingFor = $state.raw<Script | null>(null)
   $effect(() => {
     if (newDrawingFor && (newDrawingFor !== script || projectState.readOnly)) newDrawingFor = null
+    if (projectState.readOnly) {
+      padGlyphId = null
+      padComponentId = null
+    }
   })
   let padComponentId = $state<string | null>(null)
   let componentMode = $state(memo.componentMode ?? false)
@@ -595,6 +599,7 @@
   /** 画完保存：没笔画也没轮廓就去掉手写；字符还空着就分一个私用区码位（项目里别的文字用了的、内嵌字体里有的都跳过） */
   function saveDrawing(g: Glyph, d: GlyphDrawing): void {
     padGlyphId = null
+    if (projectState.readOnly || !script?.glyphs.includes(g)) return
     if (!hasDrawingContent(d)) {
       if (g.drawing) {
         delete g.drawing
@@ -1212,6 +1217,7 @@
         <button
           class="btn sm"
           data-draw-script-item
+          disabled={projectState.readOnly}
           title={componentMode ? t('glyphEditor.componentsHint') : t('script.drawGlyphHint')}
           onclick={drawNewGlyph}
           ><PenTool size={14} />{componentMode
@@ -1245,6 +1251,7 @@
             <div class="card component-card" data-component={component.id}>
               <button
                 class="component-preview"
+                disabled={projectState.readOnly}
                 aria-label={t('script.editDrawing')}
                 onclick={() => (padComponentId = component.id)}
                 ><GlyphDrawingPreview drawing={component.drawing} label={component.name} /></button
@@ -1262,6 +1269,7 @@
                 <button
                   class="btn sm"
                   data-edit-component={component.id}
+                  disabled={projectState.readOnly}
                   onclick={() => (padComponentId = component.id)}>{t('script.editDrawing')}</button
                 ><button
                   class="btn ghost sm danger"

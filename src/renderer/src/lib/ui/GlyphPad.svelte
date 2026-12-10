@@ -71,6 +71,19 @@
     type Pt
   } from '$lib/script/glyphGeometry'
   import { t } from '$lib/i18n/index.svelte'
+  import GlyphTraceControls from './GlyphTraceControls.svelte'
+  import {
+    TRACE_CORNERS,
+    defaultTracePose,
+    dragTrace,
+    fitTracingImage,
+    sameTracePose,
+    traceField,
+    tracePlacement,
+    type TraceFrame,
+    type TraceHandle,
+    type TracePose
+  } from '$lib/script/traceTransform'
   import { GLYPH_IMAGE_ACCEPT, readGlyphImage } from '$lib/script/glyphRaster'
   import {
     PenLine,
@@ -149,6 +162,40 @@
   let traceUrl = $state('')
   let showTrace = $state(true)
   let traceError = $state('')
+  let editingTrace = $state(false),
+    traceLocked = $state(true)
+  let traceHome = $state.raw<TraceFrame | null>(null)
+  let tracePose = $state.raw<TracePose>(defaultTracePose())
+  const traceBox = $derived(traceHome && tracePlacement(traceHome, tracePose))
+  const traceTransform = $derived(
+    traceBox ? `translate(${traceBox.cx} ${traceBox.cy}) rotate(${tracePose.rotation})` : ''
+  )
+  let tracePast = $state.raw<TracePose[]>([]),
+    traceFuture = $state.raw<TracePose[]>([])
+  function recordTrace(before: TracePose): void {
+    if (sameTracePose(before, tracePose)) return
+    tracePast = [...tracePast.slice(-99), before]
+    traceFuture = []
+  }
+  function changeTrace(value: TracePose): void {
+    const before = tracePose
+    tracePose = value
+    recordTrace(before)
+  }
+  function traceUndo(): void {
+    const previous = tracePast.at(-1)
+    if (!previous) return
+    traceFuture = [...traceFuture, tracePose]
+    tracePast = tracePast.slice(0, -1)
+    tracePose = previous
+  }
+  function traceRedo(): void {
+    const next = traceFuture.at(-1)
+    if (!next) return
+    tracePast = [...tracePast, tracePose]
+    traceFuture = traceFuture.slice(0, -1)
+    tracePose = next
+  }
   let traceTicket = 0
   async function loadTrace(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement,
@@ -160,6 +207,16 @@
     try {
       const canvas = await readGlyphImage(file, true)
       if (ticket !== traceTicket) return
+      traceHome = fitTracingImage(
+        canvas.width,
+        canvas.height,
+        advance,
+        GUIDES.ascender,
+        GUIDES.descender
+      )
+      tracePose = defaultTracePose()
+      tracePast = []
+      traceFuture = []
       traceUrl = canvas.toDataURL('image/webp', 0.84)
       showTrace = true
     } catch (error) {
@@ -337,6 +394,7 @@
     } else editSegment('split')
   }
   function insertAt(event: MouseEvent): void {
+    if (editingTrace) return
     if (tool !== 'node') return
     const point = toFont(event),
       target = nodeTarget ?? hitItem(point)
@@ -465,7 +523,7 @@
   }
   function onWheel(e: WheelEvent): void {
     e.preventDefault()
-    if (drag?.kind === 'erase') return
+    if (drag?.kind === 'erase' || drag?.kind === 'trace') return
     const p = svgPoint(e.clientX, e.clientY)
     const next = Math.max(0.25, Math.min(12, zoom * Math.exp(-e.deltaY * 0.0015)))
     const k = zoom / next
@@ -717,6 +775,14 @@
     | { kind: 'move'; from: Pt; base: Snap; idx: Idx }
     | { kind: 'scale'; base: Snap; idx: Idx; ink: Box; geom: Box }
     | { kind: 'node'; from: Pt; point: Pt; base: Snap; ref: NodeRef }
+    | {
+        kind: 'trace'
+        pointerId: number
+        handle: TraceHandle
+        from: Pt
+        initial: TracePose
+        home: TraceFrame
+      }
     | { kind: 'advance' }
     | { kind: 'pan'; from: Pt; center: Pt }
     | {
@@ -799,7 +865,8 @@
   }
 
   function down(e: PointerEvent): void {
-    if (drag?.kind === 'erase' || (tool === 'erase' && !e.isPrimary)) return
+    if (drag?.kind === 'erase' || drag?.kind === 'trace' || (tool === 'erase' && !e.isPrimary))
+      return
     measure()
     if (e.button === 1) {
       e.preventDefault()
@@ -808,6 +875,25 @@
       return
     }
     if (e.button !== 0) return
+    if (editingTrace) {
+      if (!traceHome || drag || !e.isPrimary || !(e.target instanceof Element)) return
+      const handle = e.target.closest<SVGElement>('[data-trace-handle]')?.dataset.traceHandle as
+        TraceHandle | undefined
+      const mode = handle ?? (e.target.closest('[data-trace-transform-box]') ? 'move' : null)
+      if (!mode) return
+      e.preventDefault()
+      ;(svg?.closest('[role="dialog"]') as HTMLElement | null)?.focus({ preventScroll: true })
+      grab(e)
+      drag = {
+        kind: 'trace',
+        pointerId: e.pointerId,
+        handle: mode,
+        from: svgPoint(e.clientX, e.clientY),
+        initial: tracePose,
+        home: traceHome
+      }
+      return
+    }
     const p = tool === 'erase' ? toFont(e) : editPoint(e)
     msg = ''
     grab(e)
@@ -888,6 +974,7 @@
     }
   }
   function startScale(e: PointerEvent): void {
+    if (editingTrace) return
     e.stopPropagation()
     if (e.button !== 0 || !selBox) return
     const geom = boxOf({ s: selS, c: selC }, false)
@@ -903,6 +990,7 @@
     }
   }
   function startAdvance(e: PointerEvent): void {
+    if (editingTrace) return
     if (tool === 'erase') return
     e.stopPropagation()
     if (e.button !== 0) return
@@ -914,7 +1002,19 @@
   function move(e: PointerEvent): void {
     const d = drag
     if (d?.kind === 'erase' && d.pointerId !== e.pointerId) return
-    if (tool === 'erase' && !d) {
+    if (d?.kind === 'trace') {
+      if (d.pointerId === e.pointerId)
+        tracePose = dragTrace(
+          d.home,
+          d.initial,
+          d.handle,
+          d.from,
+          svgPoint(e.clientX, e.clientY),
+          traceLocked || e.shiftKey
+        )
+      return
+    }
+    if (!editingTrace && tool === 'erase' && !d) {
       eraserCursor = toFont(e)
       return
     }
@@ -1025,6 +1125,22 @@
 
   function up(e: PointerEvent): void {
     const d = drag
+    if (d?.kind === 'trace') {
+      if (d.pointerId !== e.pointerId) return
+      if (e.type === 'pointerup') {
+        tracePose = dragTrace(
+          d.home,
+          d.initial,
+          d.handle,
+          d.from,
+          svgPoint(e.clientX, e.clientY),
+          traceLocked || e.shiftKey
+        )
+        recordTrace(d.initial)
+      } else tracePose = d.initial
+      drag = null
+      return
+    }
     if (d?.kind === 'erase' && d.pointerId !== e.pointerId) return
     drag = null
     pending = null
@@ -1220,6 +1336,38 @@
       e.preventDefault()
       e.stopImmediatePropagation()
     }
+    if (editingTrace) {
+      if (drag?.kind === 'trace') {
+        if (e.key === 'Escape') {
+          stop()
+          tracePose = drag.initial
+          drag = null
+        }
+        return
+      }
+      if (matchesShortcut('undo', e)) {
+        stop()
+        traceUndo()
+      } else if (matchesShortcut('redo', e)) {
+        stop()
+        traceRedo()
+      } else if (matchesShortcut('glyphSave', e)) {
+        stop()
+        if (!curveNodes.length) save()
+      } else if (e.key.startsWith('Arrow')) {
+        stop()
+        const n = e.shiftKey ? 50 : 10
+        changeTrace({
+          ...tracePose,
+          x: tracePose.x + (e.key === 'ArrowRight' ? n : e.key === 'ArrowLeft' ? -n : 0),
+          y: tracePose.y + (e.key === 'ArrowUp' ? n : e.key === 'ArrowDown' ? -n : 0)
+        })
+      } else if (e.key === 'Escape') {
+        stop()
+        editingTrace = false
+      } else if (matchesShortcut('glyphDelete', e) || matchesShortcut('glyphSelectAll', e)) stop()
+      return
+    }
     if (drag?.kind === 'erase') {
       const command = e.ctrlKey || e.metaKey
       if (e.key === 'Escape' || matchesShortcut('undo', e)) {
@@ -1365,127 +1513,164 @@
     <button
       class="btn sm"
       data-glyph-trace-open
+      disabled={!!drag}
       title={t('glyphPad.traceHint')}
       onclick={() => traceInput.click()}>{t('glyphPad.traceImage')}</button
     >
     {#if traceUrl}
       <label class="row small"
-        ><input type="checkbox" data-glyph-trace-toggle bind:checked={showTrace} />{t(
-          'glyphPad.showTrace'
-        )}</label
+        ><input
+          type="checkbox"
+          data-glyph-trace-toggle
+          disabled={!!drag}
+          checked={showTrace}
+          onchange={(e) => {
+            showTrace = e.currentTarget.checked
+            if (!showTrace) editingTrace = false
+          }}
+        />{t('glyphPad.showTrace')}</label
       >
     {/if}
+    {#if traceUrl}
+      <div class="seg" aria-label={t('glyphPad.traceLayer')}>
+        <button
+          class:active={!editingTrace}
+          aria-pressed={!editingTrace}
+          disabled={!!drag}
+          data-glyph-edit-layer="ink"
+          onclick={() => (editingTrace = false)}>{t('glyphPad.inkLayer')}</button
+        >
+        <button
+          class:active={editingTrace}
+          aria-pressed={editingTrace}
+          disabled={!!drag || !showTrace}
+          data-glyph-edit-layer="trace"
+          onclick={() => (editingTrace = true)}>{t('glyphPad.traceLayer')}</button
+        >
+      </div>
+    {/if}
     {#if traceError}<span class="small" role="alert">{traceError}</span>{/if}
-    {#if canLoad}
+    {#if canLoad && !editingTrace}
       <button class="btn sm" title={t('glyphPad.loadFontHint')} onclick={() => loadFromFont()}
         ><FileDown size={14} />{t('glyphPad.loadFont')}</button
       >
     {/if}
-    <div class="seg">
-      {#each TOOLS as tl (tl.id)}
-        <button
-          class:active={tool === tl.id}
-          data-glyph-tool={tl.id}
-          title={tl.id === 'bezier' ? t('glyphEditor.bezierHint') : t(`glyphPad.${tl.id}Hint`)}
-          onclick={() => {
-            tool = tl.id
-            eraserCursor = null
-            selNode = null
-            curveNodes = []
-          }}
-          ><tl.icon size={14} />{tl.id === 'bezier'
-            ? t('glyphEditor.bezier')
-            : t(`glyphPad.${tl.id}`)}</button
-        >
-      {/each}
-    </div>
-  </div>
-  <div class="row tools">
-    {#if tool === 'shape'}
-      <div class="seg">
-        {#each SHAPES as sh (sh.id)}
+    {#if !editingTrace}<div class="seg">
+        {#each TOOLS as tl (tl.id)}
           <button
-            class:active={shapeKind === sh.id}
-            title={t(`glyphPad.shapes.${sh.id}`)}
-            onclick={() => (shapeKind = sh.id)}><sh.icon size={14} /></button
+            class:active={tool === tl.id}
+            data-glyph-tool={tl.id}
+            title={tl.id === 'bezier' ? t('glyphEditor.bezierHint') : t(`glyphPad.${tl.id}Hint`)}
+            onclick={() => {
+              tool = tl.id
+              eraserCursor = null
+              selNode = null
+              curveNodes = []
+            }}
+            ><tl.icon size={14} />{tl.id === 'bezier'
+              ? t('glyphEditor.bezier')
+              : t(`glyphPad.${tl.id}`)}</button
           >
         {/each}
-      </div>
-      {#if shapeKind === 'polygon'}
-        <label class="row small"
-          >{t('glyphPad.sides')}
+      </div>{/if}
+  </div>
+  <div class="row tools">
+    {#if editingTrace}
+      <GlyphTraceControls
+        pose={tracePose}
+        locked={traceLocked}
+        disabled={!!drag}
+        onset={(key, v) => changeTrace(traceField(tracePose, key, v, traceLocked))}
+        onlock={(v) => (traceLocked = v)}
+        onreset={() => changeTrace(defaultTracePose())}
+      />
+    {:else}
+      {#if tool === 'shape'}
+        <div class="seg">
+          {#each SHAPES as sh (sh.id)}
+            <button
+              class:active={shapeKind === sh.id}
+              title={t(`glyphPad.shapes.${sh.id}`)}
+              onclick={() => (shapeKind = sh.id)}><sh.icon size={14} /></button
+            >
+          {/each}
+        </div>
+        {#if shapeKind === 'polygon'}
+          <label class="row small"
+            >{t('glyphPad.sides')}
+            <input
+              class="input sm num-in short"
+              type="number"
+              min="3"
+              max="64"
+              bind:value={sides}
+            /></label
+          >
+        {/if}
+      {/if}
+      {#if tool === 'erase'}
+        <label class="row small" title={t('glyphPad.eraseHint')}>
+          {t('glyphPad.eraserDiameter')}
           <input
-            class="input sm num-in short"
-            type="number"
-            min="3"
-            max="64"
-            bind:value={sides}
-          /></label
+            data-eraser-size
+            type="range"
+            min="10"
+            max="220"
+            step="5"
+            bind:value={eraserSize}
+            use:rangeFill={eraserSize}
+          />
+          <span class="num">{eraserSize}</span>
+        </label>
+      {:else}
+        <label class="row small" title={t('glyphPad.widthHint')}
+          >{t('glyphPad.width')}
+          <input
+            data-pen-width
+            type="range"
+            min="10"
+            max="220"
+            step="5"
+            bind:value={width}
+            use:rangeFill={width}
+          />
+          <span class="num">{width}</span></label
         >
       {/if}
-    {/if}
-    {#if tool === 'erase'}
-      <label class="row small" title={t('glyphPad.eraseHint')}>
-        {t('glyphPad.eraserDiameter')}
+      {#if tool === 'pen'}
+        <label class="row small" title={t('glyphPad.stabilizerHint')}
+          >{t('glyphPad.stabilizer')}
+          <input
+            type="range"
+            min="0"
+            max="10"
+            step="1"
+            bind:value={strength}
+            use:rangeFill={strength}
+          />
+          <span class="num">{strength}</span></label
+        >
+      {/if}
+      <label class="row small"
+        >{t('glyphPad.advance')}
         <input
-          data-eraser-size
-          type="range"
-          min="10"
-          max="220"
-          step="5"
-          bind:value={eraserSize}
-          use:rangeFill={eraserSize}
-        />
-        <span class="num">{eraserSize}</span>
-      </label>
-    {:else}
-      <label class="row small" title={t('glyphPad.widthHint')}
-        >{t('glyphPad.width')}
-        <input
-          data-pen-width
-          type="range"
-          min="10"
-          max="220"
-          step="5"
-          bind:value={width}
-          use:rangeFill={width}
-        />
-        <span class="num">{width}</span></label
+          data-glyph-advance
+          class="input sm num-in"
+          type="number"
+          min="100"
+          max="3000"
+          step="10"
+          value={advance}
+          onchange={(e) => {
+            const v = Math.round(Number((e.currentTarget as HTMLInputElement).value))
+            if (v >= 1 && v !== advance) {
+              remember()
+              advance = Math.min(3000, v)
+            }
+          }}
+        /></label
       >
     {/if}
-    {#if tool === 'pen'}
-      <label class="row small" title={t('glyphPad.stabilizerHint')}
-        >{t('glyphPad.stabilizer')}
-        <input
-          type="range"
-          min="0"
-          max="10"
-          step="1"
-          bind:value={strength}
-          use:rangeFill={strength}
-        />
-        <span class="num">{strength}</span></label
-      >
-    {/if}
-    <label class="row small"
-      >{t('glyphPad.advance')}
-      <input
-        data-glyph-advance
-        class="input sm num-in"
-        type="number"
-        min="100"
-        max="3000"
-        step="10"
-        value={advance}
-        onchange={(e) => {
-          const v = Math.round(Number((e.currentTarget as HTMLInputElement).value))
-          if (v >= 1 && v !== advance) {
-            remember()
-            advance = Math.min(3000, v)
-          }
-        }}
-      /></label
-    >
     <span class="grow"></span>
     <button
       class="btn ghost sm"
@@ -1493,171 +1678,180 @@
       disabled={zoom === 1 && !center}
       onclick={resetView}><Scan size={14} />{Math.round(zoom * 100)}%</button
     >
-    <button class="btn ghost sm" title={shortcutTitle('undo', t('glyphPad.undo'))} onclick={undo}
-      ><Undo2 size={14} /></button
-    >
-    <button class="btn ghost sm" title={shortcutTitle('redo', t('glyphPad.redo'))} onclick={redo}
-      ><Redo2 size={14} /></button
+    <button
+      class="btn ghost sm"
+      title={shortcutTitle('undo', t('glyphPad.undo'))}
+      disabled={editingTrace && (!!drag || !tracePast.length)}
+      data-trace-undo={editingTrace ? '' : undefined}
+      onclick={() => (editingTrace ? traceUndo() : undo())}><Undo2 size={14} /></button
     >
     <button
       class="btn ghost sm"
-      data-glyph-clear-drawing
-      disabled={empty}
-      title={t('glyphPad.clearDrawingHint')}
-      onclick={clearAll}><Trash2 size={14} />{t('glyphPad.clear')}</button
+      title={shortcutTitle('redo', t('glyphPad.redo'))}
+      disabled={editingTrace && (!!drag || !traceFuture.length)}
+      data-trace-redo={editingTrace ? '' : undefined}
+      onclick={() => (editingTrace ? traceRedo() : redo())}><Redo2 size={14} /></button
     >
+    {#if !editingTrace}<button
+        class="btn ghost sm"
+        data-glyph-clear-drawing
+        disabled={empty}
+        title={t('glyphPad.clearDrawingHint')}
+        onclick={clearAll}><Trash2 size={14} />{t('glyphPad.clear')}</button
+      >
+    {/if}
   </div>
-  <GlyphEditorPanel
-    owner={gridId}
-    settings={currentSettings()}
-    onchange={changeEditor}
-    {library}
-    {onlibrary}
-    {components}
-    oninsert={insertComponent}
-  />
-  {#if tool === 'bezier'}
-    <div class="row wrap small">
-      <span class="grow muted">{t('glyphEditor.bezierHint')}</span>
-      <button
-        class="btn sm"
-        data-finish-curve
-        disabled={curveNodes.length < 2}
-        onclick={finishCurve}>{t('glyphEditor.finishCurve')}</button
-      >
-      <button class="btn ghost sm" disabled={!curveNodes.length} onclick={() => (curveNodes = [])}
-        >{t('common.cancel')}</button
-      >
-    </div>
-  {:else if tool === 'node'}
-    <div class="row wrap small">
-      <span class="muted">{t('glyphEditor.segment')}</span>
-      <button
-        class="btn sm"
-        data-node-mode="smooth"
-        class:active={selectedNodeMode}
-        disabled={!selNode || (selNode.kind === 'c' ? selNode.slot !== 0 : !!selNode.handle)}
-        onclick={() => setNodeMode('smooth')}>{t('glyphEditor.smoothNode')}</button
-      >
-      <button
-        class="btn sm"
-        data-node-mode="corner"
-        class:active={!!selNode && !selectedNodeMode}
-        disabled={!selNode || (selNode.kind === 'c' ? selNode.slot !== 0 : !!selNode.handle)}
-        onclick={() => setNodeMode('corner')}>{t('glyphEditor.cornerNode')}</button
-      >
-      <button
-        class="btn sm"
-        data-node-insert
-        disabled={!selNode}
-        onclick={insertNode}
-        title={t('glyphEditor.insertNodeHint')}>{t('glyphEditor.insertNode')}</button
-      >
-      <button
-        class="btn sm"
-        data-node-delete
-        disabled={!selNode}
-        onclick={() => selNode && deleteNode(selNode)}>{t('glyphEditor.deleteNode')}</button
-      >
-      {#each segments as segment (segment.kind)}<button
+  {#if !editingTrace}<GlyphEditorPanel
+      owner={gridId}
+      settings={currentSettings()}
+      onchange={changeEditor}
+      {library}
+      {onlibrary}
+      {components}
+      oninsert={insertComponent}
+    />
+    {#if tool === 'bezier'}
+      <div class="row wrap small">
+        <span class="grow muted">{t('glyphEditor.bezierHint')}</span>
+        <button
           class="btn sm"
-          disabled={selNode?.kind !== 'c' || selNode.cmd === 0}
-          data-segment={segment.kind}
-          onclick={() => editSegment(segment.kind)}>{segment.label}</button
-        >{/each}
-    </div>
-  {/if}
-  <div class="row actions">
-    <span class="small muted target"
-      >{hasSel
-        ? t('glyphPad.selectedN', { n: selS.length + selC.length })
-        : t('glyphPad.wholeGlyph')}</span
-    >
-    <label class="row small" title={t('glyphPad.sizeHint')}
-      >{t('glyphPad.w')}
-      <input
-        class="input sm num-in"
-        type="number"
-        min="1"
-        value={boxW}
-        disabled={empty}
-        onchange={(e) => setSize('w', Number((e.currentTarget as HTMLInputElement).value))}
-      /></label
-    >
-    <button
-      class="btn ghost sm icon"
-      class:on={lockRatio}
-      title={t('glyphPad.lockRatio')}
-      onclick={() => (lockRatio = !lockRatio)}
-      >{#if lockRatio}<Link2 size={14} />{:else}<Link2Off size={14} />{/if}</button
-    >
-    <label class="row small" title={t('glyphPad.sizeHint')}
-      >{t('glyphPad.h')}
-      <input
-        class="input sm num-in"
-        type="number"
-        min="1"
-        value={boxH}
-        disabled={empty}
-        onchange={(e) => setSize('h', Number((e.currentTarget as HTMLInputElement).value))}
-      /></label
-    >
-    <button
-      class="btn ghost sm"
-      title={t('glyphPad.flipH')}
-      disabled={empty}
-      onclick={() => flip(true)}><FlipHorizontal2 size={14} /></button
-    >
-    <button
-      class="btn ghost sm"
-      title={t('glyphPad.flipV')}
-      disabled={empty}
-      onclick={() => flip(false)}><FlipVertical2 size={14} /></button
-    >
-    <button
-      class="btn ghost sm"
-      title={t('glyphPad.reverseHint')}
-      disabled={empty}
-      onclick={reverseDir}><Repeat2 size={14} />{t('glyphPad.reverse')}</button
-    >
-    <button
-      class="btn ghost sm"
-      title={t('glyphPad.outlineHint')}
-      disabled={!target.c.length}
-      onclick={outline}><SquareDashed size={14} />{t('glyphPad.outline')}</button
-    >
-    <span class="row bold-group">
-      <button class="btn ghost sm" title={t('glyphPad.boldHint')} disabled={empty} onclick={bold}
-        ><Bold size={14} />{t('glyphPad.bold')}</button
+          data-finish-curve
+          disabled={curveNodes.length < 2}
+          onclick={finishCurve}>{t('glyphEditor.finishCurve')}</button
+        >
+        <button class="btn ghost sm" disabled={!curveNodes.length} onclick={() => (curveNodes = [])}
+          >{t('common.cancel')}</button
+        >
+      </div>
+    {:else if tool === 'node'}
+      <div class="row wrap small">
+        <span class="muted">{t('glyphEditor.segment')}</span>
+        <button
+          class="btn sm"
+          data-node-mode="smooth"
+          class:active={selectedNodeMode}
+          disabled={!selNode || (selNode.kind === 'c' ? selNode.slot !== 0 : !!selNode.handle)}
+          onclick={() => setNodeMode('smooth')}>{t('glyphEditor.smoothNode')}</button
+        >
+        <button
+          class="btn sm"
+          data-node-mode="corner"
+          class:active={!!selNode && !selectedNodeMode}
+          disabled={!selNode || (selNode.kind === 'c' ? selNode.slot !== 0 : !!selNode.handle)}
+          onclick={() => setNodeMode('corner')}>{t('glyphEditor.cornerNode')}</button
+        >
+        <button
+          class="btn sm"
+          data-node-insert
+          disabled={!selNode}
+          onclick={insertNode}
+          title={t('glyphEditor.insertNodeHint')}>{t('glyphEditor.insertNode')}</button
+        >
+        <button
+          class="btn sm"
+          data-node-delete
+          disabled={!selNode}
+          onclick={() => selNode && deleteNode(selNode)}>{t('glyphEditor.deleteNode')}</button
+        >
+        {#each segments as segment (segment.kind)}<button
+            class="btn sm"
+            disabled={selNode?.kind !== 'c' || selNode.cmd === 0}
+            data-segment={segment.kind}
+            onclick={() => editSegment(segment.kind)}>{segment.label}</button
+          >{/each}
+      </div>
+    {/if}
+    <div class="row actions">
+      <span class="small muted target"
+        >{hasSel
+          ? t('glyphPad.selectedN', { n: selS.length + selC.length })
+          : t('glyphPad.wholeGlyph')}</span
       >
-      <input
-        class="input sm num-in short"
-        type="number"
-        min="1"
-        max="200"
-        title={t('glyphPad.boldHint')}
-        bind:value={boldAmount}
-      />
-    </span>
-    <button
-      class="btn ghost sm"
-      title={t('glyphPad.duplicate')}
-      disabled={!hasSel}
-      onclick={duplicate}><Copy size={14} /></button
-    >
-    <button
-      class="btn ghost sm"
-      data-glyph-delete-selection
-      title={t('glyphPad.delete')}
-      disabled={!hasSel}
-      onclick={deleteSel}><Trash2 size={14} />{t('glyphPad.delete')}</button
-    >
-  </div>
+      <label class="row small" title={t('glyphPad.sizeHint')}
+        >{t('glyphPad.w')}
+        <input
+          class="input sm num-in"
+          type="number"
+          min="1"
+          value={boxW}
+          disabled={empty}
+          onchange={(e) => setSize('w', Number((e.currentTarget as HTMLInputElement).value))}
+        /></label
+      >
+      <button
+        class="btn ghost sm icon"
+        class:on={lockRatio}
+        title={t('glyphPad.lockRatio')}
+        onclick={() => (lockRatio = !lockRatio)}
+        >{#if lockRatio}<Link2 size={14} />{:else}<Link2Off size={14} />{/if}</button
+      >
+      <label class="row small" title={t('glyphPad.sizeHint')}
+        >{t('glyphPad.h')}
+        <input
+          class="input sm num-in"
+          type="number"
+          min="1"
+          value={boxH}
+          disabled={empty}
+          onchange={(e) => setSize('h', Number((e.currentTarget as HTMLInputElement).value))}
+        /></label
+      >
+      <button
+        class="btn ghost sm"
+        title={t('glyphPad.flipH')}
+        disabled={empty}
+        onclick={() => flip(true)}><FlipHorizontal2 size={14} /></button
+      >
+      <button
+        class="btn ghost sm"
+        title={t('glyphPad.flipV')}
+        disabled={empty}
+        onclick={() => flip(false)}><FlipVertical2 size={14} /></button
+      >
+      <button
+        class="btn ghost sm"
+        title={t('glyphPad.reverseHint')}
+        disabled={empty}
+        onclick={reverseDir}><Repeat2 size={14} />{t('glyphPad.reverse')}</button
+      >
+      <button
+        class="btn ghost sm"
+        title={t('glyphPad.outlineHint')}
+        disabled={!target.c.length}
+        onclick={outline}><SquareDashed size={14} />{t('glyphPad.outline')}</button
+      >
+      <span class="row bold-group">
+        <button class="btn ghost sm" title={t('glyphPad.boldHint')} disabled={empty} onclick={bold}
+          ><Bold size={14} />{t('glyphPad.bold')}</button
+        >
+        <input
+          class="input sm num-in short"
+          type="number"
+          min="1"
+          max="200"
+          title={t('glyphPad.boldHint')}
+          bind:value={boldAmount}
+        />
+      </span>
+      <button
+        class="btn ghost sm"
+        title={t('glyphPad.duplicate')}
+        disabled={!hasSel}
+        onclick={duplicate}><Copy size={14} /></button
+      >
+      <button
+        class="btn ghost sm"
+        data-glyph-delete-selection
+        title={t('glyphPad.delete')}
+        disabled={!hasSel}
+        onclick={deleteSel}><Trash2 size={14} />{t('glyphPad.delete')}</button
+      >
+    </div>{/if}
   <svg
     bind:this={svg}
     class="canvas"
-    class:pen={tool === 'pen' || tool === 'bezier' || tool === 'shape'}
-    class:erase={tool === 'erase'}
+    class:pen={!editingTrace && (tool === 'pen' || tool === 'bezier' || tool === 'shape')}
+    class:erase={!editingTrace && tool === 'erase'}
     class:panning={drag?.kind === 'pan'}
     {viewBox}
     role="img"
@@ -1699,15 +1893,16 @@
       width={advance}
       height={GUIDES.ascender - GUIDES.descender}
     />
-    {#if traceUrl && showTrace}
+    {#if traceUrl && showTrace && traceBox}
       <image
         data-glyph-trace-layer
         href={traceUrl}
-        x="0"
-        y={-GUIDES.ascender}
-        width={advance}
-        height={GUIDES.ascender - GUIDES.descender}
-        preserveAspectRatio="xMidYMid meet"
+        transform={traceTransform}
+        x={-traceBox.width / 2}
+        y={-traceBox.height / 2}
+        width={traceBox.width}
+        height={traceBox.height}
+        preserveAspectRatio="none"
         opacity="0.32"
         pointer-events="none"
         aria-hidden="true"
@@ -1802,7 +1997,7 @@
     <g bind:this={inkLayer} mask={drag?.kind === 'erase' ? `url(#${eraseMaskId})` : undefined}>
       <!-- 轮廓：合成一条路径按非零规则填，内洞才是空的 -->
       {#if allContours}<path class="fill" d={allContours} />{/if}
-      {#each selC as ci (ci)}
+      {#each editingTrace ? [] : selC as ci (ci)}
         {#if contours[ci]}<path
             class="c-sel"
             d={contourSvg(contours[ci])}
@@ -1814,7 +2009,7 @@
         {#if s.points.length === 1}
           <circle
             class="ink"
-            class:sel={selS.includes(i)}
+            class:sel={!editingTrace && selS.includes(i)}
             cx={s.points[0][0]}
             cy={-s.points[0][1]}
             r={s.width / 2}
@@ -1822,7 +2017,7 @@
         {:else}
           <polyline
             class="stroke"
-            class:sel={selS.includes(i)}
+            class:sel={!editingTrace && selS.includes(i)}
             points={pts(s)}
             stroke-width={s.width}
           />
@@ -1873,7 +2068,7 @@
         stroke-width={shapePreview.stroke.width}
       />
     {/if}
-    {#if selBox && tool === 'select'}
+    {#if !editingTrace && selBox && tool === 'select'}
       <rect
         class="sel-box"
         x={selBox.x0}
@@ -1904,7 +2099,7 @@
       />
     {/if}
     <!-- 节点：on-curve 点是方块，控制点是小圆，细线连到它挨着的 on-curve 点 -->
-    {#if nodes.length}
+    {#if !editingTrace && nodes.length}
       {#if nodeTarget?.kind === 'c' && contours[nodeTarget.i]}
         <path
           class="c-sel"
@@ -1949,7 +2144,7 @@
         {/if}
       {/each}
     {/if}
-    {#if curveNodes.length}
+    {#if !editingTrace && curveNodes.length}
       {@const preview = editorBezierContour(curveNodes)}
       {#if preview}<path
           data-bezier-preview
@@ -1982,7 +2177,7 @@
         />
       {/each}
     {/if}
-    {#if tool === 'erase' && eraserCursor && drag?.kind !== 'pan'}
+    {#if !editingTrace && tool === 'erase' && eraserCursor && drag?.kind !== 'pan'}
       <g data-eraser-cursor pointer-events="none" fill="none">
         <circle
           cx={eraserCursor[0]}
@@ -2002,9 +2197,47 @@
         />
       </g>
     {/if}
+    {#if editingTrace && traceBox && showTrace}
+      <g transform={traceTransform} class="trace-selection">
+        <rect
+          data-trace-transform-box
+          x={-traceBox.width / 2}
+          y={-traceBox.height / 2}
+          width={traceBox.width}
+          height={traceBox.height}
+          vector-effect="non-scaling-stroke"
+        />
+        <line
+          x1={0}
+          y1={-traceBox.height / 2}
+          x2={0}
+          y2={-traceBox.height / 2 - 24 * upp}
+          vector-effect="non-scaling-stroke"
+        />
+        <circle
+          data-trace-handle="rotate"
+          cx={0}
+          cy={-traceBox.height / 2 - 24 * upp}
+          r={hs}
+          vector-effect="non-scaling-stroke"
+        />
+        {#each Object.entries(TRACE_CORNERS) as [key, sign] (key)}
+          <rect
+            data-trace-handle={key}
+            x={(sign[0] * traceBox.width) / 2 - hs}
+            y={(sign[1] * traceBox.height) / 2 - hs}
+            width={2 * hs}
+            height={2 * hs}
+            vector-effect="non-scaling-stroke"
+          />
+        {/each}
+      </g>
+    {/if}
   </svg>
   <p class="small muted hint">
-    {#if msg}<span class="msg">{msg}</span>{/if}{t('glyphPad.hint')}
+    {#if msg}<span class="msg">{msg}</span>{/if}{t(
+      editingTrace ? 'glyphPad.traceEditHint' : 'glyphPad.hint'
+    )}
   </p>
   <div class="row foot">
     <input
@@ -2034,6 +2267,29 @@
 </div>
 
 <style>
+  .trace-selection {
+    stroke: var(--accent-text);
+    stroke-width: 1.5;
+  }
+  [data-trace-transform-box] {
+    fill: transparent;
+    cursor: move;
+    stroke-dasharray: 5 3;
+  }
+  .trace-selection line {
+    pointer-events: none;
+  }
+  [data-trace-handle] {
+    fill: var(--bg-elev);
+    cursor: nwse-resize;
+  }
+  [data-trace-handle='sw'],
+  [data-trace-handle='ne'] {
+    cursor: nesw-resize;
+  }
+  [data-trace-handle='rotate'] {
+    cursor: grab;
+  }
   .backdrop {
     position: fixed;
     inset: 0;

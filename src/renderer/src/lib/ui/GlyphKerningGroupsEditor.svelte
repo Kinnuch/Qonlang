@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { tick } from 'svelte'
   import type { Glyph, Script } from '$lib/core/model'
   import { t } from '$lib/i18n/index.svelte'
   import { addKerningGroup, setGlyphKerningGroup } from '$lib/script/spacing'
   import HelpDot from './HelpDot.svelte'
+
   let {
     glyph,
     script,
@@ -10,32 +12,54 @@
     onchange
   }: { glyph: Glyph; script: Script; disabled?: boolean; onchange: () => void } = $props()
   type Side = 'both' | 'first' | 'second'
+  const uid = $props.id()
   const groups = $derived(script.kerningGroups ?? [])
   const same = $derived(glyph.kerningGroups?.first === glyph.kerningGroups?.second)
-  let creating = $state<Side | null>(null),
-    name = $state('')
+  let expanded = $state<boolean | undefined>()
+  const split = $derived(expanded ?? !same)
+  let creating = $state<Side | null>(null)
+  let name = $state('')
+
+  function focus(side: Side, field: 'name' | 'select'): void {
+    void tick().then(() => document.getElementById(`${uid}-${side}-${field}`)?.focus())
+  }
+
   function select(side: Side, id: string): void {
     if (disabled) return
+    name = ''
     if (id === 'new:') {
       creating = side
-      name = ''
+      focus(side, 'name')
       return
     }
     creating = null
     setGlyphKerningGroup(script, glyph, side, id)
     onchange()
   }
-  function create(): void {
-    if (disabled || !creating) return
+
+  function create(side: Side): void {
+    if (disabled || creating !== side || !name.trim()) return
     const id = addKerningGroup(script, name)
-    if (id) select(creating, id)
+    if (id) {
+      select(side, id)
+      focus(side, 'select')
+    }
+  }
+
+  function cancel(side: Side): void {
+    creating = null
+    name = ''
+    focus(side, 'select')
   }
 </script>
 
-{#snippet selectGroup(side: Side, label: string)}
-  <label class="field">
-    <span>{label}</span>
+{#snippet groupField(side: Side, label: string)}
+  <div class="field">
+    <label for={`${uid}-${side}-select`}
+      >{label}{#if side === 'both'}<HelpDot tip={t('script.kerningGroupHint')} />{/if}</label
+    >
     <select
+      id={`${uid}-${side}-select`}
       class="select"
       data-glyph-kerning-group={side}
       {disabled}
@@ -49,63 +73,87 @@
       onchange={(e) => select(side, e.currentTarget.value)}
     >
       <option value="">—</option>
-      {#if side === 'both' && !same}<option value="split:" disabled
-          >{t('script.separateKerningSides')}</option
-        >{/if}
+      {#if side === 'both' && !same}
+        <option value="split:" disabled>{t('script.separateKerningSides')}</option>
+      {/if}
       {#each groups as group (group.id)}<option value={group.id}>{group.name}</option>{/each}
       <option value="new:">{t('script.newKerningGroup')}</option>
     </select>
-  </label>
+  </div>
   {#if creating === side}
-    <div class="row">
+    <div class="field" data-new-kerning-form={side}>
+      <label for={`${uid}-${side}-name`}>{t('script.kerningGroupName')}</label>
       <input
-        class="input grow"
+        id={`${uid}-${side}-name`}
+        class="input"
         data-new-kerning-group
         {disabled}
-        aria-label={t('common.name')}
-        placeholder={t('common.name')}
         bind:value={name}
-        onkeydown={(e) => {
-          if (e.key === 'Enter' && !e.isComposing) {
-            e.preventDefault()
-            create()
-          }
+        onkeydown={(event) => {
+          if (event.isComposing) return
+          if (event.key !== 'Enter' && event.key !== 'Escape') return
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.key === 'Enter') create(side)
+          else cancel(side)
         }}
       />
-      <button
-        class="btn sm"
-        data-create-kerning-group
-        disabled={disabled || !name.trim()}
-        onclick={create}>{t('common.add')}</button
-      >
+      <div class="row wrap actions">
+        <button
+          class="btn sm primary"
+          data-create-kerning-group
+          disabled={disabled || !name.trim()}
+          onclick={() => create(side)}>{t('common.add')}</button
+        >
+        <button class="btn sm" data-cancel-kerning-group onclick={() => cancel(side)}
+          >{t('common.cancel')}</button
+        >
+      </div>
     </div>
   {/if}
 {/snippet}
-<fieldset class="kerning" data-glyph-kerning>
-  <legend>{t('script.kerningGroup')} <HelpDot tip={t('script.kerningGroupHint')} /></legend>
-  {@render selectGroup('both', t('script.bothKerningSides'))}
-  <details open={!same || creating === 'first' || creating === 'second'}>
-    <summary>{t('script.separateKerningSides')}</summary>
-    {@render selectGroup('first', t('script.asFirstGlyph'))}
-    {@render selectGroup('second', t('script.asSecondGlyph'))}
-  </details>
-</fieldset>
+
+<div data-glyph-kerning class="kerning-fields">
+  {@render groupField('both', t('script.kerningGroup'))}
+  <label class="row small split-control">
+    <input
+      type="checkbox"
+      data-kerning-split
+      aria-controls={uid + '-sides'}
+      checked={split}
+      onchange={(e) => {
+        expanded = e.currentTarget.checked
+        if (!expanded && creating && creating !== 'both') {
+          creating = null
+          name = ''
+        }
+      }}
+    />{t('script.separateKerningSides')}
+  </label>
+  {#if split}
+    <div id={uid + '-sides'} class="sides">
+      {@render groupField('first', t('script.asFirstGlyph'))}
+      {@render groupField('second', t('script.asSecondGlyph'))}
+    </div>
+  {/if}
+</div>
 
 <style>
-  .kerning {
-    border: 0;
-    padding: 0;
-    margin: 12px 0;
+  .kerning-fields,
+  .kerning-fields input,
+  .kerning-fields select {
     min-inline-size: 0;
   }
-  legend {
-    padding: 0;
-    font-weight: 600;
+  .kerning-fields .input,
+  .kerning-fields .select {
+    box-sizing: border-box;
+    inline-size: 100%;
   }
-  summary {
-    cursor: pointer;
+  .actions {
+    justify-content: flex-end;
   }
-  .row {
-    margin-block: 5px;
+  .split-control {
+    align-items: center;
+    margin-block: 4px 10px;
   }
 </style>

@@ -1597,6 +1597,17 @@ export default {
     help: 'Le signe se rattache au caractère de base précédent, qui peut porter plusieurs signes. Une valeur positive déplace le signe vers la droite ou vers le bas. Un em correspond à la taille de police actuelle.'
   },
   glyphPad: {
+    inkLayer: 'Tracés',
+    traceLayer: 'Calque de référence',
+    traceX: 'Décalage horizontal',
+    traceY: 'Décalage vertical',
+    traceWidth: 'Largeur (%)',
+    traceHeight: 'Hauteur (%)',
+    traceAngle: 'Rotation (°)',
+    traceLock: 'Verrouiller les proportions',
+    traceReset: 'Réinitialiser le calque',
+    traceEditHint:
+      'Faites glisser le cadre pour déplacer le calque, un coin pour le redimensionner et la poignée ronde pour le faire pivoter. Les valeurs positives déplacent vers la droite et le haut ou font pivoter dans le sens horaire.',
     invertImage: 'Inverser le premier plan et le fond',
     fromImage: 'Importer un caractère depuis une image',
     sourceImage: 'Image originale',
@@ -2535,6 +2546,7 @@ export default {
     separateKerningSides: 'Groupes distincts',
     asFirstGlyph: 'Premier glyphe',
     asSecondGlyph: 'Second glyphe',
+    kerningGroupName: 'Nom du groupe',
     newKerningGroup: 'Nouveau groupe…',
     singleKerningGlyph: 'Glyphe individuel',
     moreKerningPairs: 'Afficher davantage de règles ({n} restantes)',

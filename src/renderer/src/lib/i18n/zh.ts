@@ -1485,6 +1485,17 @@ export default {
     help: '附标依附于前一个基字。同一基字可附多个标记。水平正值向右，垂直正值向下；1 em 等于当前字号。'
   },
   glyphPad: {
+    inkLayer: '笔迹',
+    traceLayer: '底图',
+    traceX: '水平偏移',
+    traceY: '垂直偏移',
+    traceWidth: '宽度（%）',
+    traceHeight: '高度（%）',
+    traceAngle: '旋转（°）',
+    traceLock: '锁定比例',
+    traceReset: '复位底图',
+    traceEditHint:
+      '拖动框内可移动底图，拖四角缩放，拖上方圆柄旋转。水平向右、垂直向上为正；旋转顺时针为正。',
     invertImage: '反转前景和背景',
     fromImage: '从图片导入字符',
     sourceImage: '原图',
@@ -2378,6 +2389,7 @@ export default {
     separateKerningSides: '分别指定前后群组',
     asFirstGlyph: '作为前字',
     asSecondGlyph: '作为后字',
+    kerningGroupName: '群组名称',
     newKerningGroup: '新增字偶群组…',
     singleKerningGlyph: '单个字符',
     moreKerningPairs: '显示更多规则（剩余 {n}）',

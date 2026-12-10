@@ -1571,6 +1571,17 @@ const en: Dict = {
     help: 'Marks attach to the preceding base glyph. A base may carry several marks. Positive offsets move right or down. One em equals the current font size.'
   },
   glyphPad: {
+    inkLayer: 'Ink',
+    traceLayer: 'Tracing image',
+    traceX: 'Horizontal offset',
+    traceY: 'Vertical offset',
+    traceWidth: 'Width (%)',
+    traceHeight: 'Height (%)',
+    traceAngle: 'Rotation (°)',
+    traceLock: 'Lock proportions',
+    traceReset: 'Reset tracing image',
+    traceEditHint:
+      'Drag inside the frame to move the image, a corner to resize, or the round handle to rotate. Positive offsets move right and up. Positive rotation is clockwise.',
     invertImage: 'Invert foreground and background',
     fromImage: 'Import glyph from image',
     sourceImage: 'Original image',
@@ -2503,6 +2514,7 @@ const en: Dict = {
     separateKerningSides: 'Separate first and second groups',
     asFirstGlyph: 'As first glyph',
     asSecondGlyph: 'As second glyph',
+    kerningGroupName: 'Group name',
     newKerningGroup: 'New kerning group…',
     singleKerningGlyph: 'Individual glyph',
     moreKerningPairs: 'Show more rules ({n} remaining)',

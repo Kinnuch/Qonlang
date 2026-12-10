@@ -1536,6 +1536,17 @@ export default {
     help: 'تتصل العلامة بالمحرف الأساسي السابق، ويمكن أن يحمل عدة علامات. تنقل القيم الموجبة العلامة نحو اليمين أو الأسفل. تساوي وحدة em حجم الخط الحالي.'
   },
   glyphPad: {
+    inkLayer: 'الحبر',
+    traceLayer: 'صورة التتبع',
+    traceX: 'الإزاحة الأفقية',
+    traceY: 'الإزاحة الرأسية',
+    traceWidth: 'العرض (%)',
+    traceHeight: 'الارتفاع (%)',
+    traceAngle: 'الدوران (°)',
+    traceLock: 'تثبيت التناسب',
+    traceReset: 'إعادة ضبط صورة التتبع',
+    traceEditHint:
+      'اسحب داخل الإطار للتحريك أو إحدى الزوايا لتغيير الحجم أو المقبض الدائري للدوران. الإزاحة الموجبة نحو اليمين والأعلى والدوران الموجب مع عقارب الساعة.',
     invertImage: 'عكس المقدمة والخلفية',
     fromImage: 'استيراد محرف من صورة',
     sourceImage: 'الصورة الأصلية',
@@ -2454,6 +2465,7 @@ export default {
     separateKerningSides: 'مجموعتان مستقلتان',
     asFirstGlyph: 'في الموضع الأول',
     asSecondGlyph: 'في الموضع الثاني',
+    kerningGroupName: 'اسم المجموعة',
     newKerningGroup: 'مجموعة جديدة…',
     singleKerningGlyph: 'حرف مفرد',
     moreKerningPairs: 'عرض قواعد إضافية (المتبقي {n})',

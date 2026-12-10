@@ -26,6 +26,6 @@ export function addTypographyExample(project: Project): void {
     '在「文字」的「Aelith 刻文」中试写 ka↑↓。箭头分别映射为上点和下线，附在同一个基字上。调整 ᚲ、ᚨ 的字偶距可与整套文字的字间距比较。在文档的编辑或预览区选中 ilen，即可查看词卡。打开「主题 → 字体」，还可以对照同一句语料的自动加粗、自定义粗体和常规字重。'
   if (!about.markdown.includes(note)) about.markdown += '\n\n' + note
   const groupsNote =
-    '试写 ke、ki、ka：ᚲ 后的 ᛖ、ᛁ 共用元音字偶群组的间距；ᚨ 有单独的字对设置，优先使用它。可在项目设置中更换义项序号后的符号，在语料原词上停留两秒观察进度环和固定词卡。'
+    '试写 ke、ki、ka：ᚲ 后的 ᛖ、ᛁ 共用元音字偶群组的间距；ᚨ 有单独的字对设置，优先使用它。可在项目设置中更换义项序号后的符号，在语料原词上停留两秒观察进度环和固定词卡。在手写板导入临摹底图后，可切换到底图层调整位置、大小和角度；切回笔迹层描线，隐藏底图即可检查轮廓。'
   if (!about.markdown.includes(groupsNote)) about.markdown += '\n\n' + groupsNote
 }

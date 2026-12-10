@@ -1543,6 +1543,17 @@ export default {
     help: '付加記号は直前の基底文字に付きます。複数の記号を付けることもできます。正の値は右または下に移動します。1 em は現在の文字サイズです。'
   },
   glyphPad: {
+    inkLayer: '筆跡',
+    traceLayer: '下絵',
+    traceX: '水平移動',
+    traceY: '垂直移動',
+    traceWidth: '幅（%）',
+    traceHeight: '高さ（%）',
+    traceAngle: '回転（°）',
+    traceLock: '縦横比を固定',
+    traceReset: '下絵をリセット',
+    traceEditHint:
+      '枠の内側をドラッグして移動、四隅で拡大縮小、上の丸いハンドルで回転します。移動は右・上が正、回転は時計回りが正です。',
     invertImage: '前景と背景を反転',
     fromImage: '画像から文字を取り込む',
     sourceImage: '元の画像',
@@ -2459,6 +2470,7 @@ export default {
     separateKerningSides: '前後を個別に指定',
     asFirstGlyph: '前の字として',
     asSecondGlyph: '後の字として',
+    kerningGroupName: 'グループ名',
     newKerningGroup: 'グループを追加…',
     singleKerningGlyph: '単一の文字',
     moreKerningPairs: 'さらに表示（残り {n} 件）',

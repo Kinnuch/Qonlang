@@ -1585,6 +1585,17 @@ export default {
     help: 'La marca se une al glifo base anterior, que puede llevar varias marcas. Los valores positivos desplazan la marca hacia la derecha o hacia abajo. Un em equivale al tamaño de letra actual.'
   },
   glyphPad: {
+    inkLayer: 'Trazos',
+    traceLayer: 'Imagen de calco',
+    traceX: 'Desplazamiento horizontal',
+    traceY: 'Desplazamiento vertical',
+    traceWidth: 'Ancho (%)',
+    traceHeight: 'Alto (%)',
+    traceAngle: 'Rotación (°)',
+    traceLock: 'Mantener proporciones',
+    traceReset: 'Restablecer calco',
+    traceEditHint:
+      'Arrastra el interior del marco para mover, una esquina para escalar o el tirador redondo para girar. Los desplazamientos positivos van hacia la derecha y hacia arriba. La rotación positiva es horaria.',
     invertImage: 'Invertir primer plano y fondo',
     fromImage: 'Importar carácter desde imagen',
     sourceImage: 'Imagen original',
@@ -2524,6 +2535,7 @@ export default {
     separateKerningSides: 'Grupos separados',
     asFirstGlyph: 'Como primer signo',
     asSecondGlyph: 'Como segundo signo',
+    kerningGroupName: 'Nombre del grupo',
     newKerningGroup: 'Nuevo grupo…',
     singleKerningGlyph: 'Signo individual',
     moreKerningPairs: 'Ver más reglas ({n} restantes)',
