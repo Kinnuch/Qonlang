@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.4-beta.2 · Local test build
+
+- Ordinary search highlights record content. Use `header=word` or `heading=word` to highlight table headers and interface headings, alone or alongside a field filter.
+- The lexicon inspector displays kerned script forms inside the editable field, including long strings in narrow panels.
+- Import SVG and bitmap images in batches. Preview each rasterized glyph and select which ones to add before confirming.
+- When importing a font, place available glyph names in the character name, transcription, notes or category field, or skip them. The preview identifies conflicts.
+- Desktop analysis settings accept a user-supplied Chat Completions endpoint. This is off by default. For manual sentence analysis, set the external weight for segmentation and inspect part-of-speech and dependency labels. Local analysis remains available if the request fails.
+- Overlapping hand-drawn shapes now keep their solid intersections in small glyph previews while preserving intentional counters.
+- The sound-change graph uses compact nodes, fine curves and stage guides. Mergers and splits are centered along their paths, with linked highlighting in both directions of the lookup table.
+
 ## 1.2.4-beta.1 · Local test build
 
 - The sound-change graph traces individual sounds through sample words. Inspect the forms and rules behind mergers, splits, shifts, retention, insertion and loss. A separate rule-generated sample lets you try rules before entering any words.

@@ -34,12 +34,7 @@
   } from '$lib/core/model'
   import GlyphPad from '$lib/ui/GlyphPad.svelte'
   import GlyphImageImport from '$lib/ui/GlyphImageImport.svelte'
-  import {
-    GLYPH_IMAGE_ACCEPT,
-    readGlyphImage,
-    glyphRaster,
-    type GlyphRaster
-  } from '$lib/script/glyphRaster'
+  import { GLYPH_IMAGE_ACCEPT } from '$lib/script/glyphRaster'
   import GlyphDrawingPreview from '$lib/ui/GlyphDrawingPreview.svelte'
   import { copyEditorDrawing, type GlyphEditorProject } from '$lib/script/glyphEditor'
   import Menu from '$lib/ui/Menu.svelte'
@@ -48,6 +43,7 @@
   import { toWoff } from '$lib/script/fontWriter'
   import { hasDrawingContent } from '$lib/script/glyphGeometry'
   import { parseFont } from '$lib/script/fontParse'
+  import { fontGlyphNames, placeGlyphNames, type GlyphNameField } from '$lib/script/fontGlyphNames'
   import {
     aliasFontGlyphs,
     fontFingerprint,
@@ -210,9 +206,7 @@
   let imagePending = $state.raw<{
     owner: Project
     script: Script
-    filename: string
-    raster: GlyphRaster
-    thumbnail: string
+    files: File[]
   } | null>(null)
   let pasteOpen = $state(false)
   let pasteText = $state('')
@@ -229,89 +223,91 @@
     owner: Project
     script: Script
     plan: FontImportPlan
+    names: Map<number, string>
+    originalUrl: string
+    readGlyphs: boolean
     kerning: FontKerningPlan
     sourceFontUrl: string | null
   } | null>(null)
+  let namesOpen = $state(false)
+  let nameField = $state<GlyphNameField>('name')
+  const mappedFont = $derived(
+    fontPending
+      ? placeGlyphNames(
+          fontPending.plan.glyphs,
+          fontPending.names,
+          fontPending.script.glyphs,
+          nameField
+        )
+      : null
+  )
+  const nameFields = $derived([
+    { value: 'name', label: t('script.name') },
+    { value: 'value', label: t('script.value') },
+    { value: 'notes', label: t('common.notes') },
+    { value: 'category', label: t('script.category') },
+    { value: 'ignore', label: t('script.fontImport.skipNames') }
+  ])
   let alive = true
   let importGeneration = 0
-  async function pickGlyphImage(event: Event): Promise<void> {
-    const input = event.currentTarget as HTMLInputElement,
-      file = input.files?.[0]
+  function pickGlyphImage(event: Event): void {
+    const input = event.currentTarget as HTMLInputElement
+    const files = Array.from(input.files ?? [])
     input.value = ''
-    if (!file || !script || projectState.readOnly) return
-    const owner = project,
-      target = script,
-      ticket = ++importGeneration
-    const valid = (): boolean =>
-      alive &&
-      ticket === importGeneration &&
-      projectState.project === owner &&
-      script === target &&
-      tab === 'glyphs' &&
-      !componentMode &&
-      !projectState.readOnly
-    try {
-      const canvas = await readGlyphImage(file)
-      if (!valid()) return
-      const { width, height } = canvas
-      const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height)
-      clearFontPending()
-      pasteOpen = false
-      imagePending = {
-        owner,
-        script: target,
-        filename: file.name,
-        raster: glyphRaster(width, height, pixels.data),
-        thumbnail: canvas.toDataURL('image/webp', 0.86)
-      }
-    } catch (error) {
-      if (valid())
-        ui.error(
-          t(
-            error instanceof Error && error.message === 'IMAGE_TOO_LARGE'
-              ? 'glyphPad.imageTooLarge'
-              : 'glyphPad.imageUnreadable'
-          )
-        )
-    }
+    if (!files.length || !script || projectState.readOnly || componentMode || tab !== 'glyphs')
+      return
+    importGeneration++
+    clearFontPending()
+    pasteOpen = false
+    imagePending = { owner: project, script, files }
   }
-  function addDrawingGlyph(
-    target: Script,
-    drawing: GlyphDrawing,
-    name: string,
-    value: string
-  ): void {
+  type DrawingItem = { drawing: GlyphDrawing; name: string; value: string }
+  function addDrawingGlyphs(target: Script, items: DrawingItem[]): boolean {
+    if (!items.length || projectState.readOnly || target !== script) return false
     const used = project.languages.flatMap((language) =>
       language.scripts.flatMap((s) => s.glyphs.map((g) => g.char))
     )
-    const char = freePrivateChar(used, embeddedCodepoints(target))
-    if (!char) {
-      ui.error(t('glyphPad.noFreeCode'))
-      return
-    }
-    const g: Glyph = {
-      id: newId(),
-      char,
-      name,
-      value,
-      category: catFilter || 'letter',
-      notes: '',
-      drawing: copyEditorDrawing(drawing)
+    const reserved = embeddedCodepoints(target)
+    const additions: Glyph[] = []
+    // 整批确认后一次写入；码位不够时保留当前预览。
+    for (const item of items) {
+      const char = freePrivateChar(used, reserved)
+      if (!char) {
+        ui.error(t('glyphPad.noFreeCode'))
+        return false
+      }
+      used.push(char)
+      additions.push({
+        id: newId(),
+        char,
+        name: item.name,
+        value: item.value,
+        category: catFilter || 'letter',
+        notes: '',
+        drawing: copyEditorDrawing(item.drawing)
+      })
     }
     projectState.transaction(() => {
-      target.glyphs.push(g)
-      selectedGlyph = g.id
+      for (const addition of additions) target.glyphs.push(addition)
+      selectedGlyph = additions[0].id
       multiGlyphs = []
-      anchorGlyph = g.id
+      anchorGlyph = selectedGlyph
       touch()
     })
+    if (items.length > 1) ui.toast(t('script.imported', { n: items.length }))
+    return true
   }
-  function importImageDrawing(drawing: GlyphDrawing, name: string, value: string): void {
+  function importImageDrawings(items: DrawingItem[]): void {
     const pending = imagePending
-    if (!pending || pending.owner !== project || pending.script !== script || projectState.readOnly)
+    if (
+      !pending ||
+      pending.owner !== project ||
+      pending.script !== script ||
+      tab !== 'glyphs' ||
+      componentMode
+    )
       return
-    addDrawingGlyph(pending.script, drawing, name, value)
-    imagePending = null
+    if (addDrawingGlyphs(pending.script, items)) imagePending = null
   }
   $effect(() => {
     if (
@@ -324,7 +320,11 @@
     )
       imagePending = null
   })
+  function showNamesDialog(dialog: HTMLDialogElement): void {
+    dialog.showModal()
+  }
   function clearFontPending(): void {
+    namesOpen = false
     if (fontPending) document.fonts.delete(fontPending.face)
     fontPending = null
   }
@@ -909,8 +909,7 @@
     imagePending = null
     const ext = f.name.toLowerCase().split('.').pop() ?? ''
     const dataUrl = fontDataUrl(f.name, f.base64)
-    // 只内嵌字体、或者读不了字形表的格式：直接换上
-    if (!readGlyphs || !['ttf', 'otf', 'ttc', 'woff', 'woff2'].includes(ext)) {
+    if (!['ttf', 'otf', 'ttc', 'woff', 'woff2'].includes(ext)) {
       clearFontPending()
       embedFont(f.name, dataUrl)
       if (readGlyphs) ui.toast(t('script.fontImport.embedOnly'))
@@ -938,8 +937,15 @@
         owner.languages.flatMap((l) => l.scripts.flatMap((s) => s.glyphs.map((g) => g.char))),
         { sameSourceBytes, category: glyphCategorizer(lang, target) }
       )
-      const kerning = readFontKerning(original, plan.glyphs, fingerprint)
       const aliased = aliasFontGlyphs(original, plan.aliases)
+      const names = fontGlyphNames(parsed, aliased)
+      const hasNames = plan.glyphs.some((g) => !g.skip && names.has(g.fontSource.glyphIndex))
+      if (!hasNames && !readGlyphs) {
+        clearFontPending()
+        embedFont(f.name, dataUrl)
+        return
+      }
+      const kerning = readFontKerning(original, plan.glyphs, fingerprint)
       const importedUrl = fontDataUrl(
         ext === 'woff' || ext === 'woff2'
           ? new DataView(aliased).getUint32(0) === 0x4f54544f
@@ -964,10 +970,20 @@
         owner,
         script: target,
         plan,
+        names,
+        originalUrl: dataUrl,
+        readGlyphs,
         kerning,
         sourceFontUrl
       }
+      nameField = 'name'
+      namesOpen = hasNames
     } catch (e) {
+      if (!readGlyphs && valid()) {
+        clearFontPending()
+        embedFont(f.name, dataUrl)
+        return
+      }
       if (valid())
         ui.toast(
           t('script.fontImport.failed', { err: e instanceof Error ? e.message : String(e) }),
@@ -992,7 +1008,17 @@
   }
   function applyFontPending(): void {
     const p = fontPending
-    if (!p || !script || p.owner !== project || p.script !== script || projectState.readOnly) return
+    const placement = mappedFont
+    if (
+      !placement ||
+      namesOpen ||
+      !p ||
+      !script ||
+      p.owner !== project ||
+      p.script !== script ||
+      projectState.readOnly
+    )
+      return
     if (script.font.dataUrl !== p.sourceFontUrl) {
       ui.toast(t('script.fontImport.changed'), { kind: 'error' })
       clearFontPending()
@@ -1009,7 +1035,7 @@
       embedFont(p.name, p.dataUrl, p.family, true)
       let added = 0
       const have = new Set(script.glyphs.map((g) => g.char))
-      for (const g of p.plan.glyphs) {
+      for (const g of placement.glyphs) {
         if (g.skip || have.has(g.char)) continue
         have.add(g.char)
         script.glyphs.push({
@@ -1017,8 +1043,8 @@
           char: g.char,
           name: g.name,
           value: g.value,
-          category: categorize(g),
-          notes: '',
+          category: g.category ?? categorize(g),
+          notes: g.notes ?? '',
           fontSource: g.fontSource
         })
         added++
@@ -1039,7 +1065,7 @@
   /** 字形导入样例（粘贴的或从字体读的）：前 60 个，已经有的标出来 */
   const glyphSample = $derived.by(() => {
     if (!script || tab !== 'glyphs') return null
-    const items = fontPending ? fontPending.plan.glyphs : pasteOpen ? pasteItems : null
+    const items = mappedFont ? mappedFont.glyphs : pasteOpen ? pasteItems : null
     if (!items) return null
     const have = new Set(script.glyphs.map((g) => canonicalG(g.char)))
     return {
@@ -1169,6 +1195,7 @@
         <input
           hidden
           type="file"
+          multiple
           accept={GLYPH_IMAGE_ACCEPT}
           bind:this={imageInput}
           data-glyph-image-file
@@ -1308,6 +1335,27 @@
                 skip: glyphSample?.skip ?? 0
               })}
             </p>
+            {#if mappedFont?.count}
+              <div class="row wrap" data-name-summary>
+                <button class="btn sm" onclick={() => (namesOpen = true)}
+                  >{t('script.fontImport.changeNames')}</button
+                >
+                <span class="small">{nameFields.find((f) => f.value === nameField)?.label}</span>
+                {#if nameField !== 'ignore' && mappedFont.example}
+                  <span class="data small"
+                    ><span style:font-family={fontPending.previewFamily}
+                      >{mappedFont.example.char}</span
+                    >
+                    → {mappedFont.example[nameField]}</span
+                  >
+                {/if}
+              </div>
+              {#if mappedFont.conflicts}
+                <p class="small muted">
+                  {t('script.fontImport.nameConflicts', { n: mappedFont.conflicts })}
+                </p>
+              {/if}
+            {/if}
             <p class="small muted" data-font-kerning-summary>
               {fontPending.kerning.status === 'ready'
                 ? t('script.kerningFound', {
@@ -1709,17 +1757,69 @@
 
 {#if lang && script}
   {@const sc = script}
+  {#if namesOpen && fontPending && mappedFont}
+    {@const pending = fontPending}
+    <dialog
+      class="card glyph-name-dialog"
+      aria-labelledby="font-name-title"
+      data-font-name-dialog
+      use:showNamesDialog
+      oncancel={clearFontPending}
+    >
+      <strong id="font-name-title"
+        >{t('script.fontImport.foundNames', { n: mappedFont.count })}</strong
+      >
+      <label class="field">
+        <span>{t('script.fontImport.nameTarget')}</span>
+        <select class="select" bind:value={nameField} data-font-name-target>
+          {#each nameFields as field (field.value)}<option value={field.value}>{field.label}</option
+            >{/each}
+        </select>
+      </label>
+      {#if mappedFont.example && nameField !== 'ignore'}
+        <div class="row" data-font-name-example>
+          <span class="data" style:font-family={pending.previewFamily}
+            >{mappedFont.example.char}</span
+          >
+          <span>→</span><span class="data">{mappedFont.example[nameField]}</span>
+        </div>
+      {/if}
+      {#if mappedFont.conflicts}<span class="small muted" data-font-name-conflicts
+          >{t('script.fontImport.nameConflicts', { n: mappedFont.conflicts })}</span
+        >{/if}
+      <div class="row wrap">
+        {#if !pending.readGlyphs}<button
+            class="btn sm"
+            data-font-embed-only
+            onclick={() => {
+              if (!projectState.readOnly && pending.script === script && pending.owner === project)
+                embedFont(pending.name, pending.originalUrl)
+              clearFontPending()
+            }}>{t('script.fontImport.embedFontOnly')}</button
+          >{/if}
+        <span class="grow"></span>
+        <button class="btn sm" onclick={clearFontPending}>{t('common.cancel')}</button>
+        <button
+          class="btn primary sm"
+          data-font-name-confirm
+          onclick={() => {
+            tab = 'glyphs'
+            componentMode = false
+            namesOpen = false
+          }}>{t('common.ok')}</button
+        >
+      </div>
+    </dialog>
+  {/if}
   <Portal>
     {#if imagePending}
       {#key imagePending}<GlyphImageImport
-          raster={imagePending.raster}
-          thumbnail={imagePending.thumbnail}
-          filename={imagePending.filename}
+          files={imagePending.files}
           oncancel={() => {
             importGeneration++
             imagePending = null
           }}
-          onconfirm={importImageDrawing}
+          onconfirm={importImageDrawings}
         />{/key}
     {:else if glyphSample}
       <ImportPreview
@@ -1975,7 +2075,7 @@
       onsave={(d) => {
         if (pg) saveDrawing(pg, d)
         else if (newDrawingFor === script && !projectState.readOnly && hasDrawingContent(d))
-          addDrawingGlyph(newDrawingFor, d, '', '')
+          addDrawingGlyphs(newDrawingFor, [{ drawing: d, name: '', value: '' }])
         newDrawingFor = null
       }}
       oncancel={() => {
@@ -2003,6 +2103,22 @@
 {/if}
 
 <style>
+  .glyph-name-dialog {
+    margin: auto;
+    color: var(--text);
+    width: min(430px, 90vw);
+    padding: 16px 18px;
+    box-shadow: var(--shadow-lg);
+    overflow-wrap: anywhere;
+  }
+  .glyph-name-dialog[open] {
+    display: grid;
+    gap: 12px;
+  }
+  .glyph-name-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.2);
+  }
+
   .item-modes {
     align-self: flex-start;
     width: fit-content;

@@ -1070,7 +1070,12 @@ export function prepareSentenceAnalysis<T extends AnalyzableText>(
   ): T {
     const tokens: Token[] = words.map((w, i) => {
       const prev = previous[i]
-      if (prev && prev.confirmed && !opts.force) return { ...prev, analyses: [...prev.analyses] }
+      if (prev && prev.confirmed && !opts.force) {
+        // 句法中心词取决于整句词序，不能从上一次的单词确认记录中复用。
+        const retained = { ...prev, analyses: [...prev.analyses] }
+        delete retained.syntax
+        return retained
+      }
       const analyses = analyzer(lookupWords[i])
       if (prev && !opts.force && prev.analyses[prev.chosen]) {
         const k = key(prev.analyses[prev.chosen])

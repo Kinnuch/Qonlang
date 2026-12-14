@@ -143,6 +143,14 @@ function readCmap(dv: DataView, off: number): Map<number, number> {
 
 function readPostNames(dv: DataView, off: number, len: number): string[] {
   const version = dv.getUint32(off)
+  if (version === 0x00010000) return MAC_GLYPH_NAMES
+  if (version === 0x00025000 && len >= 34) {
+    const count = Math.min(dv.getUint16(off + 32), len - 34)
+    return Array.from(
+      { length: count },
+      (_, i) => MAC_GLYPH_NAMES[i + dv.getInt8(off + 34 + i)] ?? ''
+    )
+  }
   if (version !== 0x00020000) return []
   const num = dv.getUint16(off + 32)
   const idx: number[] = []

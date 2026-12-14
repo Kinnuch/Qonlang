@@ -15,6 +15,22 @@ export default {
     failed: 'Impossible de terminer l’étalonnage du GPU.'
   },
   analysisBudget: {
+    externalTitle: 'Utiliser un modèle externe',
+    externalScope:
+      'L’analyse ou la réanalyse manuelle envoie à votre service la phrase courante, les formes et les découpages et gloses de huit candidats au plus par mot. Les réglages restent sur cet appareil.',
+    externalEndpoint: 'URL de Chat Completions',
+    externalModel: 'Nom du modèle',
+    externalKey: 'Clé API (facultative)',
+    externalStored: 'Clé enregistrée, laisser vide pour la réutiliser',
+    externalForget: 'Effacer la clé enregistrée',
+    externalWeight: 'Externe {external} % · Interne {local} %',
+    externalHint:
+      'Saisissez le modèle et l’URL HTTPS complète de Chat Completions. HTTP est accepté en local.',
+    externalError: 'Vérifiez les réglages et le trousseau système.',
+    externalSaved: 'Réglages d’analyse enregistrés',
+    externalFallback: 'Analyse externe indisponible ou invalide. Résultats locaux utilisés.',
+    externalApplied: 'Analyse externe prise en compte',
+    externalCancel: 'Annuler l’analyse externe',
     affixPriority: 'Ordre de recherche des affixes',
     affixPriorityHint:
       'Sélectionnez les affixes à essayer en premier pour cette langue. Les flèches changent leur ordre. Une segmentation prioritaire doit avoir une base attestée. Sans sélection, l’analyse suit son ordre habituel.',
@@ -988,7 +1004,7 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire. Le graphe permet de suivre un son ancien ou de retrouver les origines d’un son moderne.',
+        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire. Le graphe permet de suivre un son ancien ou de retrouver les origines d’un son moderne. Comparez une croix pleine et un losange creux.',
       tsahun:
         'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil. Filtrez par « Autre » pour trouver un classificateur.'
     },
@@ -1651,6 +1667,9 @@ export default {
     traceEditHint:
       'Faites glisser le cadre pour déplacer le calque, un coin pour le redimensionner et la poignée ronde pour le faire pivoter. Les valeurs positives déplacent vers la droite et le haut ou font pivoter dans le sens horaire.',
     invertImage: 'Inverser le premier plan et le fond',
+    batchCount: '{n} images exploitables sélectionnées sur {total}',
+    batchReadError: 'Illisible',
+    batchBlank: 'Sans contour',
     fromImage: 'Importer un caractère depuis une image',
     sourceImage: 'Image originale',
     outlinePreview: 'Aperçu du glyphe',
@@ -1658,7 +1677,7 @@ export default {
     noImageInk: 'Aucun contour détecté. Réglez le seuil ou choisissez une autre image.',
     imageTooLarge: 'Choisissez une image de 32 Mo maximum.',
     imageUnreadable:
-      'Impossible de lire cette image. Choisissez un fichier PNG, JPEG, WebP, GIF ou BMP.',
+      'Impossible de lire cette image. Choisissez un fichier SVG, PNG, JPEG, WebP, GIF ou BMP.',
     noFreeCode: 'Aucun point de code privé disponible.',
     traceImage: 'Importer un calque de référence',
     showTrace: 'Afficher le calque',
@@ -1948,6 +1967,8 @@ export default {
     hint: 'Ouvrir la syntaxe des règles à droite : les changements phonétiques, les orthographes, les règles de correspondance des écritures, les ajustements et les environnements d’allomorphes partagent tous cette syntaxe'
   },
   search: {
+    uiFields:
+      'Utilisez header=mot pour les en-têtes de tableau et heading=mot pour les titres de l’interface.',
     help: 'La zone de recherche accepte la recherche avancée : champ=texte ne retient que le contenu de ce champ (par exemple gloss=PL), champ==texte exige une correspondance exacte, et /regex/ cherche avec une expression régulière.',
     fields: 'Champs de cette page : {fields}',
     dimFields: 'Les noms de catégories grammaticales servent aussi de champs : genre=fém, nombre=pl'
@@ -2694,6 +2715,12 @@ export default {
       '{n} glyphes lus dans la police « {name} », dont {skip} déjà présents (qui seront ignorés). À l’import, cette police est également intégrée à l’écriture.',
     importFontRun: 'Importer les glyphes',
     fontImport: {
+      foundNames: '{n} noms de glyphes détectés',
+      nameTarget: 'Insérer les noms de la police dans',
+      skipNames: 'Ignorer les noms',
+      nameConflicts: 'Les {n} noms en conflit avec d’autres glyphes seront ignorés.',
+      embedFontOnly: 'Incorporer uniquement la police',
+      changeNames: 'Destination des noms de glyphes',
       legacyMerge:
         'La confirmation regroupera {n} anciennes cartes identiques par défaut ; le contenu personnalisé sera conservé.',
       changed:

@@ -34,9 +34,11 @@ interface PositionedSound {
   width: number
   inCount: number
   outCount: number
+  changing: boolean
 }
 interface ChainLayout {
   stages: { stage: ChainStage; width: number; folded: boolean }[]
+  centers: Map<string, number>
   nodes: Map<string, PositionedSound>
   edges: ChainEdge[]
   width: number
@@ -47,7 +49,8 @@ export function layoutChain(
   graph: SoundChainGraph,
   columns: ChainStage[],
   folded: string[],
-  retain: boolean
+  retain: boolean,
+  viewportWidth = 0
 ): ChainLayout {
   const neighbors = new Map<string, Set<string>>()
   const changing = new Set<string>()
@@ -81,62 +84,87 @@ export function layoutChain(
     incoming.get(e.target)!.push(e.source)
     outgoing.get(e.source)!.push(e.target)
   }
-  const groups = new Map<string, ChainNode[]>()
-  for (const n of graph.nodes) {
-    if (!retain && !changing.has(n.id)) continue
-    if (!groups.has(n.stageId)) groups.set(n.stageId, [])
-    groups.get(n.stageId)!.push(n)
+  // 每一组相连的音占一条独立的水平带。列中途发生合并时，别的音仍然水平对齐。
+  const listed = graph.nodes.filter((n) => retain || changing.has(n.id))
+  const byId = new Map(listed.map((n) => [n.id, n]))
+  const pending = new Set(byId.keys())
+  const changedLanes: Map<string, ChainNode[]>[] = []
+  const retainedLanes: Map<string, ChainNode[]>[] = []
+  for (const first of listed) {
+    if (!pending.delete(first.id)) continue
+    const lane = new Map<string, ChainNode[]>()
+    const members = [first]
+    for (const member of members) {
+      const column = lane.get(member.stageId)
+      if (column) column.push(member)
+      else lane.set(member.stageId, [member])
+      for (const next of neighbors.get(member.id) ?? []) {
+        if (pending.delete(next)) members.push(byId.get(next)!)
+      }
+    }
+    const lanes = changing.has(first.id) ? changedLanes : retainedLanes
+    lanes.push(lane)
   }
-  const nodes = new Map<string, PositionedSound>()
-  const stages: { stage: ChainStage; width: number; folded: boolean }[] = []
-  let width = 0,
-    height = 80
-  for (const stage of columns) {
+
+  const nodeWidth = (n: ChainNode): number =>
+    Math.max(36, 18 + Math.min(20, Array.from(n.sound ?? '∅').length) * 12)
+  const minimum = new Map<string, number>()
+  for (const n of listed)
+    minimum.set(n.stageId, Math.max(minimum.get(n.stageId) ?? 130, nodeWidth(n) + 66))
+  const stages = columns.map((stage) => {
     const collapsed = folded.includes(stage.id)
-    const list = groups.get(stage.id) ?? []
-    const weight = new Map<string, number>()
-    for (const n of list) {
-      const prev = incoming.get(n.id) ?? []
-      weight.set(
-        n.id,
-        prev.length ? prev.reduce((sum, id) => sum + (nodes.get(id)?.y ?? 0), 0) / prev.length : 0
+    return { stage, folded: collapsed, width: collapsed ? 88 : (minimum.get(stage.id) ?? 130) }
+  })
+  const baseWidth = stages.reduce((sum, column) => sum + column.width, 0)
+  const expanded = stages.filter((column) => !column.folded).length
+  const spare = expanded ? Math.max(0, viewportWidth - baseWidth) / expanded : 0
+  const centers = new Map<string, number>()
+  let width = 0
+  for (const column of stages) {
+    if (!column.folded) column.width += spare
+    centers.set(column.stage.id, width + column.width / 2)
+    width += column.width
+  }
+
+  const nodes = new Map<string, PositionedSound>()
+  let top = 6
+  const pitch = 34
+  for (const lane of [...changedLanes, ...retainedLanes]) {
+    const rows = Math.max(...Array.from(lane.values(), (column) => column.length))
+    const hasJunction = Array.from(lane.values()).some((column) =>
+      column.some(
+        (n) => (incoming.get(n.id)?.length ?? 0) > 1 || (outgoing.get(n.id)?.length ?? 0) > 1
       )
-    }
-    list.sort(
-      (a, b) =>
-        Number(changing.has(b.id)) - Number(changing.has(a.id)) ||
-        weight.get(a.id)! - weight.get(b.id)! ||
-        (a.sound ?? '').localeCompare(b.sound ?? '')
     )
-    const nodeWidth = (n: ChainNode): number => {
-      const merged = (incoming.get(n.id)?.length ?? 0) > 1,
-        split = (outgoing.get(n.id)?.length ?? 0) > 1
-      return Math.min(
-        260,
-        Math.max(
-          merged && split ? 144 : merged || split ? 106 : 74,
-          25 + Array.from(n.sound ?? '∅').length * 10
+    const rowHeight = hasJunction ? 46 : pitch
+    for (const { stage } of stages) {
+      const list = lane.get(stage.id)
+      if (!list) continue
+      // 同组内把一个音放在各来源的重心附近，以减少交叉。
+      const weight = new Map<string, number>()
+      for (const n of list) {
+        const prev = incoming.get(n.id) ?? []
+        weight.set(
+          n.id,
+          prev.length ? prev.reduce((sum, id) => sum + (nodes.get(id)?.y ?? 0), 0) / prev.length : 0
         )
-      )
-    }
-    const columnWidth = collapsed ? 84 : list.reduce((w, n) => Math.max(w, nodeWidth(n) + 60), 172)
-    stages.push({ stage, width: columnWidth, folded: collapsed })
-    if (!collapsed)
+      }
+      list.sort((a, b) => weight.get(a.id)! - weight.get(b.id)!)
       list.forEach((n, i) => {
-        const y = 23 + i * 42
         nodes.set(n.id, {
           node: n,
-          x: width + columnWidth / 2,
-          y,
+          x: centers.get(stage.id)!,
+          y: top + (i + (rows - list.length + 1) / 2) * rowHeight - (hasJunction ? 5 : 0),
           width: nodeWidth(n),
           inCount: incoming.get(n.id)?.length ?? 0,
-          outCount: outgoing.get(n.id)?.length ?? 0
+          outCount: outgoing.get(n.id)?.length ?? 0,
+          changing: changing.has(n.id)
         })
-        height = Math.max(height, y + 25)
       })
-    width += columnWidth
+    }
+    top += rowHeight * rows
   }
-  return { stages, nodes, edges, width, height }
+  return { stages, centers, nodes, edges, width, height: top + 10 }
 }
 
 /** 用同一词的音段出现位置接线，合流后不会跳到另一个词或同词的另一次出现。 */

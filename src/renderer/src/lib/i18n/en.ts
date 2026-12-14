@@ -19,6 +19,22 @@ const en: Dict = {
     failed: 'GPU calibration could not finish.'
   },
   analysisBudget: {
+    externalTitle: 'Use an external model',
+    externalScope:
+      'Manually choosing Analyze or Reanalyze in the corpus sends the current sentence, word forms and splits and glosses for up to eight candidates per word to your endpoint. Settings stay on this device.',
+    externalEndpoint: 'Chat Completions URL',
+    externalModel: 'Model name',
+    externalKey: 'API key (optional)',
+    externalStored: 'Saved. Leave blank to reuse',
+    externalForget: 'Clear the saved key',
+    externalWeight: 'External {external}% · Internal {local}%',
+    externalHint:
+      'Enter a model and the full HTTPS Chat Completions URL. HTTP is available on localhost.',
+    externalError: 'Could not save. Check the settings and system key storage.',
+    externalSaved: 'Analysis settings saved',
+    externalFallback: 'External analysis was unavailable or invalid. Local results were used.',
+    externalApplied: 'External analysis incorporated',
+    externalCancel: 'Cancel external analysis',
     affixPriority: 'Affix search order',
     affixPriorityHint:
       'Select the affixes to try first for this language and use the arrows to reorder them. A preferred split requires an attested base. Leave all unchecked to use the standard analysis order.',
@@ -974,7 +990,7 @@ const en: Dict = {
     galleryNext: 'Next',
     exampleDesc: {
       aelith:
-        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Inline classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo. Detach a module or return it to the main window. Compare a general feature with an override in the current rule set. Compare an inherited root and reciprocal antonyms. Try attached marks, adjust pair spacing, and select a word in a document to look it up. Compare kerning groups with a single-pair exception. Trace a proto-sound forward or look up a modern sound’s sources in the sound-change graph.',
+        'Agglutinative a priori language: a language family node with group statistics, historical stages inside a language with each entry’s history chain, proto-to-modern family with a sister language (compare cognates’ sound changes and meanings in the relation graph), inside/outside if-else sound changes, features and stress rules, the syllable boundary σ, a custom stress rule, vowel harmony, all nine pipeline steps (including paradigms inside paradigms), variants and inheritance, slots based on other slots and slots that affect pronunciation, several paradigms per part of speech and per entry, letters that change by gender, sandhi undone in the corpus, run-together compounds split automatically, compound parts of speech, inspector modules, etymology chains, an entry created from a paradigm form, glossed corpus, runic script with a hand-drawn glyph, favourites and marked words, sound classes written inside a tweak step, two sounds merging into one, sentences with punctuation. Inline classes map by position, and rule examples use lexicon entries that actually change. You can add comments between rules. Corpus sentences link back to the HTML pages that cite them. Open the vowel-sign and Rime tutorial from Script. The workbench matches a frame and the word inside it. The relation graph includes a four-level walkthrough, draggable pins and independent force and color controls. Try letter-group jumps and sorting from word endings. The workbench collects alternatives for the same translation position; drag them back to choose again. Try drawing components, a grid preset, and shared folders for corpus examples, phrases and documents. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Try a custom tweak at the join of a compound, or choose Edit on a sentence card to open its interlinear gloss. Try coloring morpheme types and tags, dragging senses and pairing sentences with translations by line. Compare default balanced template clusters with a three-consonant exception in Merun. Use an existing run-together sentence to practice pinning, unlocking and fixing individual components. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo. Detach a module or return it to the main window. Compare a general feature with an override in the current rule set. Compare an inherited root and reciprocal antonyms. Try attached marks, adjust pair spacing, and select a word in a document to look it up. Compare kerning groups with a single-pair exception. Trace a proto-sound forward or look up a modern sound’s sources in the sound-change graph. Compare a solid cross with a hollow diamond.',
       tsahun:
         'Isolating tone language: five tones and tone sandhi, Latin and Cyrillic orthographies (spelling-based syllables and editable phoneme mappings), syllabary packing and vertical layout, a logographic script written word by word from glyph codes, reduplication paradigms, inflected forms with spaces, homograph candidates, a variant-character module shown in the syllabary font. Inline classes map multi-character tone numbers to complete tone-letter sequences. An optional paradigm uses per-entry morpheme slots to reproduce corpus particle combinations. Try tag and part-of-speech colors, and inspect descendant counts in the project root. Compare pitch overbars, inline contours and appended IPA tone letters for the existing five tones. Practice pinning a hover card; see Aelith for the multi-component exercise. Try named sound-class templates in a copy and check generated spelling separately from IPA. Hover over a corpus glyph to see its source. Try updating a corpus entry in place and returning to it with Undo. Detach a module or return it to the main window. Analysis settings shows recommended segmentation and search values for this device. Filter by Other to find a classifier. Test a question mark in the Tsahun syllabary and inspect the plural spelling of lun35.'
     },
@@ -1624,13 +1640,16 @@ const en: Dict = {
     traceEditHint:
       'Drag inside the frame to move the image, a corner to resize, or the round handle to rotate. Positive offsets move right and up. Positive rotation is clockwise.',
     invertImage: 'Invert foreground and background',
+    batchCount: 'Selected {n} usable images out of {total}',
+    batchReadError: 'Unreadable',
+    batchBlank: 'No outline',
     fromImage: 'Import glyph from image',
     sourceImage: 'Original image',
     outlinePreview: 'Glyph preview',
     imageThreshold: 'Outline threshold',
     noImageInk: 'No outline found. Adjust the threshold or choose another image.',
     imageTooLarge: 'Choose an image of 32 MB or less.',
-    imageUnreadable: 'Cannot read this image. Choose a PNG, JPEG, WebP, GIF or BMP file.',
+    imageUnreadable: 'Cannot read this image. Choose an SVG, PNG, JPEG, WebP, GIF or BMP file.',
     noFreeCode: 'No private-use code point is available.',
     traceImage: 'Import tracing image',
     showTrace: 'Show tracing image',
@@ -1922,6 +1941,7 @@ const en: Dict = {
     hint: 'Open the rule syntax on the right: sound changes, orthographies, script mappings, adjustments and allomorph environments all share it'
   },
   search: {
+    uiFields: 'To highlight column headers or interface headings, use header=word or heading=word.',
     help: 'Search syntax: plain text searches this page’s usual fields; field=text searches one field (e.g. gloss=PL, word=kam); field==text must match exactly; /regex/ searches with a regular expression; separate conditions with spaces (all must match); put text containing spaces in quotes.',
     fields: 'Fields on this page: {fields}',
     dimFields: 'Dimension names work as fields too: gender=fem, number=pl'
@@ -2658,6 +2678,12 @@ const en: Dict = {
       'Read {n} glyphs from “{name}”; {skip} are already in the table and will be skipped. The font is embedded in the script as well.',
     importFontRun: 'Import glyphs',
     fontImport: {
+      foundNames: 'Found {n} glyph names',
+      nameTarget: 'Use font names for',
+      skipNames: 'Skip names',
+      nameConflicts: 'Skipping {n} names that conflict with other glyphs.',
+      embedFontOnly: 'Embed font only',
+      changeNames: 'Glyph name destination',
       legacyMerge:
         'Confirmation will merge {n} old default duplicate cards; custom content is preserved.',
       changed: 'The glyph list or font changed after preview. Please import and confirm again.',

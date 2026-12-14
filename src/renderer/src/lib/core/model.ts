@@ -1037,6 +1037,8 @@ export interface Sentence {
 }
 
 export interface Token {
+  /** 外部模型提供的句法草稿。中心词使用从 1 开始的词序，0 表示根。 */
+  syntax?: { pos: string; head: number; relation: string }
   /** 异体正字法在词库里的基准拼写。surface 始终保留原文。 */
   lookupSurface?: string
   surface: string

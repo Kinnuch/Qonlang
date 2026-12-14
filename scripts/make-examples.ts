@@ -8,6 +8,7 @@
  * 运行：npm run examples。瑟乌丝林语见 scripts/make-theusrin.ts。
  */
 import { mkdirSync, writeFileSync } from 'fs'
+import { rectContour } from '../src/renderer/src/lib/script/glyphGeometry'
 import { addEditorExamples } from './exampleDrawingTools'
 import { addSharedWorkspaceExample } from './exampleSharedWorkspace'
 import { addSyllablePitchExamples } from './exampleSyllablePitch'
@@ -1168,6 +1169,19 @@ function makeAelith(): void {
       ]
     }
   })
+  runes.glyphs.push({
+    id: 'example-cross-ink',
+    char: '\uF8FC',
+    name: '交叠十字 · Cross',
+    value: '',
+    category: 'glyph',
+    notes: '两条独立的同向轮廓 · Two overlapping contours',
+    drawing: {
+      advance: 1000,
+      strokes: [],
+      contours: [rectContour(150, 250, 850, 450), rectContour(400, 0, 600, 700)]
+    }
+  })
   runes.rules = ['; 双写辅音只刻一次（C1C1：同一个辅音写两遍）', 'C1C1 > C1', '@glyphs'].join('\n')
   runes.notes = '拉丁转写 → 卢恩区字符：规则先合并双辅音，再套字形表。'
   L.scripts.push(runes)
@@ -1309,6 +1323,8 @@ function makeAelith(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在「文字」打开 Aelith 刻文，查看「交叠十字」的实心中心，再与「刻痕句读」中空的菱形对照。选择 kaso 进入词库编辑模式，可直接在文字写法框内核对字偶距。',
     '',
     '在「音变」打开「Proto → Aelith」的链图。用测试台里的 θura 和 metha 查 th（规则里写作 θ），可看到它在词首变 t、在其他位置变 s；反查 t，还能看到 teli 原有的 t。折叠古典期，比较祖语和现代语，再展开检查中间词形。',
     '',
@@ -1932,6 +1948,8 @@ function makeTsahun(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在词库中试用「表头=词」与「界面标题=词库」，再用普通搜索查词条。也可在文字页一次选择多张图片，逐张预览后再决定导入哪些字形。',
     '',
     '在 Aelith 示例中打开「Proto → Aelith」的链图，可按早期音查询 th（规则里写作 θ）的两个去向，再按晚期音 t 查看其来源。',
     '',

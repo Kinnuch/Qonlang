@@ -9,11 +9,13 @@
   type Row = { sound: string | null; branches: Edge[] }
   let {
     comparison,
+    selected,
     classes,
     replacements = [],
     onselectedge
   }: {
     comparison: SoundChainGraph
+    selected?: string
     classes?: ReadonlyMap<string, readonly string[]>
     replacements?: [string, string][]
     onselectedge?: (edge: Edge) => void
@@ -122,6 +124,7 @@
                       <button
                         type="button"
                         class="branch"
+                        aria-pressed={selected === edge.id}
                         data-peer={peer ?? '∅'}
                         onclick={() => onselectedge?.(edge)}
                       >
@@ -149,29 +152,32 @@
   .tables {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.25rem;
+    gap: 1.5rem;
     align-items: start;
   }
   table {
-    width: 100%;
+    inline-size: 100%;
+    line-height: 1.45;
     border-collapse: collapse;
     text-align: start;
   }
   caption {
     padding-block: 0.35rem 0.55rem;
     text-align: start;
-    font-weight: 650;
+    font-weight: 600;
+    font-size: 13px;
     color: var(--text);
   }
   th,
   td {
-    padding: 0.32rem 0.45rem;
+    padding: 0.32rem 0.4rem;
     border-block-end: 1px solid var(--border);
     text-align: start;
     vertical-align: baseline;
   }
   th[scope='row'] {
     width: 1%;
+    padding-inline-end: 0.8rem;
     overflow-wrap: anywhere;
     max-width: 8rem;
   }
@@ -183,30 +189,39 @@
   .headword.short bdi {
     white-space: nowrap;
   }
+  bdi {
+    font-family: var(--font-data);
+    font-size: 1.06em;
+  }
   .direction {
     color: var(--text-2);
     font-weight: normal;
   }
   .group {
-    color: var(--text-2);
-    background: var(--accent-soft);
+    color: var(--accent-text);
+    background: color-mix(in srgb, var(--accent-soft) 65%, var(--bg-elev));
     font-size: 0.85em;
   }
   .branch {
     display: inline;
     font: inherit;
     color: var(--text);
-    padding: 0.08rem 0.15rem;
+    padding: 0.08rem 0.18rem;
+    border-radius: 4px;
     border: 0;
     background: transparent;
     text-align: start;
     cursor: pointer;
     overflow-wrap: anywhere;
   }
+  .branch[aria-pressed='true'],
   .branch:hover,
   .branch:focus-visible {
     color: var(--accent-text);
     background: var(--accent-soft);
+  }
+  .branch[aria-pressed='true'] {
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   small,
   .slash {

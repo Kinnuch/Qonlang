@@ -28,6 +28,23 @@ function bridge(): Bridge {
 
 export const electronPlatform: PlatformAPI = {
   kind: 'electron',
+  externalAnalysis: {
+    read: () =>
+      bridge().invoke('external:settings') as Promise<
+        import('../../../../shared/external-analysis').ExternalOptions
+      >,
+    save: (settings) =>
+      bridge().invoke('external:save', settings) as Promise<
+        import('../../../../shared/external-analysis').ExternalOptions
+      >,
+    run: (id, input) =>
+      bridge().invoke('external:analyze', id, input) as Promise<
+        import('../../../../shared/external-analysis').ExternalResult
+      >,
+    cancel: async (id) => {
+      await bridge().invoke('external:cancel', id)
+    }
+  },
   showContextMenu: (request) =>
     bridge().invoke('ui:contextMenu', request) as Promise<string | null>,
   closeContextMenu: async (id) => {

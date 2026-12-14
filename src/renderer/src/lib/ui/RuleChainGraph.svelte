@@ -1,6 +1,14 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte'
-  import { ChevronLeft, ChevronRight, Plus, RotateCcw, X } from '@lucide/svelte'
+  import {
+    ChevronDown,
+    ChevronRight,
+    Plus,
+    RotateCcw,
+    X,
+    ArrowRight,
+    ArrowRightLeft
+  } from '@lucide/svelte'
   import type { Language, Project, RuleSet } from '$lib/core/model'
   import { lexemeStress, stressForWord } from '$lib/core/stressInfo'
   import type { RuleProgram } from '$lib/engine/sca'
@@ -39,7 +47,7 @@
     selectedLine?: number | null
     selectedWord?: string | null
   } = $props()
-  const uid = $props.id()
+  let plotWidth = $state(0)
   const memo = ui.memo<{ chainViews: Record<string, ChainViewState> }>('soundChanges')
   let preferences = $state<ChainViewState>(untrack(() => ({ ...memo.chainViews?.[ruleSet.id] })))
   function change(patch: Partial<ChainViewState>): void {
@@ -162,7 +170,9 @@
       graph ?? { stages: visible, nodes: [], edges: [] },
       included,
       folded,
-      preferences.retain ?? true
+      preferences.retain ?? true,
+      // clientWidth 在非整数缩放下会四舍五入，留一像素避免无意义的横向滚动条。
+      Math.max(0, plotWidth - 1)
     )
   )
   let selection = $state<{ kind: 'node' | 'graph' | 'table'; id: string } | null>(null)
@@ -239,6 +249,14 @@
     const cps = Array.from(sound(v))
     return cps.length > 20 ? cps.slice(0, 19).join('') + '…' : cps.join('')
   }
+  function roleLabel(inCount: number, outCount: number, counts = false): string {
+    return [
+      inCount > 1 ? t('soundChanges.chainMerge') + (counts ? ' ' + inCount + '→1' : '') : '',
+      outCount > 1 ? t('soundChanges.chainSplit') + (counts ? ' 1→' + outCount : '') : ''
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
   function choose(kind: 'graph' | 'table' | 'node', id: string): void {
     selection = selection?.id === id && selection.kind === kind ? null : { kind, id }
     examplesLimit = 8
@@ -263,112 +281,123 @@
 </script>
 
 <div class="chain-view" data-sound-chain>
-  <div class="toolbar">
-    <label
-      >{t('soundChanges.chainSource')}
-      <select
-        class="select"
-        data-chain-source
-        value={source}
-        onchange={(e) => {
-          change({ source: e.currentTarget.value as 'test' | 'lexicon' | 'rules' })
-          limit = 96
-          change({ limit, sample: '' })
-          selection = null
-          focusedSample = ''
-        }}
-      >
-        <option value="test">{t('soundChanges.chainTestWords')}</option>
-        <option value="lexicon"
-          >{t('soundChanges.chainLexicon', { name: lang?.name ?? '—' })}</option
-        >
-        <option value="rules">{t('soundChanges.chainTrials')}</option>
-      </select>
-    </label>
-    {#if inputs.samples.length}<select
-        class="select word-select"
-        data-chain-word-choice
-        aria-label={t('soundChanges.chainExamples')}
-        value={chosenSample?.id ?? ''}
-        onchange={(e) => {
-          focusedSample = e.currentTarget.value
-          change({ sample: focusedSample })
-          selection = null
-          if (source === 'test')
-            selectedWord = inputs.samples.find((s) => s.id === focusedSample)?.word ?? null
-        }}
-      >
-        <option value="">{t('soundChanges.chainAllWords')}</option>
-        {#each inputs.samples as sample (sample.id)}<option value={sample.id}>{sample.word}</option
-          >{/each}
-      </select>{/if}
-    <span class="muted small"
-      >{t('soundChanges.chainSampleCount', {
-        n: Math.max(0, (chosenSample ? 1 : inputs.samples.length) - (trace?.skippedSamples ?? 0)),
-        total: inputs.total
-      })}</span
-    >
-    {#if trace?.skippedSamples}<span class="small muted"
-        >{t('soundChanges.chainSkipped', { n: trace.skippedSamples })}</span
-      >{/if}
-    <HelpDot tip={t('soundChanges.chainHint')} />
-    {#if source === 'rules'}
-      <span class="small muted" role="status" data-chain-trial-status>
-        {trials
-          ? trials.limited
-            ? t('soundChanges.chainTrialLimit')
-            : t('soundChanges.chainTrialNote')
-          : t('soundChanges.chainTrialBusy')}
-      </span>
-    {/if}
-    {#if inputs.samples.length < inputs.total}<button
-        class="btn sm"
-        onclick={() => {
-          limit += 96
-          change({ limit })
-        }}>{t('soundChanges.chainMoreSamples')}</button
-      >{/if}
-  </div>
-  {#if trace}
-    <div class="toolbar">
+  <div class="tools">
+    <div class="toolbar samples">
       <label
-        >{t('soundChanges.chainStages')}
+        >{t('soundChanges.chainSource')}
         <select
-          class="select stage-choice"
-          data-chain-stage-choice
-          bind:value={addChoice}
-          disabled={!available.length}
+          class="select"
+          data-chain-source
+          value={source}
+          onchange={(e) => {
+            change({ source: e.currentTarget.value as 'test' | 'lexicon' | 'rules' })
+            limit = 96
+            change({ limit, sample: '' })
+            selection = null
+            focusedSample = ''
+          }}
         >
-          {#if !available.length}<option value="">—</option>{/if}
-          {#each available as stage (stage.id)}<option value={stage.id}>{label(stage)}</option
-            >{/each}
+          <option value="test">{t('soundChanges.chainTestWords')}</option>
+          <option value="lexicon"
+            >{t('soundChanges.chainLexicon', { name: lang?.name ?? '—' })}</option
+          >
+          <option value="rules">{t('soundChanges.chainTrials')}</option>
         </select>
       </label>
-      <button class="btn sm" data-chain-add-stage disabled={!available.length} onclick={add}
-        ><Plus size={14} />{t('soundChanges.chainAddStage')}</button
-      >
-      {#if preferences.included !== undefined || folded.length}<button
-          class="btn ghost sm"
-          data-chain-reset-stages
-          title={t('soundChanges.chainReset')}
-          onclick={() => {
-            change({ included: undefined, folded: undefined, earlier: undefined, later: undefined })
-            selection = null
-          }}><RotateCcw size={13} />{t('soundChanges.chainReset')}</button
-        >{/if}
-      <label class="check"
-        ><input
-          type="checkbox"
-          checked={preferences.retain ?? true}
+      {#if inputs.samples.length}<select
+          class="select word-select"
+          data-chain-word-choice
+          aria-label={t('soundChanges.chainExamples')}
+          value={chosenSample?.id ?? ''}
           onchange={(e) => {
-            change({ retain: e.currentTarget.checked })
+            focusedSample = e.currentTarget.value
+            change({ sample: focusedSample })
             selection = null
+            if (source === 'test')
+              selectedWord = inputs.samples.find((s) => s.id === focusedSample)?.word ?? null
           }}
-        />{t('soundChanges.chainRetain')}</label
+        >
+          <option value="">{t('soundChanges.chainAllWords')}</option>
+          {#each inputs.samples as sample (sample.id)}<option value={sample.id}
+              >{sample.word}</option
+            >{/each}
+        </select>{/if}
+      <span class="muted small"
+        >{t('soundChanges.chainSampleCount', {
+          n: Math.max(0, (chosenSample ? 1 : inputs.samples.length) - (trace?.skippedSamples ?? 0)),
+          total: inputs.total
+        })}</span
       >
+      {#if trace?.skippedSamples}<span class="small muted"
+          >{t('soundChanges.chainSkipped', { n: trace.skippedSamples })}</span
+        >{/if}
+      <HelpDot tip={t('soundChanges.chainHint')} />
+      {#if source === 'rules'}
+        <span class="small muted" role="status" data-chain-trial-status>
+          {trials
+            ? trials.limited
+              ? t('soundChanges.chainTrialLimit')
+              : t('soundChanges.chainTrialNote')
+            : t('soundChanges.chainTrialBusy')}
+        </span>
+      {/if}
+      {#if inputs.samples.length < inputs.total}<button
+          class="btn sm"
+          onclick={() => {
+            limit += 96
+            change({ limit })
+          }}>{t('soundChanges.chainMoreSamples')}</button
+        >{/if}
     </div>
+    {#if trace}
+      <div class="toolbar stage-actions">
+        <div class="add-stage">
+          <select
+            aria-label={t('soundChanges.chainStages')}
+            class="select stage-choice"
+            data-chain-stage-choice
+            bind:value={addChoice}
+            disabled={!available.length}
+          >
+            {#if !available.length}<option value="">—</option>{/if}
+            {#each available as stage (stage.id)}<option value={stage.id}>{label(stage)}</option
+              >{/each}
+          </select>
+          <button class="btn sm" data-chain-add-stage disabled={!available.length} onclick={add}
+            ><Plus size={14} />{t('soundChanges.chainAddStage')}</button
+          >
+        </div>
+        {#if preferences.included !== undefined || folded.length}<button
+            class="btn ghost sm"
+            data-chain-reset-stages
+            aria-label={t('soundChanges.chainReset')}
+            title={t('soundChanges.chainReset')}
+            onclick={() => {
+              change({
+                included: undefined,
+                folded: undefined,
+                earlier: undefined,
+                later: undefined
+              })
+              selection = null
+            }}><RotateCcw size={14} /></button
+          >{/if}
+        <label class="check"
+          ><input
+            type="checkbox"
+            checked={preferences.retain ?? true}
+            onchange={(e) => {
+              change({ retain: e.currentTarget.checked })
+              selection = null
+            }}
+          />{t('soundChanges.chainRetain')}</label
+        >
+      </div>
+    {/if}
+  </div>
+  {#if trace}
     {#if included.length}
-      <div class="plot" data-chain-plot>
+      <div class="plot" data-chain-plot bind:clientWidth={plotWidth}>
         <div
           class="heads"
           style:width={map.width + 'px'}
@@ -382,7 +411,6 @@
               data-chain-stage-label={label(col.stage)}
               data-chain-folded={col.folded}
             >
-              <strong title={label(col.stage)}>{label(col.stage)}</strong>
               <div class="actions">
                 <button
                   class="btn sm ghost icon"
@@ -398,10 +426,11 @@
                     label(col.stage)}
                   onclick={() => fold(col.stage.id)}
                 >
-                  {#if col.folded}<ChevronRight size={14} />{:else}<ChevronLeft size={14} />{/if}
+                  {#if col.folded}<ChevronRight size={14} />{:else}<ChevronDown size={14} />{/if}
                 </button>
+                <strong title={label(col.stage)}>{label(col.stage)}</strong>
                 <button
-                  class="btn sm ghost icon"
+                  class="btn sm ghost icon remove"
                   data-chain-remove-stage={col.stage.id}
                   title={t('soundChanges.chainRemoveStage')}
                   aria-label={t('soundChanges.chainRemoveStage') + ' · ' + label(col.stage)}
@@ -418,21 +447,23 @@
             class="diagram"
             aria-label={t('soundChanges.viewChain')}
           >
-            <defs
-              ><marker
-                id={uid + '-head'}
-                viewBox="0 0 8 8"
-                refX="7"
-                refY="4"
-                orient="auto"
-                markerWidth="6"
-                markerHeight="6"><path d="M0,0 L8,4 L0,8 Z" fill="context-stroke" /></marker
-              ></defs
-            >
+            {#each map.stages as column (column.stage.id)}
+              {@const center = map.centers.get(column.stage.id)}
+              {#if center != null}
+                <line
+                  class="guide"
+                  class:folded={column.folded}
+                  x1={center}
+                  x2={center}
+                  y1="0"
+                  y2={map.height - 4}
+                />
+              {/if}
+            {/each}
             {#each map.edges as e (e.id)}
               {@const a = map.nodes.get(e.source)}{@const b = map.nodes.get(e.target)}
               {#if a && b}
-                {@const x1 = a.x + a.width / 2}{@const x2 = b.x - b.width / 2 - 2}{@const mid =
+                {@const x1 = a.x + a.width / 2}{@const x2 = b.x - b.width / 2}{@const mid =
                   (x1 + x2) / 2}
                 {@const path =
                   'M' +
@@ -454,6 +485,7 @@
                 <g
                   class="edge"
                   class:stable={e.from === e.to}
+                  class:independent={!a.changing}
                   class:lit={highlighted?.has(e.id)}
                   class:dim={highlighted && !highlighted.has(e.id)}
                   data-chain-edge-from={sound(e.from)}
@@ -473,26 +505,31 @@
                   }}
                 >
                   <title>{sound(e.from)} → {sound(e.to)} · {edgeLabel(e)} ({e.count})</title>
-                  <path d={path} class="hit" /><path
-                    d={path}
-                    class="stroke"
-                    marker-end={'url(#' + uid + '-head)'}
-                  />
+                  <path d={path} class="hit" /><path d={path} class="stroke" />
                 </g>
               {/if}
             {/each}
             {#each [...map.nodes.values()] as n (n.node.id)}
+              {@const description = [
+                names.get(n.node.stageId),
+                sound(n.node.sound),
+                roleLabel(n.inCount, n.outCount, true)
+              ]
+                .filter(Boolean)
+                .join(' · ')}
               <g
                 transform={'translate(' + n.x + ' ' + n.y + ')'}
                 class="sound"
                 class:chosen={node?.id === n.node.id}
+                class:independent={!n.changing}
+                class:junction={n.inCount > 1 || n.outCount > 1}
                 class:lit={highlighted?.has(n.node.id)}
                 class:dim={highlighted && !highlighted.has(n.node.id)}
                 data-chain-node={sound(n.node.sound)}
                 data-chain-at={n.node.stageId}
                 role="button"
                 tabindex="0"
-                aria-label={names.get(n.node.stageId) + ' · ' + sound(n.node.sound)}
+                aria-label={description}
                 aria-pressed={node?.id === n.node.id}
                 onclick={() => choose('node', n.node.id)}
                 onkeydown={(event) => {
@@ -502,19 +539,12 @@
                   }
                 }}
               >
-                <title>{names.get(n.node.stageId)} · {sound(n.node.sound)}</title>
-                <rect x={-n.width / 2} y="-16" width={n.width} height="32" rx="6" />
-                <text class="symbol" y={n.inCount > 1 || n.outCount > 1 ? -1 : 5}
-                  >{brief(n.node.sound)}</text
-                >
-                {#if n.inCount > 1 || n.outCount > 1}<text class="role-label" y={11}
-                    >{[
-                      n.inCount > 1 ? t('soundChanges.chainMerge') + ' ' + n.inCount + '→1' : '',
-                      n.outCount > 1 ? t('soundChanges.chainSplit') + ' 1→' + n.outCount : ''
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}</text
-                  >{/if}
+                <title>{description}</title>
+                <rect x={-n.width / 2} y="-12" width={n.width} height="24" rx="12" />
+                <text class="symbol" y="5">{brief(n.node.sound)}</text>
+                {#if n.inCount > 1 || n.outCount > 1}
+                  <text class="role-label" y="26">{roleLabel(n.inCount, n.outCount)}</text>
+                {/if}
               </g>
             {/each}
           </svg>
@@ -538,6 +568,10 @@
           <span class="data"
             >{edge ? sound(edge.from) + ' → ' + sound(edge.to) : sound(node?.sound ?? null)}</span
           >
+          {#if node && map.nodes.get(node.id)}
+            {@const position = map.nodes.get(node.id)!}
+            <span class="muted small">{roleLabel(position.inCount, position.outCount, true)}</span>
+          {/if}
           <span class="grow"></span><button
             class="btn sm ghost icon"
             title={t('common.close')}
@@ -566,7 +600,10 @@
                   selectedWord = item.example.word
                 }}
                 >{r.ref ? r.ref + ' · ' : ''}{t('soundChanges.lineN', { n: r.line })}{r.context
-                  ? ' · ' + r.context
+                  ? ' · ' +
+                    (r.branch === 'otherwise'
+                      ? t('soundChanges.lookupElse', { env: r.context })
+                      : r.context)
                   : ''}</button
               >{/each}
           </div>
@@ -579,6 +616,7 @@
     {/if}
     {#if pair && comparison}
       <div class="toolbar lookup-pair">
+        <ArrowRightLeft size={16} aria-hidden="true" />
         <label
           >{t('soundChanges.chainEarlier')}
           <select
@@ -593,7 +631,7 @@
             {#each visible.slice(0, -1) as s (s.id)}<option value={s.id}>{label(s)}</option>{/each}
           </select>
         </label>
-        <span aria-hidden="true">→</span>
+        <ArrowRight size={15} aria-hidden="true" />
         <label
           >{t('soundChanges.chainLater')}
           <select
@@ -613,6 +651,7 @@
       </div>
       <ChainCorrespondenceTable
         {comparison}
+        selected={edge?.id}
         classes={program?.classes}
         replacements={program?.replacements}
         onselectedge={(e) => pickEdge(e, 'table')}
@@ -623,36 +662,71 @@
 
 <style>
   .chain-view {
-    min-width: 0;
-    min-height: 0;
+    min-inline-size: 0;
+    min-block-size: 0;
     flex: 1;
     overflow: auto;
-    padding: 2px 5px 18px;
+    padding: 2px 2px 18px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 10px;
+    container-type: inline-size;
   }
-  .toolbar {
+  .tools,
+  .toolbar,
+  .toolbar label,
+  .add-stage {
     display: flex;
     align-items: center;
-    gap: 8px 12px;
     flex-wrap: wrap;
+    gap: 6px 10px;
+    min-inline-size: 0;
   }
-  .toolbar label {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--text-2);
+  .tools {
+    justify-content: space-between;
+    padding-block: 1px;
+  }
+  .toolbar label,
+  .toolbar .select,
+  .toolbar .btn {
     font-size: 12px;
   }
+  .toolbar label {
+    color: var(--text-2);
+    gap: 6px;
+  }
   .toolbar .select {
-    max-width: min(230px, 48vw);
-    width: auto;
+    max-inline-size: min(174px, 42cqi);
+    min-inline-size: 0;
+    inline-size: auto;
+    block-size: 29px;
+    padding-block: 3px;
+  }
+  .add-stage {
+    gap: 0;
+    max-inline-size: 100%;
+  }
+  .add-stage .select {
+    border-start-end-radius: 0;
+    border-end-end-radius: 0;
+    max-inline-size: min(145px, 45cqi);
+    min-inline-size: 68px;
+  }
+  .add-stage .btn {
+    color: var(--accent-text);
+    background: var(--bg-elev);
+    block-size: 29px;
+    margin-inline-start: -1px;
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+    white-space: nowrap;
+  }
+  .add-stage .btn:hover {
+    background: var(--accent-soft);
   }
   .plot {
     overflow: auto;
-    max-height: 43vh;
-    min-height: 66px;
+    max-block-size: max(230px, 51vh);
     flex: none;
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -661,45 +735,62 @@
   .heads {
     display: grid;
     position: sticky;
-    top: 0;
+    inset-block-start: 0;
     z-index: 1;
     background: var(--bg-elev);
-    border-bottom: 1px solid var(--border);
   }
   .head {
-    padding: 5px 7px;
     display: flex;
     justify-content: center;
     align-items: center;
-    gap: 3px;
-    min-width: 0;
-    border-inline-end: 1px solid var(--border);
+    min-inline-size: 0;
+    padding: 8px 3px 3px;
+    color: var(--accent-text);
   }
   .head strong {
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
     font-size: 13px;
+    font-weight: 600;
   }
   .head.folded {
-    flex-direction: column;
-    background: var(--bg-sunken);
+    color: var(--text-2);
   }
   .actions {
     display: flex;
     align-items: center;
+    min-inline-size: 0;
+    gap: 2px;
   }
   .actions .btn {
-    min-width: 22px;
+    min-inline-size: 22px;
+    min-block-size: 22px;
     padding: 2px;
+    color: inherit;
+  }
+  .actions .remove {
+    color: var(--text-2);
+    opacity: 0.42;
+  }
+  .actions:hover .remove,
+  .actions:focus-within .remove {
+    opacity: 1;
   }
   .diagram {
     display: block;
   }
+  .guide {
+    stroke: var(--border);
+    stroke-dasharray: 2 4;
+    pointer-events: none;
+  }
+  .guide.folded {
+    opacity: 0.4;
+  }
   .edge {
     cursor: pointer;
-    stroke: var(--text-2);
-    opacity: 0.77;
+    stroke: color-mix(in srgb, var(--accent-text) 55%, var(--border-strong));
   }
   .edge .hit {
     stroke: transparent;
@@ -708,29 +799,42 @@
   }
   .edge .stroke {
     stroke: inherit;
-    stroke-width: 1.5;
+    stroke-width: 1.65;
+    stroke-linecap: round;
     fill: none;
     pointer-events: none;
   }
+  .edge.stable {
+    stroke: color-mix(in srgb, var(--text-2) 45%, var(--border-strong));
+  }
   .edge.stable .stroke {
-    stroke-dasharray: 4 3;
+    stroke-dasharray: 4 4;
+    stroke-width: 1.2;
+  }
+  .edge.independent {
+    stroke: var(--border-strong);
   }
   .edge:hover,
-  .edge:focus,
+  .edge:focus-visible,
   .edge.lit {
     stroke: var(--accent-text);
     opacity: 1;
   }
   .edge.lit .stroke,
-  .edge:focus .stroke {
-    stroke-width: 2.75;
+  .edge:focus-visible .stroke,
+  .edge:hover .stroke {
+    stroke-width: 2.5;
+  }
+  .edge:focus,
+  .sound:focus {
+    outline: none;
   }
   .sound {
     cursor: pointer;
   }
   .sound rect {
-    fill: var(--bg);
-    stroke: var(--border-strong);
+    fill: var(--bg-elev);
+    stroke: color-mix(in srgb, var(--accent-text) 45%, var(--border-strong));
     stroke-width: 1;
   }
   .sound text {
@@ -738,30 +842,52 @@
     fill: var(--text);
     pointer-events: none;
   }
+  .sound.independent rect {
+    stroke: var(--border-strong);
+    fill: var(--bg);
+  }
+  .sound.independent text {
+    fill: var(--text-2);
+  }
+  .sound.junction rect {
+    fill: var(--accent-soft);
+    stroke: var(--accent-text);
+  }
   .sound .symbol {
     font-family: var(--font-data);
-    font-size: 14px;
+    font-size: 15px;
   }
-  .role-label {
+  .sound .role-label {
     font-family: var(--font-ui);
-    font-size: 9px;
+    font-size: 10.5px;
+    fill: var(--accent-text);
+    stroke: var(--bg-elev);
+    stroke-width: 4px;
+    paint-order: stroke;
   }
   .sound:hover rect,
-  .sound:focus rect,
+  .sound:focus-visible rect,
   .sound.lit rect {
     stroke: var(--accent-text);
-    stroke-width: 2;
-  }
-  .sound.chosen rect {
+    stroke-width: 1.7;
     fill: var(--accent-soft);
   }
+  .sound.chosen rect {
+    stroke-width: 2.5;
+  }
   .dim {
-    opacity: 0.22;
+    opacity: 0.32;
   }
   .examples {
-    padding: 8px;
+    padding: 8px 12px;
+    background: var(--bg-elev);
     border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--accent);
     border-radius: var(--radius);
+    overflow-wrap: anywhere;
+  }
+  .examples .row {
+    font-size: 13px;
   }
   .example {
     display: flex;
@@ -774,9 +900,42 @@
     font: inherit;
   }
   .rule {
-    font-size: 11px;
+    border: 0;
+    border-radius: 4px;
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    cursor: pointer;
+    text-align: start;
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+  .rule:hover {
+    text-decoration: underline;
   }
   .lookup-pair {
-    padding-block-start: 4px;
+    padding-block-start: 5px;
+    color: var(--text-2);
+  }
+  @container (max-width: 525px) {
+    .toolbar {
+      gap: 6px;
+    }
+    .toolbar label {
+      flex-wrap: nowrap;
+    }
+    .toolbar .select {
+      max-inline-size: 38cqi;
+    }
+    .lookup-pair label {
+      flex-direction: column;
+      align-items: start;
+      gap: 2px;
+    }
+    .lookup-pair {
+      align-items: end;
+    }
+    .lookup-pair :global(svg) {
+      margin-block-end: 7px;
+    }
   }
 </style>

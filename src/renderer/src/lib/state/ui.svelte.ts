@@ -1,3 +1,4 @@
+import { visibleSearch } from '$lib/core/visibleSearch'
 import type { DupPair } from '$lib/core/sentenceDedup'
 import { platform, DEFAULT_PREFS, type Prefs } from '$lib/platform'
 import { normalizeShortcuts } from '../../../../shared/shortcuts'
@@ -115,7 +116,14 @@ class UiState {
   supportAmount = $state('6.00')
   section = $state<Section>('languages')
   /** 顶栏统一搜索框的内容；换页面时清空，各页面按自己的字段过滤 */
-  search = $state('')
+  searchText = $state('')
+  visibleSearch = $derived(visibleSearch(this.searchText, this.section))
+  get search(): string {
+    return this.visibleSearch.data
+  }
+  set search(value: string) {
+    this.searchText = value
+  }
   /** 上一个页面（再次点击当前页的导航按钮时回到它） */
   previousSection = $state<Section | null>(null)
   inspectorOpen = $state(true)
@@ -300,7 +308,7 @@ class UiState {
     const view: WorkspaceView = {
       view: location.view,
       languageId: location.languageId,
-      search: this.search,
+      search: this.searchText,
       scroll: location.scroll,
       inspectorOpen: this.inspectorOpen,
       inspectorScroll: location.inspectorScroll,
@@ -446,7 +454,7 @@ class UiState {
     const languageChanged =
       !remount && this.navAccess && saved?.languageId !== this.navAccess.getLanguage()
     if (!saved || (languageChanged && saved.view && 'lang' in saved.view)) {
-      this.search = ''
+      this.searchText = ''
       this.restoreReq = null
       return
     }
@@ -458,7 +466,7 @@ class UiState {
       this.navAccess.setLanguage(lang)
     if (view && 'lang' in view) view.lang = this.navAccess?.getLanguage() ?? null
     this.quiet()
-    this.search = saved.search
+    this.searchText = saved.search
     this.inspectorOpen = saved.inspectorOpen
     this.restoreReq = { section, view, scroll: saved.scroll, working: true }
     this.scrolls[section] = saved.scroll
@@ -533,7 +541,7 @@ class UiState {
       section: this.section,
       view: this.currentView(this.section),
       scroll: this.scrolls[this.section] ?? 0,
-      search: this.search
+      search: this.searchText
     }
   }
   private push(entry: NavEntry): void {
@@ -560,7 +568,7 @@ class UiState {
     if (section === this.section) this.saveWorkingStateSoon()
     if (section !== this.section || !prev || sameView(prev, view)) return cleanup
     if (performance.now() < this.quietUntil) return cleanup
-    this.push({ section, view: prev, scroll: this.scrolls[section] ?? 0, search: this.search })
+    this.push({ section, view: prev, scroll: this.scrolls[section] ?? 0, search: this.searchText })
     return cleanup
   }
   /** 主列表滚到哪（navScroll 动作报上来） */
@@ -585,7 +593,7 @@ class UiState {
         (lang === null || this.navAccess.exists('language', lang))
       )
         this.navAccess.setLanguage(lang)
-      this.search = prev.search
+      this.searchText = prev.search
       this.restoreReq = { section: prev.section, view: v, scroll: prev.scroll }
       if (prev.section !== this.section) {
         this.previousSection = this.section
@@ -630,7 +638,7 @@ class UiState {
     if (this.pluginPage === id) return
     this.push(this.snapshot())
     this.quiet()
-    this.search = ''
+    this.searchText = ''
     this.pluginPage = id
   }
   go(s: Section, options: { focusEditor?: boolean } = {}): void {
@@ -697,7 +705,7 @@ class UiState {
     if (this.navAccess && (language === null || this.navAccess.exists('language', language)))
       this.navAccess.setLanguage(language)
     if (view && 'lang' in view) view.lang = language
-    this.search = location.search
+    this.searchText = location.search
     this.inspectorOpen = location.inspectorOpen || !!location.field
     this.syntaxOpen = false
     this.restoreReq = { section: location.section, view, scroll: location.scroll, history: true }
@@ -801,7 +809,7 @@ class UiState {
     if (kind === 'lexeme') this.pendingLexemeId = id
     else this.pendingSelect = { kind, id }
     if (this.section !== section) {
-      this.search = ''
+      this.searchText = ''
       this.previousSection = this.section
       this.section = section
     }

@@ -4,6 +4,8 @@
  * 样式在 app.css 的 ::highlight(q-hit)。
  */
 import { parseQuery, foldMarks, type QueryTerm } from '$lib/core/query'
+import { SEARCH_FIELDS } from '$lib/core/searchFields'
+import type { VisibleSearch } from '$lib/core/visibleSearch'
 import { canonicalG } from '$lib/ipa/equivalence'
 
 const NAME = 'q-hit'
@@ -36,7 +38,8 @@ function needlesOf(terms: QueryTerm[]): { needles: Needle[]; regexes: RegExp[] }
     }
     if (t.exact || !t.needle) continue
     const text = canonicalG(t.needle.normalize('NFC').toLowerCase())
-    if (text.length < MIN_LEN && !CJK.test(text)) continue
+    if (text.length < MIN_LEN && !CJK.test(text) && t.field !== 'header' && t.field !== 'ui-title')
+      continue
     needles.push({ text, loose: foldMarks(text) === text })
   }
   return { needles, regexes }
@@ -91,23 +94,54 @@ function hitsIn(text: string, needles: Needle[], regexes: RegExp[]): [number, nu
 
 const SKIP = new Set(['SCRIPT', 'STYLE', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION'])
 
-/** 把一块区域里命中的字算成一串范围 */
-export function hitRanges(root: Node, q: string): Range[] {
-  const { needles, regexes } = needlesOf(parseQuery(q ?? '').terms)
-  if (!needles.length && !regexes.length) return []
+interface MarkSearch {
+  query: VisibleSearch
+  section: string
+}
+
+const HEADER = 'thead, th, [role="columnheader"], [role="rowheader"]'
+const HEADING = 'h1,h2,h3,h4,h5,h6,[role="heading"],.module-title,.inspector-head,.section-title'
+const UI = '.nav, .topbar, .page-head, .toolbar, .btn, .seg, [data-no-mark]'
+
+/** 表头与界面标题只高亮明确指定的条件，普通内容继续使用各模块的数据字段。 */
+export function hitRanges(root: Node, { query, section }: MarkSearch): Range[] {
+  const content = needlesOf(parseQuery(query.data, SEARCH_FIELDS[section]).terms)
+  if (
+    !content.needles.length &&
+    !content.regexes.length &&
+    !query.headers.length &&
+    !query.headings.length
+  )
+    return []
+  const scoped = new Map<QueryTerm[], ReturnType<typeof needlesOf>>()
+  for (const terms of [query.headers, query.headings]) {
+    scoped.set(terms, needlesOf(terms.filter((term) => !term.exact)))
+  }
+  function scope(el: Element): QueryTerm[] | null {
+    if (el.closest(HEADER)) return query.headers
+    if (el.closest(HEADING)) return query.headings
+    return null
+  }
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode: (n) => {
       const p = n.parentElement
       if (!p || SKIP.has(p.tagName)) return NodeFilter.FILTER_REJECT
       // 搜索框自己、不参与搜索的装饰文字不标
       if (p.closest('.bar, [data-no-mark]')) return NodeFilter.FILTER_REJECT
+      const terms = scope(p)
+      if (terms ? !terms.length : p.closest(UI)) return NodeFilter.FILTER_REJECT
       return n.nodeValue && n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT
     }
   })
   const ranges: Range[] = []
   let node = walker.nextNode()
   while (node && ranges.length < MAX_HITS) {
-    for (const [a, b] of hitsIn(node.nodeValue ?? '', needles, regexes)) {
+    const text = node.nodeValue ?? ''
+    const terms = scope(node.parentElement!)
+    const lookup = terms ? scoped.get(terms)! : content
+    const hits = hitsIn(text, lookup.needles, lookup.regexes)
+    if (terms?.some((term) => term.exact && term.test(text.trim()))) hits.push([0, text.length])
+    for (const [a, b] of hits) {
       const r = document.createRange()
       r.setStart(node, a)
       r.setEnd(node, b)
@@ -133,16 +167,18 @@ const registry = (): HLRegistry | null =>
  */
 export function searchMark(
   node: HTMLElement,
-  q: string
-): { update(v: string): void; destroy(): void } {
+  q: MarkSearch
+): { update(v: MarkSearch): void; destroy(): void } {
   const Ctor = (globalThis as unknown as { Highlight?: HL }).Highlight
   const reg = registry()
   if (!Ctor || !reg) return { update: () => {}, destroy: () => {} }
   let query = q
+  const active = (): boolean =>
+    !!(query.query.data.trim() || query.query.headings.length || query.query.headers.length)
   let timer: ReturnType<typeof setTimeout> | null = null
   const apply = (): void => {
     timer = null
-    if (!query.trim()) {
+    if (!active()) {
       reg.delete(NAME)
       return
     }
@@ -155,12 +191,12 @@ export function searchMark(
     if (!timer) timer = setTimeout(apply, 120)
   }
   const mo = new MutationObserver(() => {
-    if (query.trim()) schedule()
+    if (active()) schedule()
   })
   mo.observe(node, { childList: true, subtree: true, characterData: true })
   schedule()
   return {
-    update(v: string) {
+    update(v: MarkSearch) {
       query = v
       schedule()
     },

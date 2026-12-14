@@ -70,6 +70,7 @@
   } from '$lib/engine/gloss'
   import { rewriteWordInText, tokenizeOptionsFor, writeChoice } from '$lib/engine/gloss/assign'
   import { spanTokens, tokensMatchText } from '$lib/engine/gloss/tokens'
+  import { requestExternalAnalysis } from '$lib/engine/gloss/external'
   import { needsInitialAnalysis } from '$lib/engine/gloss/autoAnalyze'
   import CorpusLexemeDialog from '$lib/ui/CorpusLexemeDialog.svelte'
   import { syncReciprocalRelations } from '$lib/core/lexemeRelations'
@@ -772,6 +773,22 @@
     )
   }
   const runningAnalysis = new WeakMap<Sentence, AbortController>()
+  let externalRun = $state.raw<{
+    sentence: Sentence
+    controller: AbortController
+    revision: number
+  } | null>(null)
+  $effect(() => {
+    if (
+      externalRun &&
+      (ui.section !== 'corpus' ||
+        externalRun.sentence !== selected ||
+        externalRun.revision !== projectState.revision ||
+        projectState.readOnly)
+    )
+      externalRun.controller.abort()
+  })
+  onDestroy(() => externalRun?.controller.abort())
   function sourceEditor(
     node: HTMLTextAreaElement,
     sentence: Sentence
@@ -820,11 +837,11 @@
       }
     }
   }
-  function analyze(force = false, sentence = selected): Promise<void> {
+  function analyze(force = false, sentence = selected, manual = false): Promise<void> {
     if (!sentence || projectState.readOnly) return Promise.resolve()
-    return trackSentenceAnalysis(project, sentence, () => analyzeNow(force, sentence))
+    return trackSentenceAnalysis(project, sentence, () => analyzeNow(force, sentence, manual))
   }
-  async function analyzeNow(force: boolean, sentence: Sentence): Promise<void> {
+  async function analyzeNow(force: boolean, sentence: Sentence, manual: boolean): Promise<void> {
     if (!sentence || projectState.readOnly) return
     runningAnalysis.get(sentence)?.abort()
     const controller = new AbortController()
@@ -834,6 +851,11 @@
       originalOrth = sentence.sourceOrthographyId
     const revision = projectState.revision,
       initialTokens = sentence.tokens
+    // 手动任务从本机计算开始就必须可撤销，离开语料页后不再外发。
+    if (manual) {
+      externalRun?.controller.abort()
+      externalRun = { sentence, controller, revision }
+    }
     const draft = {
       languageId: sentence.languageId,
       text: originalText,
@@ -846,25 +868,46 @@
         force,
         signal: controller.signal
       })
-      if (
+      const stale = (): boolean =>
         controller.signal.aborted ||
+        (manual &&
+          (ui.section !== 'corpus' ||
+            externalRun?.controller !== controller ||
+            selected !== sentence ||
+            revision !== projectState.revision)) ||
         projectState.readOnly ||
         owner !== projectState.project ||
         !owner.sentences.includes(sentence) ||
         sentence.text !== originalText ||
         sentence.sourceOrthographyId !== originalOrth ||
         sentence.tokens !== initialTokens
-      )
-        return
+      if (stale()) return
+      const api = platform.externalAnalysis
+      let status: 'ok' | 'off' | 'cancelled' | 'failed' = 'off'
+      if (manual && api && result.tokens.length) {
+        const response = await requestExternalAnalysis(
+          api,
+          originalText,
+          result.tokens,
+          controller.signal
+        )
+        if (stale() || response.status === 'cancelled') return
+        result.tokens = response.tokens
+        status = response.status
+      }
       if (revision !== projectState.revision) {
-        if (!projectState.restoringHistory) void analyze(force, sentence)
+        // 只有后台自动分析可以重算。手动重分析期间作出的确认优先。
+        if (!manual && !projectState.restoringHistory) void analyze(false, sentence)
         return
       }
       sentence.tokens = result.tokens
+      if (status === 'failed') ui.toast(t('analysisBudget.externalFallback'))
+      if (status === 'ok') ui.toast(t('analysisBudget.externalApplied'))
       touch()
     } catch (error) {
       if (!controller.signal.aborted) ui.error(String(error))
     } finally {
+      if (externalRun?.controller === controller) externalRun = null
       if (runningAnalysis.get(sentence) === controller) runningAnalysis.delete(sentence)
     }
   }
@@ -1776,12 +1819,21 @@
                     total: coverage(s).total
                   })}</span
                 >
-                <button class="btn sm" onclick={() => analyze(false)}
-                  ><Wand2 size={14} />{t('corpus.analyze')}</button
-                >
-                <button class="btn ghost sm" onclick={() => analyze(true)}
-                  ><RefreshCw size={14} />{t('corpus.reanalyze')}</button
-                >
+                {#if externalRun?.sentence === s}
+                  <button
+                    class="btn sm"
+                    data-external-cancel
+                    onclick={() => externalRun?.controller.abort()}
+                    >{t('analysisBudget.externalCancel')}</button
+                  >
+                {:else}
+                  <button class="btn sm" onclick={() => analyze(false, s, true)}
+                    ><Wand2 size={14} />{t('corpus.analyze')}</button
+                  >
+                  <button class="btn ghost sm" onclick={() => analyze(true, s, true)}
+                    ><RefreshCw size={14} />{t('corpus.reanalyze')}</button
+                  >
+                {/if}
                 <button class="btn ghost sm" onclick={confirmAll}
                   ><CheckCheck size={14} />{t('corpus.confirmAll')}</button
                 >
@@ -1848,6 +1900,15 @@
                         onchange={(e) =>
                           customize(tk, morphsOf(tk), (e.currentTarget as HTMLInputElement).value)}
                       />
+                      {#if tk.syntax}
+                        <div class="small muted syntax-result" data-external-syntax>
+                          <bdi>{tk.syntax.pos}</bdi> · <bdi>{tk.syntax.relation}</bdi>
+                          {#if tk.syntax.head}
+                            → {tk.syntax.head}
+                            <bdi>{s.tokens[tk.syntax.head - 1]?.surface ?? ''}</bdi>
+                          {/if}
+                        </div>
+                      {/if}
                       <div class="row ctl">
                         <select
                           class="select cand"
@@ -2332,6 +2393,10 @@
 {/if}
 
 <style>
+  .syntax-result {
+    overflow-wrap: anywhere;
+    max-inline-size: 16rem;
+  }
   .page {
     position: relative;
   }

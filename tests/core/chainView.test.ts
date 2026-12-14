@@ -61,6 +61,22 @@ describe('stage comparison view', () => {
     const pos = layoutChain(graph, stages, [], true).nodes.get(middle.id)!
     expect([pos.inCount, pos.outCount]).toEqual([2, 2])
   })
+  it('centers mergers between the branches and keeps unrelated sounds level when columns differ in size', () => {
+    const { graph, stages } = comparison()
+    const layout = layoutChain(graph, stages, [], true, 900)
+    const pos = (symbol: string, col: number) =>
+      [...layout.nodes.values()].find(
+        (n) => n.node.sound === symbol && n.node.stageId === stages[col].id
+      )!
+    expect(layout.width).toBe(900)
+    expect(pos('t', 1).y).toBe((pos('p', 0).y + pos('s', 0).y) / 2)
+    expect(pos('t', 1).y).toBe((pos('k', 2).y + pos('m', 2).y) / 2)
+    expect(pos('a', 0).y).toBe(pos('a', 1).y)
+    expect(pos('a', 1).y).toBe(pos('a', 2).y)
+    expect(pos('p', 0).x).toBe(layout.centers.get(stages[0].id))
+    expect(pos('t', 1).width).toBeLessThan(60)
+    expect(layoutChain(graph, stages, [], true, 240).width).toBeGreaterThan(240)
+  })
   it('chooses usable comparison endpoints after removing a column', () => {
     expect(visiblePair(['A', 'B', 'C'])).toEqual(['A', 'C'])
     expect(visiblePair(['A', 'B'], 'B', 'C')).toEqual(['A', 'B'])

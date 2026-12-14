@@ -1,6 +1,7 @@
 <script lang="ts">
   import { localizedSenseSuffix, senseMarker } from '$lib/core/displayLanguages'
   import ScriptText from '$lib/ui/ScriptText.svelte'
+  import ScriptOverrideField from '$lib/ui/ScriptOverrideField.svelte'
   import {
     availableRelationKinds,
     removeReciprocalTargets,
@@ -3048,19 +3049,17 @@
         <div class="field">
           <span class="small muted">{t('script.override')}</span>
           {#each selLang.scripts as sc (sc.id)}
-            <div class="row kv">
+            <div class="script-override-row">
               <span class="small oname">{sc.name}</span>
-              <input
-                class="input scr"
-                style={fontCss(sc)}
-                dir={sc.direction === 'rtl' ? 'rtl' : 'ltr'}
+              <ScriptOverrideField
+                script={sc}
                 value={l.scriptForms?.[sc.id] ?? ''}
                 placeholder={lexemeScript(selLang, sc, l, scriptSourceText(sc, l))}
-                title={t('script.overrideHint')}
-                oninput={(e) => {
+                output={lexemeScript(selLang, sc, l)}
+                readOnly={projectState.readOnly}
+                onedit={(value) => {
                   if (!l.scriptForms) l.scriptForms = {}
-                  const v = (e.currentTarget as HTMLInputElement).value
-                  if (v) l.scriptForms[sc.id] = v
+                  if (value) l.scriptForms[sc.id] = value
                   else {
                     delete l.scriptForms[sc.id]
                     if (l.scriptFormInflections)
@@ -3069,7 +3068,6 @@
                   touch(l)
                 }}
               />
-              <ScriptText preview script={sc} text={lexemeScript(selLang, sc, l)} />
             </div>
             {#if sc.packing?.enabled && l.scriptForms?.[sc.id]}
               <label class="row check">
@@ -3853,6 +3851,18 @@
   }
   .lexc-panel .warn {
     color: var(--warn);
+  }
+  .script-override-row {
+    display: grid;
+    grid-template-columns: minmax(0, min(90px, 32%)) minmax(0, 1fr);
+    gap: 8px;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .script-override-row .oname {
+    inline-size: auto;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
   .kv {
     gap: 6px;

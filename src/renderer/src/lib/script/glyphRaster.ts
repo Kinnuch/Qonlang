@@ -1,16 +1,56 @@
 import type { GlyphDrawing } from '$lib/core/model'
 import { simplify, signedArea, type GlyphContour, type Pt } from './glyphGeometry'
 
-export const GLYPH_IMAGE_ACCEPT = 'image/png,image/jpeg,image/webp,image/gif,image/bmp,.bmp'
+export const GLYPH_IMAGE_ACCEPT =
+  'image/png,image/jpeg,image/webp,image/gif,image/bmp,.bmp,image/svg+xml,.svg'
 const MAX_FILE = 32 * 1024 * 1024
 const GLYPH_SIDE = 160
 const REFERENCE_SIDE = 768
 
+/** SVG 只经浏览器的静态图片解码器绘制，源节点从不插入页面或写进工程。 */
+async function decodeGlyphSvg(file: File, side: number): Promise<HTMLImageElement> {
+  const xml = await file.text()
+  if (/<!ENTITY/i.test(xml)) throw new Error('INVALID_SVG')
+  const doc = new DOMParser().parseFromString(xml, 'image/svg+xml')
+  const root = doc.documentElement
+  if (root.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error('INVALID_SVG')
+  if (!root.namespaceURI) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg')
+  // 纯 viewBox 文件没有本征像素大小，先建立与视口等比的受限栅格，避免小图放大后锯齿。
+  const box = root
+    .getAttribute('viewBox')
+    ?.trim()
+    .split(/[\s,]+/)
+    .map(Number)
+  const hasBox = box?.length === 4 && box.every(Number.isFinite) && box[2] > 0 && box[3] > 0
+  const length = (key: string): number => {
+    const attr = root.getAttribute(key)?.trim()
+    return attr && /^\d*\.?\d+(?:px)?$/i.test(attr) ? Number.parseFloat(attr) : 0
+  }
+  const width = length('width') || (hasBox ? box[2] : 300)
+  const height = length('height') || (hasBox ? box[3] : 150)
+  if (!Number.isFinite(width + height)) throw new Error('INVALID_SVG')
+  if (!hasBox) root.setAttribute('viewBox', '0 0 ' + width + ' ' + height)
+  const factor = side / Math.max(width, height)
+  root.setAttribute('width', String(Math.max(1, Math.round(width * factor))))
+  root.setAttribute('height', String(Math.max(1, Math.round(height * factor))))
+  const image = new Image()
+  image.src =
+    'data:image/svg+xml;charset=utf-8,' +
+    encodeURIComponent(new XMLSerializer().serializeToString(root))
+  await image.decode()
+  return image
+}
+
+export function isGlyphSvg(file: Pick<File, 'type' | 'name'>): boolean {
+  return file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)
+}
+
 export async function readGlyphImage(file: File, reference = false): Promise<HTMLCanvasElement> {
   if (file.size > MAX_FILE) throw new Error('IMAGE_TOO_LARGE')
-  const bitmap = await createImageBitmap(file)
+  const side = reference ? REFERENCE_SIDE : GLYPH_SIDE
+  const vector = isGlyphSvg(file)
+  const bitmap = vector ? await decodeGlyphSvg(file, side) : await createImageBitmap(file)
   try {
-    const side = reference ? REFERENCE_SIDE : GLYPH_SIDE
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
     const canvas = document.createElement('canvas')
     canvas.width = Math.max(1, Math.round(bitmap.width * scale))
@@ -21,7 +61,7 @@ export async function readGlyphImage(file: File, reference = false): Promise<HTM
     ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
     return canvas
   } finally {
-    bitmap.close()
+    if ('close' in bitmap) bitmap.close()
   }
 }
 
@@ -34,7 +74,12 @@ export interface GlyphRaster {
 }
 
 /** 以四周最常见的背景作比较。预乘透明度使白墨透明底和黑墨白底都能得到同一轮廓。 */
-export function glyphRaster(width: number, height: number, rgba: Uint8ClampedArray): GlyphRaster {
+export function glyphRaster(
+  width: number,
+  height: number,
+  rgba: Uint8ClampedArray,
+  vector = false
+): GlyphRaster {
   if (
     !Number.isInteger(width) ||
     !Number.isInteger(height) ||
@@ -61,7 +106,11 @@ export function glyphRaster(width: number, height: number, rgba: Uint8ClampedArr
     }
   }
   const backgroundBin = [...bins.values()].sort((a, b) => b.count - a.count)[0]
-  const background = backgroundBin.sum.map((sum) => sum / backgroundBin.count)
+  // 紧贴 viewBox 的实心图案可能占满四边，透明部分仍然是背景。
+  const transparent = vector && rgba.some((channel, index) => index % 4 === 3 && !channel)
+  const background = transparent
+    ? [0, 0, 0, 0]
+    : backgroundBin.sum.map((sum) => sum / backgroundBin.count)
   const hist = new Uint32Array(256)
   const contrast = new Uint8Array(width * height),
     visible = new Uint8Array(width * height)
@@ -73,6 +122,11 @@ export function glyphRaster(width: number, height: number, rgba: Uint8ClampedArr
       : 0
     hist[contrast[i]]++
     total += contrast[i]
+  }
+  // 单色满版 SVG 也可以是一个有效的实心字形。
+  if (vector && !total && visible.every(Boolean)) {
+    contrast.fill(255)
+    return { width, height, contrast, visible, threshold: 127 }
   }
   // 大津法选分界。两个颜色之间连续同分时取中间值，避免把 JPEG 边缘噪声当作墨迹。
   let count = 0,

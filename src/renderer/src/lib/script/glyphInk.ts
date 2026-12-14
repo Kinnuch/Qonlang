@@ -3,6 +3,7 @@ import clipping, { type MultiPolygon, type Polygon, type Ring } from 'polygon-cl
 import type { GlyphDrawing } from '$lib/core/model'
 import {
   drawingContours,
+  polyBox,
   segDist,
   signedArea,
   type Pt,
@@ -180,6 +181,31 @@ export function contoursFrom(geometry: MultiPolygon): GlyphContour[] {
   )
 }
 
+// 画板采用非零填充。有些小字号字体栅格器对交叠轮廓按奇偶填充，
+// 因此只在同向轮廓实际叠墨时合并；相离的贝塞尔曲线和反向内孔保留原命令。
+function overlapsInk(rings: Ring[]): boolean {
+  const parts = rings
+    .flatMap((ring) => {
+      const box = polyBox(ring)
+      return box ? [{ box, ring, winding: Math.sign(signedArea(ring)) }] : []
+    })
+    .sort((a, b) => a.box.x0 - b.box.x0)
+  for (const [index, left] of parts.entries()) {
+    for (let j = index + 1; j < parts.length; j++) {
+      const right = parts[j]
+      if (right.box.x0 >= left.box.x1) break
+      if (
+        right.winding !== left.winding ||
+        right.box.y0 >= left.box.y1 ||
+        left.box.y0 >= right.box.y1
+      )
+        continue
+      if (clipping.intersection([left.ring], [right.ring]).length) return true
+    }
+  }
+  return false
+}
+
 /** 字体栅格化前只保留墨迹的实际边界，避免圆头和矩形在小字号分开对齐。 */
 export function fontInkContours(drawing: GlyphDrawing): GlyphContour[] {
   const contours = drawing.contours ?? []
@@ -190,22 +216,26 @@ export function fontInkContours(drawing: GlyphDrawing): GlyphContour[] {
       stroke.width > 0 &&
       stroke.points.every(([x, y]) => Number.isFinite(x) && Number.isFinite(y))
   )
-  if (!strokes.length) return contours
+  if (!strokes.length && contours.length < 2) return contours
   const tolerance = 0.5
   try {
     const ink = combine(
       strokes.map((stroke) => brushGeometry(stroke.points, stroke.width / 2, tolerance))
     )
     if (!contours.length) return contoursFrom(ink)
-    const authored = contours.map((contour) => {
-      const ring = flatten(contour, tolerance)
+    const rings = contours.map((contour) => flatten(contour, tolerance))
+    const mergeContours = overlapsInk(rings)
+    if (!mergeContours && !ink.length) return contours
+    const authored = rings.map((ring) => {
       return {
         winding: signedArea(ring) < 0 ? -1 : 1,
         geometry: ring.length ? clipping.union([[ring]]) : []
       }
     })
     const filled = contourFill(authored)
-    if (!clipping.intersection(filled, ink).length) return [...contours, ...contoursFrom(ink)]
+    if (!ink.length) return contoursFrom(filled)
+    if (!mergeContours && !clipping.intersection(filled, ink).length)
+      return [...contours, ...contoursFrom(ink)]
     return contoursFrom(combine([filled, ink]))
   } catch {
     // 极端轮廓超出布尔运算精度时沿用旧描边，单字失败不影响整套字体注册。

@@ -712,6 +712,23 @@
     display: flex;
     flex-direction: column;
   }
+  .status {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .status .seg {
+    flex: none;
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  .status .grow {
+    flex: 1 0 auto;
+    max-inline-size: 100%;
+    text-wrap: balance;
+  }
+  .status .badge {
+    white-space: nowrap;
+  }
   .badge.err {
     background: var(--danger-soft);
     color: var(--danger);

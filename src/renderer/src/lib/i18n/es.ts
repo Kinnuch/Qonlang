@@ -15,6 +15,22 @@ export default {
     failed: 'No se pudo completar la calibración de la GPU.'
   },
   analysisBudget: {
+    externalTitle: 'Usar un modelo externo',
+    externalScope:
+      'Al analizar o volver a analizar manualmente se envían la oración actual, las formas y las divisiones y glosas de hasta ocho candidatos por palabra al servicio indicado. Los ajustes se guardan en este dispositivo.',
+    externalEndpoint: 'URL de Chat Completions',
+    externalModel: 'Nombre del modelo',
+    externalKey: 'Clave de API (opcional)',
+    externalStored: 'Guardada. Déjala en blanco para reutilizarla',
+    externalForget: 'Borrar la clave guardada',
+    externalWeight: 'Externo {external} % · Interno {local} %',
+    externalHint:
+      'Indica el modelo y la URL HTTPS completa de Chat Completions. En localhost se admite HTTP.',
+    externalError: 'Revisa la configuración y el almacén de claves del sistema.',
+    externalSaved: 'Ajustes de análisis guardados',
+    externalFallback: 'No se obtuvo un análisis externo válido. Se usaron los resultados locales.',
+    externalApplied: 'Análisis externo incorporado',
+    externalCancel: 'Cancelar análisis externo',
     affixPriority: 'Orden de búsqueda de afijos',
     affixPriorityHint:
       'Selecciona los afijos que se probarán primero en esta lengua y ordénalos con las flechas. La división solo tiene prioridad si la base está documentada. Sin selección, se usa el orden habitual.',
@@ -980,7 +996,7 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno. Compara una cruz sólida con un rombo hueco.',
       tsahun:
         'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
     },
@@ -1638,13 +1654,17 @@ export default {
     traceEditHint:
       'Arrastra el interior del marco para mover, una esquina para escalar o el tirador redondo para girar. Los desplazamientos positivos van hacia la derecha y hacia arriba. La rotación positiva es horaria.',
     invertImage: 'Invertir primer plano y fondo',
+    batchCount: '{n} imágenes válidas seleccionadas de {total}',
+    batchReadError: 'No se puede leer',
+    batchBlank: 'Sin contorno',
     fromImage: 'Importar carácter desde imagen',
     sourceImage: 'Imagen original',
     outlinePreview: 'Vista previa del glifo',
     imageThreshold: 'Umbral del contorno',
     noImageInk: 'No se encontró un contorno. Ajusta el umbral o elige otra imagen.',
     imageTooLarge: 'Elige una imagen de 32 MB o menos.',
-    imageUnreadable: 'No se puede leer esta imagen. Elige un archivo PNG, JPEG, WebP, GIF o BMP.',
+    imageUnreadable:
+      'No se puede leer la imagen. Elige un archivo SVG, PNG, JPEG, WebP, GIF o BMP.',
     noFreeCode: 'No hay puntos de código de uso privado disponibles.',
     traceImage: 'Importar imagen para calcar',
     showTrace: 'Mostrar imagen de calco',
@@ -1933,6 +1953,8 @@ export default {
     hint: 'Abre la sintaxis de las reglas en el panel derecho: los cambios fonéticos, las ortografías, las correspondencias de escritura, los ajustes y los entornos de los alomorfos comparten esta sintaxis'
   },
   search: {
+    uiFields:
+      'Usa header=texto para buscar en cabeceras de tabla y heading=texto para los títulos de la interfaz.',
     help: 'El cuadro de búsqueda admite búsquedas avanzadas: con campo=texto se busca el contenido que cumple ese campo (por ejemplo, gloss=PL); con campo==texto la coincidencia tiene que ser exacta; con /regex/ se busca mediante una expresión regular.',
     fields: 'Campos de esta página: {fields}',
     dimFields:
@@ -2686,6 +2708,12 @@ export default {
       'Se han leído {n} glifos de la fuente «{name}»; {skip} de ellos ya existen (se omitirán). Al importar, esta fuente también se incrusta en la escritura.',
     importFontRun: 'Importar glifos',
     fontImport: {
+      foundNames: 'Se detectaron {n} nombres de glifos',
+      nameTarget: 'Usar los nombres de la fuente en',
+      skipNames: 'Omitir nombres',
+      nameConflicts: 'Se omitirán {n} nombres en conflicto con otros glifos.',
+      embedFontOnly: 'Solo incrustar la fuente',
+      changeNames: 'Destino de los nombres de glifos',
       legacyMerge:
         'Al confirmar se unirán {n} tarjetas duplicadas antiguas sin modificar; el contenido personalizado se conserva.',
       changed:

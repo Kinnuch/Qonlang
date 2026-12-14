@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ExternalAnalysisSettings from './ExternalAnalysisSettings.svelte'
   import AffixPrioritySettings from './AffixPrioritySettings.svelte'
   import GpuAnalysisSettings from './GpuAnalysisSettings.svelte'
   import { setGpuMode } from '$lib/engine/gloss/computeBalance'
@@ -93,6 +94,7 @@
     )}
   </p>
   <GpuAnalysisSettings />
+  <ExternalAnalysisSettings />
   <AffixPrioritySettings />
   <div class="budget-rows">
     {#each ANALYSIS_KEYS as key (key)}

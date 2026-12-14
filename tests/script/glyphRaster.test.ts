@@ -97,3 +97,13 @@ describe('raster image glyph import', () => {
     expect(drawingFromGlyphRaster(bar, bar.threshold)?.advance).toBe(980)
   })
 })
+
+it('keeps a border-filling SVG frame and a solid viewport-sized rectangle', () => {
+  const rgba = new Uint8ClampedArray(16 * 16 * 4)
+  for (let i = 0; i < 16 * 16; i++) rgba[i * 4 + 3] = 255
+  const block = glyphRaster(16, 16, rgba, true)
+  expect(drawingFromGlyphRaster(block, block.threshold)?.contours).toHaveLength(1)
+  for (let y = 4; y < 12; y++) for (let x = 4; x < 12; x++) rgba[(y * 16 + x) * 4 + 3] = 0
+  const ring = glyphRaster(16, 16, rgba, true)
+  expect(drawingFromGlyphRaster(ring, ring.threshold)?.contours).toHaveLength(2)
+})

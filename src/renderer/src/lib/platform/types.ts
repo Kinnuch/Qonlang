@@ -284,6 +284,7 @@ export interface AppInfo {
 }
 
 export interface PlatformAPI {
+  externalAnalysis?: import('../../../../shared/external-analysis').ExternalAPI
   showContextMenu(request: ContextMenuRequest): Promise<string | null>
   closeContextMenu(id: string): Promise<void>
   support(operation: SupportOperation, input?: SupportInput): Promise<SupportResult>

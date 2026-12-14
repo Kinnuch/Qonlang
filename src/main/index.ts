@@ -17,6 +17,8 @@ import { join, basename, dirname, isAbsolute } from 'path'
 import lockfile from 'proper-lockfile'
 import { cancelDownload, downloadTo, runDownload, waitForUpdateCheck } from './cancellable-download'
 import { ProjectActivity } from './project-activity'
+import { ExternalAnalysisClient } from './external-analysis'
+import type { ExternalInput, ExternalUpdate } from '../shared/external-analysis'
 import { AnalysisPreferenceStore, nativeAnalysisHardware } from './analysis-preferences'
 import type { AnalysisPreferences } from '../shared/analysis-budget'
 import { WorkspaceStore } from './workspaces'
@@ -1596,6 +1598,15 @@ function registerIpc(): void {
   })
   ipcMain.handle('plugins:dir', () => pluginsDir())
 
+  const external = new ExternalAnalysisClient(userData(), safeStorage)
+  ipcMain.handle('external:settings', () => external.read())
+  ipcMain.handle('external:save', (_event, settings: ExternalUpdate) => external.save(settings))
+  ipcMain.handle('external:analyze', (event, id: string, input: ExternalInput) =>
+    external.run(event.sender.id + ':' + id, input)
+  )
+  ipcMain.handle('external:cancel', (event, id: string) =>
+    external.cancel(event.sender.id + ':' + id)
+  )
   ipcMain.handle('prefs:get', () => getPrefs())
   ipcMain.handle('prefs:analysisBudget', (_event, update: unknown) =>
     analysisPreferences.update(update)

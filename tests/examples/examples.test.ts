@@ -6,6 +6,7 @@ import { textScript } from '$lib/script/lexiconScript'
 /**
  * 示例项目（examples/*.laim.json）必须能被当前版本读回，且其中的规则集给出预期结果。
  */
+import { fontInkContours } from '$lib/script/glyphInk'
 import { buildDrawnFont } from '$lib/script/drawnFont'
 import { eraseDrawing } from '$lib/script/glyphEraser'
 import { flattenContour, pointInPolygon, signedArea, type Pt } from '$lib/script/glyphGeometry'
@@ -43,6 +44,15 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('keeps two editable rectangles and renders the example cross with one solid outline', () => {
+    const cross = load('Aelith.laim.json')
+      .languages.flatMap((lang) => lang.scripts)
+      .flatMap((script) => script.glyphs)
+      .find((glyph) => glyph.id === 'example-cross-ink')!
+    expect(cross.drawing?.contours).toHaveLength(2)
+    expect(fontInkContours(cross.drawing!)).toHaveLength(1)
+  })
+
   it('looks up the attested outcomes and sources of Aelith sounds across the classical stage', () => {
     const rs = load('Aelith.laim.json').ruleSets.find((item) => item.name === 'Proto → Aelith')!
     const words = rs.testWords.trim().split(/\s+/)

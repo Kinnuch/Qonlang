@@ -231,9 +231,10 @@
       projectState.project?.categories.length
         ? `\n${t('search.dimFields')}`
         : ''
-    return fields
+    const hint = fields
       ? `${t('search.help')}\n${t('search.fields', { fields })}${dims}`
       : t('search.help')
+    return `${hint}\n${t('search.uiFields')}`
   })
   /** 顶栏「规则语法」：在各模块打开时直接滚到跟这一页相关的那一节 */
   const SYNTAX_ANCHORS: Partial<Record<Section, string>> = {
@@ -273,7 +274,7 @@
   class:readonly={projectState.readOnly}
   class:dragging
   style:--inspector-w={`${inspectorW}px`}
-  use:searchMark={ui.search}
+  use:searchMark={{ query: ui.visibleSearch, section: ui.section }}
 >
   {#if !moduleWindows.isClient}<nav class="nav">
       <button
@@ -374,7 +375,7 @@
       >
       {#if searchPlaceholder}<div class="module-search">
           <SearchBar
-            bind:value={ui.search}
+            bind:value={ui.searchText}
             placeholder={searchPlaceholder}
             compact
             help={searchHelp}
@@ -461,7 +462,7 @@
         {/if}
         {#if searchPlaceholder}
           <SearchBar
-            bind:value={ui.search}
+            bind:value={ui.searchText}
             placeholder={searchPlaceholder}
             compact
             help={searchHelp}
