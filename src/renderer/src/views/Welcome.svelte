@@ -1233,6 +1233,11 @@
       grid-template-columns: minmax(0, 1fr);
     }
   }
+  @media (max-height: 880px) {
+    .recent-item {
+      padding-block: 4px;
+    }
+  }
   @media (max-height: 760px) {
     .welcome {
       --recent-card-height: 88px;
