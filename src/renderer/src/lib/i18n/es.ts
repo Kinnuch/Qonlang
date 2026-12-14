@@ -1442,6 +1442,12 @@ export default {
       'En los circunfijos se escribe la segunda mitad; en los infijos, el punto de inserción; en los patrones, un formato del tipo C₁aC₂aC₃.',
     allomorphs: 'Alomorfos',
     addAllomorph: 'Añadir alomorfo',
+    environmentMatch: 'Evaluar el entorno por',
+    environmentModes: {
+      spelling: 'Solo ortografía',
+      ipa: 'Solo AFI',
+      both: 'Ortografía o AFI'
+    },
     environmentHint:
       'El entorno se escribe con la sintaxis de las reglas, y _ representa el propio morfema. Los sufijos miran la condición que tienen delante (V_ = después de una vocal) y los prefijos, la que tienen detrás (_CC = ante dos consonantes cualesquiera; _C1C1 = ante una consonante geminada). Las filas se comprueban de arriba abajo y vale la primera que cumpla la condición; la fila con el entorno vacío es la forma predeterminada.',
     environment: 'Entorno de aparición, p. ej. V_ o _CC',

@@ -1428,6 +1428,12 @@ const en: Dict = {
       'Second half of a circumfix; insertion point of an infix; C₁aC₂aC₃-style for patterns.',
     allomorphs: 'Allomorphs',
     addAllomorph: 'Add allomorph',
+    environmentMatch: 'Match environment by',
+    environmentModes: {
+      spelling: 'Spelling only',
+      ipa: 'IPA only',
+      both: 'Spelling or IPA'
+    },
     environmentHint:
       'Environments use rule syntax and _ is the morpheme itself: suffixes look before it (V_ after a vowel), prefixes look after it (_CC before any two consonants, _C1C1 before a doubled consonant). The first matching row wins; an empty environment is the default.',
     environment: 'Environment, e.g. V_ or _CC',

@@ -21,7 +21,12 @@ import type {
 import { parseRuleText, runRules, stripStress, type RuleProgram, type WordStress } from '../sca'
 import { lexemeStress, morphemeStress, posNames } from '$lib/core/stressInfo'
 import { languageParseOptions, segment, spellingUnits, syllableSpans } from '../phon'
-import { transcribe, hasOrthographyRules, orthographySignature } from '$lib/core/pronounce'
+import {
+  transcribe,
+  spellToIpa,
+  hasOrthographyRules,
+  orthographySignature
+} from '$lib/core/pronounce'
 import { paradigmInLanguage } from '$lib/core/paradigmBindings'
 import { posParadigmIds, posDefaultParadigmIds } from '$lib/core/pos'
 import { activeValues, conditionVariants, resolveConditions } from './conditions'
@@ -546,6 +551,13 @@ export function stemOf(lexeme: Lexeme, name: string): { value: string; note: str
   return { value: trimHyphens(lexeme.lemma), note: `${n}→lemma` }
 }
 
+// 同一格两条流水线按语素和词缀方向配对。每次生成单独保存，避免重用上下文时串到另一个词。
+interface AffixInputs {
+  lexeme: Lexeme
+  spellingSteps?: Map<string, string[]>
+  pronunciationBase?: string
+}
+
 /**
  * 词缀文本：以 @ 开头表示引用语素（按形式或 gloss 查找），按异体形环境挑选；否则按字面。
  * 环境用规则语言写，如后缀异体形 `-lar / {Back}[^aeouöü]*_`：左侧是词干末尾的条件。
@@ -556,7 +568,8 @@ function resolveAffix(
   text: string,
   stem: string,
   side: 'prefix' | 'suffix',
-  active?: ReadonlyMap<Id, Id>
+  active?: ReadonlyMap<Id, Id>,
+  inputs?: AffixInputs
 ): { form: string; note: string; morpheme?: Morpheme } {
   // 只有全是空白才算没写；写进去的空格、中点这些要原样留着（`ė ` + derg → ė derg）
   if (!text.trim()) return { form: '', note: '' }
@@ -570,7 +583,7 @@ function resolveAffix(
       note: lex ? `引用词条 ${lex.lemma}` : `未找到语素 ${r.ref}`
     }
   }
-  const allo = selectAllomorph(ctx, r.morpheme, stem, side, active)
+  const allo = selectAllomorph(ctx, r.morpheme, stem, side, active, inputs)
   // 引用前后写的空格、中点照样拼上（@定指· + derg → sa·derg）
   return {
     form: trimHyphens(r.lead + trimHyphens(allo.form) + r.tail),
@@ -586,7 +599,8 @@ function resolveSlotAffix(
   lexeme: Lexeme,
   step: Extract<MorphStep, { kind: 'prefix' | 'suffix' }>,
   stem: string,
-  active?: ReadonlyMap<Id, Id>
+  active?: ReadonlyMap<Id, Id>,
+  inputs?: AffixInputs
 ): { form: string; note: string; morpheme: Morpheme; slotName: string } {
   const hit = boundMorpheme(ctx.project, lexeme, step.morphemeSlot!)
   const name = hit.slot?.name || step.morphemeSlot!
@@ -597,7 +611,7 @@ function resolveSlotAffix(
   if (hit.issue === 'wrong-language' || hit.morpheme!.languageId !== ctx.language.id)
     throw new MorphemeSlotError(`语素槽「${name}」只能绑定当前词条语言的语素`)
   const morpheme = hit.morpheme!
-  const selected = selectAllomorph(ctx, morpheme, stem, step.kind, active)
+  const selected = selectAllomorph(ctx, morpheme, stem, step.kind, active, inputs)
   return {
     form: (step.slotBefore ?? '') + trimHyphens(selected.form) + (step.slotAfter ?? ''),
     note: selected.note,
@@ -785,7 +799,7 @@ function spokenForm(ctx: MorphContext, stem: string): string | null {
  * 挑一个异体形。一条异体形写了的条件都要对上才算候选：
  * - 语法取值（`values`）：要全都在 active 里（正在生成的那一格的维度取值 + 词条自己的语法特征）；
  *   没传 active 的地方（语素页自己的预览、语料分词）写了取值的一律挑不到，行为跟以前一样；
- * - 环境（`environment`）：拿词干的拼写和按主正字法转出来的读音各比一次。
+ * - 环境（`environment`）：按每条异体形选择的拼写、IPA 或兼容的双重判定匹配。
  *
  * 几条都对上时「越具体越优先」，这个顺序是定死的：
  *   1. 对上的语法取值多的先（宾格+复数 先于 只宾格）；
@@ -799,12 +813,43 @@ export function selectAllomorph(
   m: Morpheme,
   stem: string,
   side: 'prefix' | 'suffix',
-  active?: ReadonlyMap<Id, Id>
+  active?: ReadonlyMap<Id, Id>,
+  inputs?: AffixInputs
 ): { form: string; note: string } {
-  const spoken = spokenForm(ctx, stem)
+  const inPronunciation = inputs?.pronunciationBase !== undefined
+  let spelling = inputs?.pronunciationBase ?? stem
+  const steps = inputs?.spellingSteps
+  if (steps && m.allomorphs.some((a) => a.matchBy === 'spelling' && a.environment.trim())) {
+    const key = side + ':' + m.id
+    if (inPronunciation) spelling = steps.get(key)?.shift() ?? spelling
+    else {
+      const forms = steps.get(key) ?? []
+      forms.push(stem)
+      steps.set(key, forms)
+    }
+  }
+  let ipa: string | undefined
+  function pronunciation(): string {
+    if (ipa !== undefined) return ipa
+    let reading = stem
+    if (!inPronunciation) {
+      const lang = ctx.language
+      const ortho = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
+      const lexeme = inputs?.lexeme
+      const stored =
+        ortho && lexeme && stem === trimHyphens(lexeme.lemma)
+          ? lexeme.pronunciations[ortho.id]?.ipa
+          : undefined
+      reading = stored || spellToIpa(lang, ortho, stem)
+    }
+    // 发音流水线里的 y 已经是 IPA，不能再按拼写转写一次。
+    ipa = reading.replace(/[ˈˌ.‿|‖]/g, '')
+    return ipa
+  }
+  let spoken: string | null | undefined
   const activeIds = active ? activeValueIds(active) : null
   /** 环境对不对得上：写成 `> ¤ / 环境` 跑一遍，看标记有没有落在词干那一头 */
-  const envHits = (env: string): boolean => {
+  const envHits = (env: string, matchBy: Allomorph['matchBy']): boolean => {
     const idx = env.indexOf('_')
     const left = idx >= 0 ? env.slice(0, idx) : env
     const right = idx >= 0 ? env.slice(idx + 1) : ''
@@ -815,14 +860,18 @@ export function selectAllomorph(
       const out = runRules(prog, form, { trace: false }).output
       return side === 'suffix' ? out.endsWith('¤') : out.startsWith('¤')
     }
-    return hits(stem) || (spoken !== null && hits(spoken))
+    if (matchBy === 'spelling') return hits(spelling)
+    if (matchBy === 'ipa') return hits(pronunciation())
+    if (hits(stem)) return true
+    if (spoken === undefined) spoken = spokenForm(ctx, stem)
+    return spoken !== null && hits(spoken)
   }
   let best: { a: Allomorph; vals: number; env: string } | null = null
   for (const a of m.allomorphs) {
     const vals = valueMatch(a, activeIds)
     if (vals === null) continue
     const env = a.environment.trim()
-    if (env && !envHits(env)) continue
+    if (env && !envHits(env, a.matchBy)) continue
     // 严格大于：并列时留着先写的那条
     const better = best === null || vals > best.vals || (vals === best.vals && !!env && !best.env)
     if (better) best = { a, vals, env }
@@ -1019,7 +1068,8 @@ function runStep(
   trace: string[],
   pick: (text: string) => string = (x) => x,
   word: { current?: WordStress } = {},
-  active?: ReadonlyMap<Id, Id>
+  active?: ReadonlyMap<Id, Id>,
+  inputs?: AffixInputs
 ): string {
   // 按音段数的地方用拼写单位：设了正字法时 th、eu 这类写法是一个音
   const { units: inventory, isVowel } = unitsOf(ctx)
@@ -1027,8 +1077,8 @@ function runStep(
     case 'prefix': {
       const text = pick(step.text)
       const a = step.morphemeSlot
-        ? resolveSlotAffix(ctx, lexeme, step, surface, active)
-        : resolveAffix(ctx, text, surface, 'prefix', active)
+        ? resolveSlotAffix(ctx, lexeme, step, surface, active, inputs)
+        : resolveAffix(ctx, text, surface, 'prefix', active, inputs)
       if ('slotName' in a) trace.push(`语素槽「${a.slotName}」引用语素「${a.morpheme!.form}」`)
       if (a.note) trace.push(a.note)
       stressAfterAffix(ctx, word, a.form, a.morpheme, 'prefix')
@@ -1039,8 +1089,8 @@ function runStep(
     case 'suffix': {
       const text = pick(step.text)
       const a = step.morphemeSlot
-        ? resolveSlotAffix(ctx, lexeme, step, surface, active)
-        : resolveAffix(ctx, text, surface, 'suffix', active)
+        ? resolveSlotAffix(ctx, lexeme, step, surface, active, inputs)
+        : resolveAffix(ctx, text, surface, 'suffix', active, inputs)
       if ('slotName' in a) trace.push(`语素槽「${a.slotName}」引用语素「${a.morpheme!.form}」`)
       if (a.note) trace.push(a.note)
       stressAfterAffix(ctx, word, a.form, a.morpheme, 'suffix')
@@ -1051,8 +1101,8 @@ function runStep(
     case 'circumfix': {
       const t1 = pick(step.text)
       const t2 = pick(step.text2)
-      const a = resolveAffix(ctx, t1, surface, 'prefix', active)
-      const b = resolveAffix(ctx, t2, surface, 'suffix', active)
+      const a = resolveAffix(ctx, t1, surface, 'prefix', active, inputs)
+      const b = resolveAffix(ctx, t2, surface, 'suffix', active, inputs)
       if (a.note) trace.push(a.note)
       if (b.note) trace.push(b.note)
       stressAfterAffix(ctx, word, a.form, a.morpheme, 'prefix')
@@ -1063,7 +1113,7 @@ function runStep(
     }
     case 'infix': {
       const text = pick(step.text)
-      const a = resolveAffix(ctx, text, surface, 'prefix', active)
+      const a = resolveAffix(ctx, text, surface, 'prefix', active, inputs)
       surface = insertInfix(surface, trimHyphens(a.form), step.at, isVowel, inventory)
       trace.push(`中缀 ${shown(step.text, text)} @ ${step.at || 'V1'}: ${surface}`)
       return surface
@@ -1211,7 +1261,8 @@ function slotPron(
   pron: SlotPron,
   trace: string[],
   pick: (text: string) => string,
-  active?: ReadonlyMap<Id, Id>
+  active?: ReadonlyMap<Id, Id>,
+  inputs?: AffixInputs
 ): string {
   const lang = ctx.language
   const ortho = lang.orthographies.find((o) => o.isPrimary) ?? lang.orthographies[0]
@@ -1223,8 +1274,14 @@ function slotPron(
       stored || (ortho ? transcribe(lang, ortho, lexeme.lemma, word.current) : null) || lexeme.lemma
   } else out = (ortho ? transcribe(lang, ortho, surface, word.current) : null) ?? surface
   trace.push(`发音起点: ${out}`)
+  const pronInputs: AffixInputs = {
+    lexeme,
+    spellingSteps: pron.from === 'lemma' ? inputs?.spellingSteps : undefined,
+    pronunciationBase: pron.from === 'lemma' ? trimHyphens(lexeme.lemma) : surface
+  }
   for (const step of pron.steps)
-    if (step.kind !== 'paradigm') out = runStep(ctx, lexeme, step, out, trace, pick, word, active)
+    if (step.kind !== 'paradigm')
+      out = runStep(ctx, lexeme, step, out, trace, pick, word, active, pronInputs)
   trace.push(`发音: ${out}`)
   return out
 }
@@ -1360,7 +1417,9 @@ function generateFormInner(
   }
   // 勾了「对重音影响」的词条：词类与特殊重音交给「音变」步骤里的重音规则，加词缀时跟着挪
   const word: { current?: WordStress } = { current: lexemeStress(ctx.project, lexeme) }
+  const inputs: AffixInputs = { lexeme }
   if (g.kind === 'pipeline') {
+    if (g.pron?.on && g.pron.from === 'lemma') inputs.spellingSteps = new Map()
     let out = stem.value
     if (g.base?.slotKey) {
       const b = baseForm(ctx, lexeme, paradigm, g.base, variantId, trace, depth)
@@ -1371,16 +1430,20 @@ function generateFormInner(
       out =
         step.kind === 'paradigm'
           ? nestParadigm(ctx, lexeme, step, out, trace, depth)
-          : runStep(ctx, lexeme, step, out, trace, pick, word, active)
+          : runStep(ctx, lexeme, step, out, trace, pick, word, active, inputs)
     noteUnknown()
     if (!g.pron?.on) return { surface: out, trace }
-    return { surface: out, trace, ipa: slotPron(ctx, lexeme, out, g.pron, trace, pick, active) }
+    return {
+      surface: out,
+      trace,
+      ipa: slotPron(ctx, lexeme, out, g.pron, trace, pick, active, inputs)
+    }
   }
   const { units: inventory, isVowel } = unitsOf(ctx)
   let surface = stem.value
   if (g.kind === 'affix' || g.kind === 'affix-sca') {
-    const pre = resolveAffix(ctx, pick(g.prefix ?? ''), surface, 'prefix', active)
-    const suf = resolveAffix(ctx, pick(g.suffix ?? ''), surface, 'suffix', active)
+    const pre = resolveAffix(ctx, pick(g.prefix ?? ''), surface, 'prefix', active, inputs)
+    const suf = resolveAffix(ctx, pick(g.suffix ?? ''), surface, 'suffix', active, inputs)
     if (pre.note) trace.push(pre.note)
     if (suf.note) trace.push(suf.note)
     if (g.kind === 'affix' && g.infix) {

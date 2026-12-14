@@ -484,88 +484,90 @@
   </aside>
 
   <main class="main">
-    {#if snapshot}
-      <div class="card restore">
-        <p>{t('welcome.restoreSnapshot')}</p>
-        <div class="row">
-          <button class="btn primary" onclick={restore}>{t('welcome.restore')}</button>
-          <button class="btn" onclick={discard}>{t('welcome.discard')}</button>
-        </div>
-      </div>
-    {/if}
-
-    <!-- 从最近打开的项目里抽例句、短语、带配图的词；都抽不到就不显示 -->
-    <DailyGallery {recent} />
-
-    {#if template}
-      <form
-        class="form card"
-        onsubmit={(e) => {
-          e.preventDefault()
-          create()
-        }}
-      >
-        <div class="field">
-          <label for="pname">{t('welcome.projectName')}</label>
-          <input id="pname" class="input" bind:value={name} placeholder={t('app.untitled')} />
-        </div>
-        {#if template === 'lexicanter'}
-          <div class="field">
-            <label for="deflang">{t('welcome.definitionLang')}</label>
-            <input
-              id="deflang"
-              class="input"
-              bind:value={definitionLang}
-              placeholder={i18n.locale.startsWith('zh') ? 'zh' : 'en'}
-            />
+    <div class="welcome-content" data-welcome-content>
+      {#if snapshot}
+        <div class="card restore">
+          <p>{t('welcome.restoreSnapshot')}</p>
+          <div class="row">
+            <button class="btn primary" onclick={restore}>{t('welcome.restore')}</button>
+            <button class="btn" onclick={discard}>{t('welcome.discard')}</button>
           </div>
-        {/if}
-        {#if template === 'family'}
-          <div class="field">
-            <label for="proto">{t('welcome.protoName')}</label>
-            <input id="proto" class="input" bind:value={proto} />
-          </div>
-          <div class="field">
-            <label for="daughters">{t('welcome.daughterNames')}</label>
-            <textarea id="daughters" class="textarea" bind:value={daughters}></textarea>
-          </div>
-        {/if}
-        <div class="row">
-          <button class="btn primary" type="submit"
-            >{template === 'lexicanter' ? t('welcome.lexicanterPick') : t('welcome.create')}</button
-          >
-          <button class="btn ghost" type="button" onclick={() => (template = null)}
-            >{t('common.cancel')}</button
-          >
         </div>
-      </form>
-    {/if}
+      {/if}
 
-    {#if recent.length}
-      <h2>{t('welcome.recentProjects')}</h2>
-      <div class="projects">
-        <RecentProjects
-          {recent}
-          onopen={openRecent}
-          onrefresh={async () => {
-            recent = await platform.getRecent()
+      <!-- 从最近打开的项目里抽例句、短语、带配图的词；都抽不到就不显示 -->
+      <DailyGallery {recent} />
+
+      {#if template}
+        <form
+          class="form card"
+          onsubmit={(e) => {
+            e.preventDefault()
+            create()
           }}
-        />
+        >
+          <div class="field">
+            <label for="pname">{t('welcome.projectName')}</label>
+            <input id="pname" class="input" bind:value={name} placeholder={t('app.untitled')} />
+          </div>
+          {#if template === 'lexicanter'}
+            <div class="field">
+              <label for="deflang">{t('welcome.definitionLang')}</label>
+              <input
+                id="deflang"
+                class="input"
+                bind:value={definitionLang}
+                placeholder={i18n.locale.startsWith('zh') ? 'zh' : 'en'}
+              />
+            </div>
+          {/if}
+          {#if template === 'family'}
+            <div class="field">
+              <label for="proto">{t('welcome.protoName')}</label>
+              <input id="proto" class="input" bind:value={proto} />
+            </div>
+            <div class="field">
+              <label for="daughters">{t('welcome.daughterNames')}</label>
+              <textarea id="daughters" class="textarea" bind:value={daughters}></textarea>
+            </div>
+          {/if}
+          <div class="row">
+            <button class="btn primary" type="submit"
+              >{template === 'lexicanter'
+                ? t('welcome.lexicanterPick')
+                : t('welcome.create')}</button
+            >
+            <button class="btn ghost" type="button" onclick={() => (template = null)}
+              >{t('common.cancel')}</button
+            >
+          </div>
+        </form>
+      {/if}
+
+      {#if recent.length}
+        <h2>{t('welcome.recentProjects')}</h2>
+        <div class="projects">
+          <RecentProjects
+            {recent}
+            onopen={openRecent}
+            onrefresh={async () => {
+              recent = await platform.getRecent()
+            }}
+          />
+        </div>
+      {/if}
+
+      <h2>{t('games.title')}</h2>
+      <p class="small muted games-hint">{t('games.hint')}</p>
+      <div class="templates games" data-tour="welcome-games">
+        {#each GAMES as g (g)}
+          <button class="tpl card" onclick={() => (game = g)}>
+            <strong>{t(`games.${g}.name`)}</strong>
+            <span class="muted small">{t(`games.${g}.desc`)}</span>
+          </button>
+        {/each}
       </div>
-    {/if}
-
-    <h2>{t('games.title')}</h2>
-    <p class="small muted games-hint">{t('games.hint')}</p>
-    <div class="templates games" data-tour="welcome-games">
-      {#each GAMES as g (g)}
-        <button class="tpl card" onclick={() => (game = g)}>
-          <strong>{t(`games.${g}.name`)}</strong>
-          <span class="muted small">{t(`games.${g}.desc`)}</span>
-        </button>
-      {/each}
     </div>
-
-    <div class="footer-spacer"></div>
     <div class="footer">
       <div class="row footer-bar" data-tour="welcome-footer">
         <button class="btn" onclick={() => open(guideUrl('welcome'))}
@@ -798,7 +800,10 @@
   .welcome {
     height: 100%;
     display: grid;
-    grid-template-columns: 320px 1fr auto;
+    grid-template-columns: clamp(228px, 23vw, 320px) minmax(0, 1fr) auto;
+    /* 右栏展开后按钮可能换行，网格轨道仍以实际客户区高度为限。 */
+    grid-template-rows: minmax(0, 1fr);
+    min-height: 0;
   }
   .example {
     display: flex;
@@ -870,8 +875,9 @@
   .side {
     background: var(--bg-elev);
     border-inline-end: 1px solid var(--border);
-    /* 底边跟主区一样留 40px：左下的语言选择、版本号跟右边底部那排按钮落在同一条线上 */
-    padding: 28px 24px 40px;
+    padding: 28px clamp(14px, 1.6vw, 24px) 20px;
+    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 24px;
@@ -1000,12 +1006,20 @@
     white-space: nowrap;
   }
   .main {
-    /* 上下留白收着点：中间这一栏尽量在常见窗口高度里不出滚动条 */
-    padding: 24px clamp(20px, 4vw, 48px) 20px;
-    overflow: auto;
-    /* 底部那排按钮在英文界面里要 860px 左右：880px 减去两边留白放不下，怎么拉宽窗口都会挤出一个到第二行 */
+    container: welcome-main / inline-size;
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-inline: clamp(16px, 3.25vw, 48px);
     max-width: 1000px;
     min-width: 0;
+    min-height: 0;
+  }
+  .welcome-content {
+    min-height: 0;
+    min-width: 0;
+    overflow: auto;
+    padding: 24px 6px 4px;
+    margin-inline: -6px;
   }
   .restore {
     padding: 12px 16px;
@@ -1022,13 +1036,13 @@
   }
   .templates {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 16px;
   }
   /* 最近项目：按满两排（8 张）留位子，底下的小游戏不会因为项目多少上下跳 */
   .projects {
-    min-height: 242px;
+    min-height: calc(2 * var(--recent-card-height, 116px) + 10px);
     margin-bottom: 18px;
   }
   /* 「新建项目」点开的起步模板：浮在按钮下面，一行一个 */
@@ -1181,24 +1195,81 @@
     padding: 20px;
     max-width: 520px;
   }
-  .main {
-    display: flex;
-    flex-direction: column;
-  }
-  .footer-spacer {
-    flex: 1;
-    min-height: 12px;
-  }
   .footer {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding-top: 12px;
+    min-width: 0;
+    padding-block: 12px 20px;
     border-top: 1px solid var(--border);
   }
   .footer-bar {
     gap: 6px;
     flex-wrap: wrap;
+  }
+  .footer-bar .btn {
+    justify-content: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .footer-bar .btn :global(svg) {
+    flex: none;
+  }
+  @container welcome-main (max-width: 815px) {
+    .footer-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      align-items: stretch;
+    }
+    .footer-bar .btn {
+      padding-inline: 6px;
+      gap: 4px;
+    }
+  }
+  @container welcome-main (max-width: 410px) {
+    .footer-bar .btn {
+      flex-direction: column;
+      font-size: 12px;
+      padding: 5px 2px;
+    }
+    .games {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-height: 760px) {
+    .welcome {
+      --recent-card-height: 88px;
+    }
+    .welcome-content {
+      padding-block-start: 14px;
+    }
+    .side {
+      padding-block: 16px 12px;
+      gap: 16px;
+    }
+    .footer {
+      padding-block: 8px 12px;
+    }
+    .projects {
+      margin-bottom: 12px;
+    }
+    .tpl {
+      padding: 8px 10px;
+    }
+  }
+  @media (max-height: 660px) {
+    .welcome {
+      --recent-card-height: 76px;
+    }
+    .welcome-content {
+      padding-block-start: 10px;
+    }
+    .games {
+      margin-bottom: 6px;
+    }
+    .tpl {
+      padding: 6px 9px;
+    }
+    .footer {
+      padding-block: 6px 8px;
+    }
   }
   .footer .btn.active {
     border-color: var(--accent);

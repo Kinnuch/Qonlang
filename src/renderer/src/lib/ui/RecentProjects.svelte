@@ -353,9 +353,18 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 10px;
   }
-  @media (max-width: 1100px) {
+  @container welcome-main (max-width: 469px) {
     .cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-height: 760px) {
+    .project-tile .proj {
+      padding-block: 8px;
+    }
+    .project-tile .art {
+      font-size: 24px;
+      bottom: 4px;
     }
   }
   .proj {
@@ -364,7 +373,7 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
-    min-height: 116px;
+    min-height: var(--recent-card-height, 116px);
     padding: 12px 14px;
     text-align: start;
     cursor: pointer;

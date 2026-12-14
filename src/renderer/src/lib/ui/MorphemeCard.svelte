@@ -71,7 +71,15 @@
         <tbody>
           {#each morpheme.allomorphs as a, i (i)}
             <tr>
-              <th class="data">{a.form}</th><td class="mono small">{a.environment}</td>
+              <th class="data">{a.form}</th>
+              <td class="small">
+                <span class="mono">{a.environment}</span>
+                {#if a.environment.trim()}
+                  <div class="muted" data-allo-mode-label>
+                    {t(`morphemes.environmentModes.${a.matchBy ?? 'both'}`)}
+                  </div>
+                {/if}
+              </td>
               {#if a.values?.length}
                 <td class="small">
                   {t(a.valueMatch === 'any' ? 'morphemes.alloAny' : 'morphemes.alloAll')}:

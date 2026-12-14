@@ -1401,6 +1401,12 @@ export default {
       '接周辞は後半部分を、接中辞は挿入位置を、テンプレートは C₁aC₂aC₃ のような形式で入力します。',
     allomorphs: '異形態',
     addAllomorph: '異形態を追加',
+    environmentMatch: '環境の判定',
+    environmentModes: {
+      spelling: '綴りのみ',
+      ipa: 'IPA のみ',
+      both: '綴りまたは IPA'
+    },
     environmentHint:
       '環境は規則構文で入力し、_ はその形態素自身を表します。接尾辞は前の条件を見（V_ は母音の後）、接頭辞は後ろの条件を見ます（_CC は任意の子音二つの前、_C1C1 は同じ子音が重なる前）。規則は上から順に照合し、条件に合う最初の一行を採用します。環境が空のものが既定の形です。',
     environment: '出現環境（V_、_CC など）',

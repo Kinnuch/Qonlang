@@ -673,6 +673,8 @@ export interface Morpheme {
 
 export interface Allomorph {
   form: string
+  /** 仅限制环境的判定依据；未设置时仍按旧工程的两种写法尝试。 */
+  matchBy?: 'spelling' | 'ipa' | 'both'
   /** 出现环境，规则语言写法 */
   environment: string
   /**

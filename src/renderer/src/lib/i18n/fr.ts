@@ -1451,6 +1451,12 @@ export default {
       'Pour un circonfixe, indiquez la seconde moitié ; pour un infixe, le point d’insertion ; pour un schème, une forme du type C₁aC₂aC₃.',
     allomorphs: 'Allomorphes',
     addAllomorph: 'Ajouter un allomorphe',
+    environmentMatch: 'Contexte évalué selon',
+    environmentModes: {
+      spelling: 'Graphie seule',
+      ipa: 'API seul',
+      both: 'Graphie ou API'
+    },
     environmentHint:
       'L’environnement s’écrit dans la syntaxe des règles, où _ représente le morphème lui-même. Un suffixe regarde ce qui le précède (V_ après une voyelle), un préfixe ce qui le suit (_CC devant deux consonnes quelconques, _C1C1 devant une consonne géminée). Les lignes sont testées de haut en bas et la première qui convient l’emporte ; une ligne sans environnement donne la forme par défaut.',
     environment: 'Environnement d’apparition, par exemple V_ ou _CC',

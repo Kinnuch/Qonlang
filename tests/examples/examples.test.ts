@@ -45,6 +45,16 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('retains the explicit allomorph basis alongside dimension-only variants', () => {
+    const project = load('Aelith.laim.json')
+    const plural = project.morphemes.find((item) => item.form === '-lAr')!
+    expect(plural.allomorphs.filter((a) => a.environment).map((a) => a.matchBy)).toEqual([
+      'both',
+      'both'
+    ])
+    expect(plural.allomorphs.find((a) => a.values?.length)?.matchBy).toBeUndefined()
+  })
+
   it('ships a valid sentence embed and inline scripts in both example introductions', () => {
     for (const name of ['Aelith', 'Tsahun']) {
       const project = load(name + '.laim.json')

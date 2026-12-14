@@ -1397,6 +1397,12 @@ export default {
       '접환사는 뒷부분을, 접요사는 끼워 넣을 자리를 적습니다. 패턴은 C₁aC₂aC₃ 같은 형식으로 적습니다.',
     allomorphs: '이형태',
     addAllomorph: '이형태 추가',
+    environmentMatch: '환경 판정 기준',
+    environmentModes: {
+      spelling: '철자만',
+      ipa: '국제 음성 기호만',
+      both: '철자 또는 IPA'
+    },
     environmentHint:
       '환경은 규칙 문법으로 적으며, 그 안의 _ 는 그 형태소 자신을 가리킵니다. 접미사는 앞쪽 조건을 보고 (V_ 는 모음 뒤라는 뜻), 접두사는 뒤쪽 조건을 봅니다 (_CC 는 아무 자음 두 개 앞, _C1C1 은 같은 자음이 겹쳐 쓰인 앞이라는 뜻). 규칙은 위에서 아래로 맞춰 보고 조건에 맞는 첫 줄을 씁니다. 환경이 비어 있으면 기본 형태입니다.',
     environment: '나타나는 환경. 예: V_, _CC',

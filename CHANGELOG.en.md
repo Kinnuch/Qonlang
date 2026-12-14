@@ -2,6 +2,8 @@
 
 ## 1.2.4-beta.3 · Local test build
 
+- The start page reserves space for every row of footer buttons, including when a side panel is open. Recent projects and games scroll independently on short windows.
+- Each allomorph can match its environment against spelling only, IPA only, or either form. Existing entries use the previous matching behavior.
 - Import multiple Markdown and HTML documents from the toolbar. Preview them and confirm which pages to add. Linked CSS files can be selected alongside HTML.
 - Set custom CSS for each page, including in split view and exported HTML and PDF files. Imported pages can link to one another and to anchors.
 - Search project data from the embed picker. Link a lexeme or morpheme, show a sentence or phrase inline, or compare a test word before and after a sound change.

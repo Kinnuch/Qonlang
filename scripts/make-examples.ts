@@ -428,7 +428,7 @@ function makeAelith(): void {
     zh: string,
     en: string,
     opts: {
-      allo?: [string, string][]
+      allo?: [string, string, ('both' | 'ipa' | 'spelling')?][]
       /** 按维度取值挑的异体形：这一格的取值里有这些值时用 */
       alloValues?: [string, Id[]][]
       feats?: Record<Id, Id>
@@ -443,7 +443,11 @@ function makeAelith(): void {
     m.gloss = gloss
     m.meaning = { zh, en }
     m.allomorphs = [
-      ...(opts.allo ?? []).map(([f, env]) => ({ form: f, environment: env })),
+      ...(opts.allo ?? []).map(([f, env, matchBy]) => ({
+        form: f,
+        environment: env,
+        ...(matchBy ? { matchBy } : {})
+      })),
       ...(opts.alloValues ?? []).map(([f, values]) => ({ form: f, environment: '', values }))
     ]
     m.features = opts.feats ?? {}
@@ -456,8 +460,8 @@ function makeAelith(): void {
   const frontEnv = '{Front}[^aeouöü]*_'
   morph('suffix', '-lAr', 'PL', '复数', 'plural', {
     allo: [
-      ['-lar', backEnv],
-      ['-ler', frontEnv]
+      ['-lar', backEnv, 'both'],
+      ['-ler', frontEnv, 'both']
     ],
     alloValues: [['-lAn', [value(kase, 'DAT')]]],
     feats: { [num.id]: value(num, 'PL') },

@@ -1349,6 +1349,12 @@ export default {
     form2Hint: '環綴填寫後半部分；中綴填寫插入位置；模板按 C₁aC₂aC₃ 這類格式填寫。',
     allomorphs: '異體形',
     addAllomorph: '新增異體形',
+    environmentMatch: '環境判定',
+    environmentModes: {
+      spelling: '僅按拼寫',
+      ipa: '僅按 IPA',
+      both: '兩者皆可'
+    },
     environmentHint:
       '環境用規則語法填寫，其中 _ 代表該語素本身。字尾看前面的條件（如 V_ 表示在母音後），字首看後面的條件（如 _CC 表示在任意兩個子音前，_C1C1 表示在同一個子音雙寫前）。規則從上往下匹配，取第一條符合條件的；環境留空的為預設形式。',
     environment: '出現環境，如 V_、_CC',

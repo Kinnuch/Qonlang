@@ -1347,6 +1347,12 @@ export default {
     form2Hint: '环缀填写后半部分；中缀填写插入位置；模板按 C₁aC₂aC₃ 这类格式填写。',
     allomorphs: '异体形',
     addAllomorph: '添加异体形',
+    environmentMatch: '环境判定',
+    environmentModes: {
+      spelling: '仅按拼写',
+      ipa: '仅按 IPA',
+      both: '两者均可'
+    },
     environmentHint:
       '环境用规则语法填写，其中 _ 代表该语素本身。后缀看前面的条件（如 V_ 表示在元音后），前缀看后面的条件（如 _CC 表示在任意两个辅音前，_C1C1 表示在同一个辅音双写前）。规则从上往下匹配，取第一条符合条件的；环境留空的为默认形式。',
     environment: '出现环境，如 V_、_CC',

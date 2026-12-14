@@ -958,6 +958,24 @@
             }}><X size={14} /></button
           >
         </div>
+        <label class="row allo-context">
+          <span class="small muted">{t('morphemes.environmentMatch')}</span>
+          <select
+            class="select"
+            data-allo-match-by={i}
+            disabled={projectState.readOnly}
+            value={a.matchBy ?? 'both'}
+            onchange={(event) => {
+              const mode = event.currentTarget.value
+              a.matchBy = mode === 'spelling' || mode === 'ipa' ? mode : 'both'
+              projectState.touch()
+            }}
+          >
+            <option value="spelling">{t('morphemes.environmentModes.spelling')}</option>
+            <option value="ipa">{t('morphemes.environmentModes.ipa')}</option>
+            <option value="both">{t('morphemes.environmentModes.both')}</option>
+          </select>
+        </label>
         {#if project.categories.length}
           <!-- 这一形只在哪些维度取值下用：选的是正在推导的那一格的取值，留空是不限 -->
           <div class="row allo-vals">
@@ -1226,6 +1244,17 @@
     margin-bottom: 4px;
   }
   /** 异体形下面那一行：取值小方块 + 挑取值的下拉，挤不下就折行 */
+  .allo-context {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    margin-block: 3px 6px;
+  }
+  .allo-context .select {
+    flex: 1 1 130px;
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    padding-block: 4px;
+  }
   .allo-vals {
     gap: 4px;
     flex-wrap: wrap;
