@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.4-beta.3 · Local test build
+
+- Import multiple Markdown and HTML documents from the toolbar. Preview them and confirm which pages to add. Linked CSS files can be selected alongside HTML.
+- Set custom CSS for each page, including in split view and exported HTML and PDF files. Imported pages can link to one another and to anchors.
+- Search project data from the embed picker. Link a lexeme or morpheme, show a sentence or phrase inline, or compare a test word before and after a sound change.
+- Superscript and subscript toolbar buttons support selections and continuous typing in Markdown and HTML.
+
 ## 1.2.4-beta.2 · Local test build
 
 - Ordinary search highlights record content. Use `header=word` or `heading=word` to highlight table headers and interface headings, alone or alongside a field filter.

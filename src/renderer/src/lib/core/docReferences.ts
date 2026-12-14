@@ -1,6 +1,7 @@
 /** 文档→例句只建一次索引，切换语料选择时按ID取，不逐句扫描文档。 */
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
 import type { Id, Project } from './model'
+import { parseDocEmbed } from './docEmbeds'
 import { docLink } from './docLinks'
 import { renderDocument } from './documentFormat'
 import { canonicalG } from '$lib/ipa/equivalence'
@@ -38,10 +39,16 @@ export function buildSentenceDocReferences(project: Project): Map<Id, SentenceDo
     if (same) same.push(sentence)
     else texts.set(text, [sentence])
   }
+  const known = new Set(project.sentences.map((sentence) => sentence.id))
   for (const doc of project.docs) {
     const found = new Map<Id, 'link' | 'text'>()
     const html = renderDocument(doc, {
       resolve: (inner) => {
+        const embedded = parseDocEmbed(inner)
+        if (embedded)
+          return embedded.kind === 'sentence' && known.has(embedded.id)
+            ? { text: '', target: { kind: embedded.kind, id: embedded.id } }
+            : { text: '' }
         const { ref, hit } = docLink(project, inner, doc.languageId)
         return {
           text: ref.label || ref.name,
@@ -60,10 +67,7 @@ export function buildSentenceDocReferences(project: Project): Map<Id, SentenceDo
           : ''
     const visit = (node: Node): void => {
       if (!('tagName' in node) || ['pre', 'code'].includes(node.tagName)) return
-      if (
-        node.tagName === 'a' &&
-        node.attrs.some((a) => a.name === 'data-kind' && a.value === 'sentence')
-      ) {
+      if (node.attrs.some((a) => a.name === 'data-kind' && a.value === 'sentence')) {
         const id = node.attrs.find((a) => a.name === 'data-id')?.value
         if (id) found.set(id, 'link')
       } else if (['p', 'li', 'blockquote', 'div', 'q'].includes(node.tagName)) {

@@ -2,15 +2,27 @@
   /** 文档里插入链接：先挑类型，再搜名字，选中就把 `[[…]]` 写进光标处。 */
   import { projectState } from '$lib/state/project.svelte'
   import { t, i18n } from '$lib/i18n/index.svelte'
+  import { docLinkCandidates, formatDocLink, type DocLinkKind } from '$lib/core/docLinks'
   import {
-    docLinkCandidates,
-    formatDocLink,
-    type DocLinkCandidate,
-    type DocLinkKind
-  } from '$lib/core/docLinks'
+    embedCandidates,
+    createDocEmbedResolver,
+    formatDocEmbed,
+    type EmbedCandidate,
+    type DocEmbedKind
+  } from '$lib/core/docEmbeds'
   import { Search, CornerDownLeft } from '@lucide/svelte'
 
-  let { onpick, onclose }: { onpick: (text: string) => void; onclose: () => void } = $props()
+  let {
+    onpick,
+    onclose,
+    embed = false,
+    languageId
+  }: {
+    onpick: (text: string) => void
+    onclose: () => void
+    embed?: boolean
+    languageId?: string | null
+  } = $props()
 
   /** 类型按左侧模块的先后排 */
   const KINDS: DocLinkKind[] = [
@@ -25,10 +37,26 @@
     'doc'
   ]
   /** 这几类用数据字体显示 */
-  const DATA_KINDS = new Set<DocLinkKind>(['lexeme', 'morpheme', 'sentence', 'phrase'])
+  const DATA_KINDS = new Set<DocEmbedKind>(['lexeme', 'morpheme', 'sentence', 'phrase'])
 
   const project = $derived(projectState.project!)
-  let kind = $state<DocLinkKind>('lexeme')
+  let kind = $state<DocEmbedKind>('lexeme')
+  const kinds = $derived<DocEmbedKind[]>(
+    embed ? [...KINDS.slice(0, 3), 'phoneme', 'orthography', ...KINDS.slice(3)] : KINDS
+  )
+  let word = $state('')
+  let invalid = $state(false)
+  let limit = $state(50)
+  function kindLabel(k: DocEmbedKind): string {
+    if (k === 'phoneme') return t('phonology.tabs.phonemes')
+    if (k === 'orthography') return t('phonology.tabs.orthography')
+    return t(`docs.kinds.${k}`)
+  }
+  function reset(): void {
+    cursor = 0
+    limit = 50
+    invalid = false
+  }
   let query = $state('')
   let cursor = $state(0)
   let inputEl = $state<HTMLInputElement | null>(null)
@@ -37,27 +65,42 @@
     queueMicrotask(() => inputEl?.focus())
   })
 
-  const all = $derived(docLinkCandidates(project, kind))
-  const list = $derived.by((): DocLinkCandidate[] => {
+  const all = $derived<EmbedCandidate[]>(
+    embed
+      ? embedCandidates(project, kind, languageId)
+      : docLinkCandidates(project, kind as DocLinkKind)
+  )
+  const resolveEmbed = $derived(createDocEmbedResolver(project, languageId))
+  const matches = $derived.by((): EmbedCandidate[] => {
     const q = query.trim().toLowerCase()
     const rows = q
       ? all.filter((c) => `${c.name} ${c.sub} ${c.detail}`.toLowerCase().includes(q))
       : all
-    return rows.slice(0, 50)
+    return rows
   })
+  const list = $derived(matches.slice(0, limit))
   $effect(() => {
     if (cursor >= list.length) cursor = Math.max(0, list.length - 1)
   })
 
-  function choose(c: DocLinkCandidate): void {
-    onpick(formatDocLink(c.kind, c.name, c.sub, i18n.locale))
+  function choose(c: EmbedCandidate): void {
+    if (embed) {
+      const option =
+        c.kind === 'ruleSet' && word.trim() ? { ...c.option, word: word.trim() } : c.option
+      if (option?.word && !resolveEmbed({ kind: c.kind, id: c.id, ...option })) {
+        invalid = true
+        return
+      }
+      onpick(formatDocEmbed(c.kind, c.id, option))
+    } else onpick(formatDocLink(c.kind as DocLinkKind, c.name, c.sub, i18n.locale))
     onclose()
   }
   function onKey(e: KeyboardEvent): void {
+    if (e.isComposing) return
     if (e.key === 'Escape') onclose()
     else if (e.key === 'ArrowDown') {
       e.preventDefault()
-      cursor = Math.min(list.length - 1, cursor + 1)
+      cursor = Math.max(0, Math.min(list.length - 1, cursor + 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       cursor = Math.max(0, cursor - 1)
@@ -70,37 +113,64 @@
 </script>
 
 <div class="backdrop" role="presentation" onclick={onclose}></div>
-<div class="picker card" role="dialog" aria-modal="true" aria-label={t('docs.insertLink')}>
+<div
+  class="picker card"
+  role="dialog"
+  aria-modal="true"
+  data-doc-picker={embed ? 'embed' : 'link'}
+  aria-label={t(embed ? 'docs.embed' : 'docs.insertLink')}
+>
   <div class="row head">
     <Search size={16} />
     <input
       bind:this={inputEl}
       class="q"
-      placeholder={t('docs.linkSearch')}
+      placeholder={t(embed ? 'docs.embedSearch' : 'docs.linkSearch')}
       bind:value={query}
       onkeydown={onKey}
-      oninput={() => (cursor = 0)}
+      oninput={reset}
     />
     <span class="kbd">Esc</span>
   </div>
   <div class="row kinds">
-    {#each KINDS as k (k)}
+    {#each kinds as k (k)}
       <button
         class="chip"
+        data-doc-kind={k}
         class:active={kind === k}
         onclick={() => {
           kind = k
-          cursor = 0
+          reset()
+          word = ''
           inputEl?.focus()
-        }}>{t(`docs.kinds.${k}`)}</button
+        }}>{kindLabel(k)}</button
       >
     {/each}
   </div>
+  {#if embed && kind === 'ruleSet'}
+    <div class="word">
+      <label
+        >{t('docs.embedCompare')}<input
+          class="input"
+          type="text"
+          maxlength="256"
+          data-doc-compare-word
+          bind:value={word}
+          onkeydown={onKey}
+          oninput={() => (invalid = false)}
+          placeholder={t('docs.embedWord')}
+        /></label
+      >
+      {#if invalid}<span role="alert" class="small">{t('docs.embedNoEffect')}</span>{/if}
+    </div>
+  {/if}
   <ul class="list">
     {#each list as c, i (c)}
       <li>
         <button
           class="item"
+          data-doc-candidate={c.id}
+          data-doc-rule={c.option?.rule}
           class:active={i === cursor}
           onmouseenter={() => (cursor = i)}
           onclick={() => choose(c)}
@@ -114,6 +184,9 @@
         </button>
       </li>
     {/each}
+    {#if matches.length > list.length}<li>
+        <button class="btn sm ghost" onclick={() => (limit += 50)}>{t('docs.embedMore')}</button>
+      </li>{/if}
     {#if list.length === 0}<li class="none muted small">{t('common.none')}</li>{/if}
   </ul>
 </div>
@@ -181,6 +254,25 @@
     background: var(--accent-soft);
     color: var(--accent-text);
     border-color: var(--accent);
+  }
+  .word {
+    display: grid;
+    gap: 6px;
+    padding: 10px 14px;
+    border-block-end: 1px solid var(--border);
+  }
+  .word label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .word input {
+    flex: 1;
+    min-inline-size: 0;
+  }
+  .word [role='alert'] {
+    color: var(--danger);
   }
   .list {
     list-style: none;

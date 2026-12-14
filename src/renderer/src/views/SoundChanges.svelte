@@ -68,6 +68,16 @@
     project.ruleSets.find((r) => r.id === activeId) ?? project.ruleSets[0] ?? null
   )
   $effect(() => {
+    const specific = ui.takePending('documentRule')
+    if (specific) {
+      activeId = specific
+      const line = Number(ui.takePendingSub())
+      if (Number.isSafeInteger(line) && line > 0) {
+        selectedLine = line
+        jump(line)
+      }
+      return
+    }
     const id = ui.takePending('ruleSet')
     if (!id) return
     const stage = ui.takePendingSub()

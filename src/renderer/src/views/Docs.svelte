@@ -1,4 +1,10 @@
 <script lang="ts">
+  import { Download } from '@lucide/svelte'
+  import { readDocumentFiles, documentDestination } from '$lib/core/documentImport'
+  import { pageStyles, documentFontStyles } from '$lib/core/documentStyles'
+  import DocumentImportPreview from '$lib/ui/DocumentImportPreview.svelte'
+  import { Superscript, Subscript } from '@lucide/svelte'
+  import { scriptTyping, type ScriptPosition } from '$lib/ui/documentScriptTyping'
   import { deletable } from '$lib/ui/deletable'
   import type { PageView } from '$lib/state/ui.svelte'
   import { matchQuery, parseQuery } from '$lib/core/query'
@@ -10,6 +16,8 @@
   import { matchesShortcut } from '$lib/state/shortcuts.svelte'
   import { t } from '$lib/i18n/index.svelte'
   import { createDoc, now } from '$lib/core/factory'
+  import { PanelsTopLeft } from '@lucide/svelte'
+  import { createDocEmbedResolver, parseDocEmbed } from '$lib/core/docEmbeds'
   import type { MdLink } from '$lib/core/markdown'
   import {
     documentFormat,
@@ -193,7 +201,19 @@
     directoryRoot = true
   }
   /** `[[…]]`：找得到就画成能点的链接，找不到画成「没找到」的样子，悬浮说清楚缺的是哪一类 */
-  function resolveLink(inner: string): MdLink {
+  const resolveEmbed = $derived.by(() => {
+    void projectState.calculationRevision
+    return createDocEmbedResolver(project, selected?.languageId ?? langId)
+  })
+  function resolveLink(inner: string, existingBody = false): MdLink {
+    const embedded = parseDocEmbed(inner)
+    if (embedded)
+      return (
+        resolveEmbed(embedded, existingBody) ?? {
+          text: t('docs.embedMissing'),
+          title: t('docs.embedMissing')
+        }
+      )
     const { ref, hit } = docLink(project, inner, selected?.languageId ?? null)
     const shown = ref.name + (ref.sub ? ` › ${ref.sub}` : '')
     if (!hit)
@@ -234,7 +254,11 @@
   }
 
   $effect(() => {
-    inspectorTitle = selected ? t('docs.page') : t('docs.title')
+    inspectorTitle = importBatch
+      ? t('docs.importPages')
+      : selected
+        ? t('docs.page')
+        : t('docs.title')
   })
   $effect(() => {
     const id = ui.takePending('doc')
@@ -271,7 +295,7 @@
         ? [...(preview?.querySelectorAll('q,p,li,blockquote,div') ?? [])].find((e) =>
             hasSentenceTextMention(plain(e), text ?? '')
           )
-        : [...(preview?.querySelectorAll('a[data-kind="sentence"]') ?? [])].find(
+        : [...(preview?.querySelectorAll('[data-kind="sentence"]') ?? [])].find(
             (e) => (e as HTMLElement).dataset.id === id
           )
       if (target) {
@@ -335,6 +359,91 @@
     if (projectState.readOnly) return
     if (d) d.updatedAt = now()
     projectState.touch()
+  }
+  let fileInput: HTMLInputElement
+  let importBatch = $state.raw<{
+    docs: DocPage[]
+    errors: string[]
+    owner: Project
+    folder: Id
+  } | null>(null)
+  let reading = $state(false)
+  let cssMode = $state(false)
+  const customStyle = $derived(pageStyles(selected?.css))
+  const fontSheet = $derived(documentFontStyles(project.settings.documentFonts))
+  $effect(() => {
+    if (importBatch && (importBatch.owner !== project || projectState.readOnly)) importBatch = null
+  })
+  $effect(() => {
+    if (!fontSheet) return
+    const style = document.createElement('style')
+    style.textContent = fontSheet
+    document.head.appendChild(style)
+    return () => style.remove()
+  })
+  $effect(() => {
+    if (!selected || view === 'edit' || !customStyle.css) return
+    const style = document.createElement('style')
+    style.textContent = customStyle.css
+    document.head.appendChild(style)
+    return () => style.remove()
+  })
+  async function importFiles(input: HTMLInputElement): Promise<void> {
+    const files = Array.from(input.files ?? [])
+    input.value = ''
+    if (!files.length || reading || projectState.readOnly) return
+    const owner = project,
+      folder = folderId
+    reading = true
+    try {
+      const result = await readDocumentFiles(files, langId)
+      if (project === owner && !projectState.readOnly) {
+        importBatch = { ...result, owner, folder }
+        ui.inspectorOpen = true
+      }
+    } finally {
+      reading = false
+    }
+  }
+  function commitImport(pages: DocPage[]): void {
+    if (!importBatch || projectState.readOnly || importBatch.owner !== project || !pages.length)
+      return
+    const folder = importBatch.folder
+    if (folder && validDocFolder(project, folder)) for (const page of pages) page.folderId = folder
+    project.docs.unshift(...pages)
+    importBatch = null
+    ui.search = ''
+    pick(pages[0])
+    view = 'preview'
+    touch()
+  }
+  function followImportedLink(event: MouseEvent): void {
+    if (!selected || !(event.target instanceof Element)) return
+    const a = event.target.closest<HTMLAnchorElement>('a[href]')
+    if (!a || a.closest('[data-kind]') || !selected.sourcePath) return
+    const selection = a.ownerDocument.getSelection()
+    if (
+      event.detail &&
+      selection?.rangeCount &&
+      !selection.isCollapsed &&
+      selection.getRangeAt(0).intersectsNode(a)
+    )
+      return
+    const href = a.dataset.docLink || a.getAttribute('href')
+    if (!href) return
+    const match = documentDestination(project.docs, selected, href)
+    if (a.dataset.docLink || match) event.preventDefault()
+    if (!match || (langId && match.page.languageId && match.page.languageId !== langId)) return
+    pick(match.page)
+    void tick().then(() => {
+      if (selected?.id !== match.page.id) return
+      const pane = document.querySelector<HTMLElement>('[data-tour="docs-preview"]')
+      const target = pane?.querySelector<HTMLElement>(
+        '[data-doc-anchor="' + CSS.escape(match.anchor) + '"]'
+      )
+      if (target) target.scrollIntoView({ block: 'start' })
+      else if (pane) pane.scrollTop = 0
+    })
   }
   function add(): void {
     if (projectState.readOnly) return
@@ -409,22 +518,35 @@
     touch(d)
   }
   async function exportMd(d: DocPage): Promise<void> {
-    await platform.saveTextFile(`${d.title || 'doc'}.md`, `# ${d.title}\n\n${documentMarkdown(d)}`)
+    await platform.saveTextFile(
+      `${d.title || 'doc'}.md`,
+      (d.sourcePath ? '' : `# ${d.title}\n\n`) + documentMarkdown(d)
+    )
   }
   async function exportHtml(d: DocPage): Promise<void> {
     await platform.saveTextFile(
       `${d.title || 'doc'}.html`,
-      documentHtmlPage(d, { resolve: resolveLink }, project.settings.readingLineHeight)
+      documentHtmlPage(
+        d,
+        { resolve: resolveLink },
+        project.settings.readingLineHeight,
+        project.settings.documentFonts
+      )
     )
   }
   async function exportPdf(d: DocPage): Promise<void> {
     // 链接照样解析：导出的纸面上不该留着 `语素:` 这样的前缀
-    const page = documentHtmlPage(d, { resolve: resolveLink }, project.settings.readingLineHeight)
+    const page = documentHtmlPage(
+      d,
+      { resolve: resolveLink },
+      project.settings.readingLineHeight,
+      project.settings.documentFonts
+    )
     await platform.exportPdf(page, `${d.title || 'doc'}.pdf`)
   }
   /** 点链接：跳到对应模块并定位、高亮那一条（各页面自己认 pendingSelect） */
   function onPreviewClick(e: MouseEvent): void {
-    const a = (e.target as HTMLElement).closest('a')
+    const a = (e.target as HTMLElement).closest<HTMLElement>('[data-kind][data-id], a')
     if (!a) return
     const selection = a.ownerDocument.getSelection()
     if (
@@ -441,13 +563,43 @@
     e.preventDefault()
     followReference(a.dataset.kind as DocLinkKind, a.dataset.id!, a.dataset.sub)
   }
-  function followReference(kind: DocLinkKind, id: Id, sub?: string): void {
-    const to = DOC_LINK_TARGET[kind]
+  function onPreviewKey(e: KeyboardEvent): void {
+    if (
+      e.key !== 'Enter' ||
+      !(e.target instanceof HTMLElement) ||
+      e.target.matches('a[href]') ||
+      !e.target.dataset.kind ||
+      !e.target.dataset.id
+    )
+      return
+    e.preventDefault()
+    followReference(e.target.dataset.kind, e.target.dataset.id, e.target.dataset.sub)
+  }
+  function followReference(kind: string, id: Id, sub?: string): void {
+    if (kind === 'phoneme' || kind === 'orthography') {
+      const language = project.languages.find((l) =>
+        kind === 'phoneme'
+          ? l.phonemes.some((p) => p.id === id)
+          : l.orthographies.some((o) => o.id === id)
+      )
+      if (language) ui.jump('phonology', kind, id, language.id)
+      return
+    }
+    if (kind === 'soundRule') {
+      ui.jump('soundChanges', 'documentRule', id, undefined, sub)
+      return
+    }
+    if (!Object.hasOwn(DOC_LINK_TARGET, kind)) return
+    const to = DOC_LINK_TARGET[kind as DocLinkKind]
     if (!to) return
-    ui.jump(to.section as Section, to.pending, id, linkLanguage(kind, id), sub)
+    ui.jump(to.section as Section, to.pending, id, linkLanguage(kind as DocLinkKind, id), sub)
   }
   /** 目标在哪门语言：跳之前先切过去，「返回」才回得到原来那门 */
   function linkLanguage(kind: DocLinkKind, id: Id): Id | null | undefined {
+    if (kind === 'script')
+      return project.languages.find((l) => l.scripts.some((sc) => sc.id === id))?.id
+    if (kind === 'paradigm')
+      return project.paradigms.find((p) => p.id === id)?.languageId ?? undefined
     if (kind === 'language') return id
     if (kind === 'lexeme') return project.lexemes.find((x) => x.id === id)?.languageId
     if (kind === 'morpheme') return project.morphemes.find((x) => x.id === id)?.languageId
@@ -457,7 +609,12 @@
     return undefined
   }
   /** 插入链接的选择器开着没有 */
+  let scriptPosition = $state<ScriptPosition | null>(null)
+  const { toggle: toggleScript, attach: scriptInput } = scriptTyping(
+    (kind) => (scriptPosition = kind)
+  )
   let pickerOpen = $state(false)
+  let embedding = $state(false)
   function insertAtCursor(text: string, selectStart = text.length, selectEnd = selectStart): void {
     if (projectState.readOnly) return
     const ta = document.getElementById('doc-md') as HTMLTextAreaElement | null
@@ -523,6 +680,23 @@
         >
       </div>
     {/if}
+    <input
+      hidden
+      type="file"
+      multiple
+      accept=".md,.markdown,.htm,.html,.css"
+      data-doc-files
+      bind:this={fileInput}
+      onchange={(e) => void importFiles(e.currentTarget)}
+    />
+    <button
+      class="btn"
+      data-doc-import
+      disabled={projectState.readOnly || reading}
+      onclick={() => fileInput.click()}
+    >
+      <Download size={15} />{t('docs.importPages')}
+    </button>
     <button class="btn primary" data-tour="docs-add" disabled={projectState.readOnly} onclick={add}
       ><Plus size={16} />{t('docs.add')}</button
     >
@@ -658,16 +832,42 @@
                   onclick={() => insertAtCursor(a + b)}>{label}</button
                 >
               {/each}
+              {#each ['sup', 'sub'] as kind (kind)}
+                {@const label = kind === 'sup' ? t('docs.superscript') : t('docs.subscript')}
+                <button
+                  class="btn ghost sm script-toggle"
+                  data-doc-script={kind}
+                  title={label}
+                  aria-label={label}
+                  aria-pressed={scriptPosition === kind}
+                  disabled={projectState.readOnly}
+                  onmousedown={(event) => event.preventDefault()}
+                  onclick={() => toggleScript(kind === 'sup' ? 'sup' : 'sub')}
+                >
+                  {#if kind === 'sup'}<Superscript size={16} />{:else}<Subscript size={16} />{/if}
+                </button>
+              {/each}
               <button
                 class="btn ghost sm"
                 title={t('docs.insertLink')}
                 onclick={() => (pickerOpen = true)}><Link size={14} />{t('docs.insertLink')}</button
               >
               <HelpDot tip={t('docs.linkHelp')} />
+              <button
+                class="btn ghost sm"
+                data-doc-embed
+                disabled={projectState.readOnly}
+                title={t('docs.embed')}
+                onclick={() => {
+                  embedding = true
+                  pickerOpen = true
+                }}><PanelsTopLeft size={14} />{t('docs.embed')}</button
+              >
             </div>
             <textarea
               id="doc-md"
               use:docEditor={d.id}
+              use:scriptInput={d.id}
               class="textarea md"
               bind:value={d.markdown}
               readonly={projectState.readOnly}
@@ -686,10 +886,19 @@
             data-working-scroll="docs-preview"
             data-tour="docs-preview"
             role="presentation"
-            onclick={onPreviewClick}
+            onclick={(e) => {
+              followImportedLink(e)
+              if (!e.defaultPrevented) onPreviewClick(e)
+            }}
+            onkeydown={onPreviewKey}
           >
-            <h1>{d.title}</h1>
-            <div class="preview-body" use:previewBody={{ id: d.id, html }}></div>
+            {#if !d.sourcePath}<h1>{d.title}</h1>{/if}
+            <div
+              class="preview-body"
+              data-doc-content
+              class:styled={!!customStyle.css}
+              use:previewBody={{ id: d.id, html }}
+            ></div>
           </div>
         {/if}
       </div>
@@ -726,10 +935,29 @@
   </div>{/if}
 
 {#if pickerOpen && selected}
-  <DocLinkPicker onpick={(text) => insertAtCursor(text)} onclose={() => (pickerOpen = false)} />
+  <DocLinkPicker
+    embed={embedding}
+    languageId={selected.languageId ?? langId}
+    onpick={(text) => insertAtCursor(text)}
+    onclose={() => {
+      pickerOpen = false
+      embedding = false
+    }}
+  />
 {/if}
 
-{#if selected}
+{#if importBatch}
+  <Portal>
+    {#key importBatch}
+      <DocumentImportPreview
+        docs={importBatch.docs}
+        errors={importBatch.errors}
+        oncancel={() => (importBatch = null)}
+        onconfirm={commitImport}
+      />
+    {/key}
+  </Portal>
+{:else if selected}
   {@const d = selected}
   <Portal>
     <div class="field">
@@ -798,6 +1026,25 @@
         <option value="markdown">Markdown</option><option value="html">HTML</option>
       </select>
     </div>
+    <details class="doc-css" bind:open={cssMode}>
+      <summary>{t('docs.pageCss')}</summary>
+      <p class="small muted">{t('docs.pageCssHint')}</p>
+      <textarea
+        data-doc-css
+        class="textarea mono"
+        rows="9"
+        spellcheck="false"
+        aria-label={t('docs.pageCss')}
+        readonly={projectState.readOnly}
+        value={d.css ?? ''}
+        placeholder={'body { line-height: 1.6; }'}
+        oninput={(e) => {
+          d.css = e.currentTarget.value
+          touch(d)
+        }}
+      ></textarea>
+      {#if customStyle.invalid}<p class="small warn">{t('docs.cssError')}</p>{/if}
+    </details>
     <div class="row wrap">
       <button class="btn sm" onclick={() => exportMd(d)}><Upload size={14} />Markdown</button>
       <button class="btn sm" data-document-export-html onclick={() => exportHtml(d)}
@@ -893,16 +1140,23 @@
     gap: 12px;
   }
   .editor.split {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .pane {
+    min-inline-size: 0;
     min-height: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
   .toolbar {
+    flex-wrap: wrap;
     gap: 2px;
+  }
+  .script-toggle[aria-pressed='true'] {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    box-shadow: inset 0 0 0 1px var(--accent);
   }
   .mono {
     font-family: var(--font-mono);
@@ -965,13 +1219,79 @@
     padding-inline-start: 10px;
     color: var(--text-2);
   }
+  .preview :global([data-kind][data-id]) {
+    cursor: pointer;
+  }
+  .preview :global([data-kind][data-id]:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .preview :global(.qe) {
+    display: block;
+    margin-block: 0.6em;
+    padding: 0.45em 0.8em;
+    color: inherit;
+    border-inline-start: 3px solid var(--accent);
+    text-decoration: none;
+    background: var(--bg-sunken);
+    border-start-end-radius: var(--radius-sm);
+    border-end-end-radius: var(--radius-sm);
+    overflow-wrap: anywhere;
+  }
+  .preview :global(.qe:hover) {
+    background: var(--accent-soft);
+  }
+  .preview :global(.qe-primary),
+  .preview :global(.qe-line),
+  .preview :global(.qe-caption) {
+    display: block;
+    white-space: pre-wrap;
+  }
+  .preview :global(.qe-primary) {
+    font-family: var(--font-data);
+    font-weight: 600;
+  }
+  .preview :global(.qe-caption),
+  .preview :global(.qe-word small) {
+    font: 0.86em var(--font-ui);
+    color: var(--text-2);
+  }
+  .preview :global(.qe-analysis) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3em 1em;
+    margin-block: 0.24em;
+  }
+  .preview :global(.qe-word) {
+    display: inline-flex;
+    flex-direction: column;
+    font-family: var(--font-data);
+  }
   .preview :global(a.wl) {
     color: var(--accent-text);
     text-decoration: none;
     border-bottom: 1px solid var(--accent);
   }
-  .preview-body {
+  .preview-body:not(.styled) {
     display: contents;
+  }
+  .preview-body.styled {
+    min-inline-size: 0;
+    contain: paint;
+    overflow-wrap: anywhere;
+  }
+  .doc-css summary {
+    cursor: pointer;
+  }
+  .doc-css textarea {
+    width: 100%;
+    resize: vertical;
+  }
+  .preview-body :global([data-kind][role='link']) {
+    cursor: pointer;
+  }
+  .preview-body :global([data-kind][role='link']:hover) {
+    text-decoration: underline;
   }
   .preview {
     overflow-anchor: none;

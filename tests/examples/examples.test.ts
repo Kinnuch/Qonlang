@@ -28,6 +28,7 @@ import { sentenceScriptText } from '$lib/script/lexiconScript'
 import { groupLanguages } from '$lib/core/languageTree'
 import { historyChain } from '$lib/core/history'
 import { docLink } from '$lib/core/docLinks'
+import { createDocEmbedResolver, parseDocEmbed } from '$lib/core/docEmbeds'
 import {
   applyAdjust,
   makeContext,
@@ -44,6 +45,16 @@ const dir = join(__dirname, '..', '..', 'examples')
 const load = (name: string) => parseProject(readFileSync(join(dir, name), 'utf8'))
 
 describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', () => {
+  it('ships a valid sentence embed and inline scripts in both example introductions', () => {
+    for (const name of ['Aelith', 'Tsahun']) {
+      const project = load(name + '.laim.json')
+      const intro = project.docs.find((doc) => doc.title === '关于这个示例')!
+      expect(intro.markdown).toContain(`[[qon:sentence:${project.sentences[0].id}]]`)
+      expect(intro.markdown).toContain('x<sup>2</sup>')
+      expect(intro.markdown).toContain('a<sub>1</sub>')
+    }
+  })
+
   it('keeps two editable rectangles and renders the example cross with one solid outline', () => {
     const cross = load('Aelith.laim.json')
       .languages.flatMap((lang) => lang.scripts)
@@ -885,6 +896,12 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       for (const d of p.docs) {
         expect(d.markdown, d.title).not.toMatch(/关于这个示例|语法概要/)
         for (const m of d.markdown.matchAll(/\[\[([^\]]+)\]\]/g)) {
+          const embedded = parseDocEmbed(m[1])
+          if (embedded) {
+            const resolved = createDocEmbedResolver(p, d.languageId)(embedded)
+            expect(resolved?.target?.id, m[1]).toBe(embedded.id)
+            continue
+          }
           const hit = docLink(p, m[1]).hit
           expect(hit, `${d.title}: ${m[1]}`).not.toBeNull()
           expect(hit!.subMissing, m[1]).toBe(false)

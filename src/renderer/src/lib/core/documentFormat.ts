@@ -1,12 +1,13 @@
 import { projectReadingHeight } from '../script/spacing'
 /** 项目文档的格式与安全预览。parse5 只生成普通数据树，不创建 DOM、执行脚本或加载资源。 */
 import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
-import type { DocPage } from './model'
-import { mdToHtml, type MdOptions } from './markdown'
+import type { DocPage, DocFont } from './model'
+import { documentFontStyles, pageStyles, safeInlineStyle } from './documentStyles'
+import { mdToHtml, embedAttributes, EMBED_STYLES, type MdOptions } from './markdown'
 
 type Node = DefaultTreeAdapterTypes.ChildNode
 const tags = new Set(
-  'p div section article header footer h1 h2 h3 h4 h5 h6 span strong b em i u s del sub sup small mark abbr br hr pre code kbd samp var q blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption a'.split(
+  'p div section article main nav aside header footer details summary figure figcaption ruby rt rp cite time address h1 h2 h3 h4 h5 h6 span strong b em i u s del sub sup small mark abbr br hr pre code kbd samp var q blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption a'.split(
     ' '
   )
 )
@@ -34,8 +35,8 @@ function textWithLinks(text: string, opts: MdOptions): string {
   return out.join('')
 }
 
-/** 只输出本模块写死的标签与属性。输入的 class/id/data-*、CSS、URL资源和所有事件属性都不复制。 */
-export function safeDocumentHtml(source: string, opts: MdOptions = {}): string {
+/** 只输出本模块写死的标签与属性。导入页的样式钩子使用独立的属性名称，事件、资源与链接目标都需重新校验。 */
+export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = false): string {
   const root = parseFragment(source)
   const walk = (node: Node, links = true, depth = 0): string => {
     if (depth > 128) return ''
@@ -54,8 +55,9 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}): string {
     if (!tags.has(tag)) return children
     const value = (name: string): string =>
       node.attrs.find((attr) => attr.name === name)?.value ?? ''
-    let attrs = ''
-    if (tag === 'a') {
+    const embed = embedAttributes(value('data-qon-ref'), opts)
+    let attrs = embed
+    if (tag === 'a' && !embed) {
       const href = value('href')
       try {
         const url = new URL(href)
@@ -66,8 +68,22 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}): string {
         )
           attrs = ` href="${escapeDocumentText(url.href)}" target="_blank" rel="noopener noreferrer"`
       } catch {
-        /* 相对路径、文件与内部伪链接都不导出为可导航地址。 */
+        if (styled && href && !/^[a-z][a-z0-9+.-]*:/i.test(href.trim()) && !/\p{Cc}/u.test(href)) {
+          attrs += ' href="#" data-doc-link="' + escapeDocumentText(href) + '"'
+        }
       }
+    }
+    if (styled) {
+      for (const [name, target] of [
+        ['id', 'data-doc-anchor'],
+        ['class', 'data-doc-class'],
+        ['title', 'title'],
+        ['lang', 'lang']
+      ]) {
+        if (value(name)) attrs += ' ' + target + '="' + escapeDocumentText(value(name)) + '"'
+      }
+      const style = safeInlineStyle(value('style'))
+      if (style) attrs += ' style="' + escapeDocumentText(style) + '"'
     }
     if (tag === 'td' || tag === 'th')
       for (const name of ['colspan', 'rowspan']) {
@@ -82,22 +98,23 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}): string {
 }
 
 export function renderDocument(
-  doc: Pick<DocPage, 'format' | 'markdown'>,
+  doc: Pick<DocPage, 'format' | 'markdown' | 'css' | 'sourcePath'>,
   opts: MdOptions = {}
 ): string {
   return documentFormat(doc) === 'html'
-    ? safeDocumentHtml(doc.markdown, opts)
+    ? safeDocumentHtml(doc.markdown, opts, !!(doc.css || doc.sourcePath))
     : mdToHtml(doc.markdown, opts)
 }
 
 /** HTML 导出只含净化过的正文；标题也转义，不让文档标题进入HTML语法。 */
 export function documentHtmlPage(
-  doc: Pick<DocPage, 'title' | 'format' | 'markdown'>,
+  doc: Pick<DocPage, 'title' | 'format' | 'markdown' | 'css' | 'sourcePath'>,
   opts: MdOptions = {},
-  lineHeight?: number
+  lineHeight?: number,
+  fonts?: DocFont[]
 ): string {
   const leading = projectReadingHeight(lineHeight) ?? 1.6
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}</style></head><body><h1>${escapeDocumentText(doc.title)}</h1>${renderDocument(doc, opts)}</body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${doc.css ? documentFontStyles(fonts) : ''}${pageStyles(doc.css).css}</style></head><body><div data-doc-content>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${renderDocument(doc, opts)}</div></body></html>`
 }
 
 /** HTML 页导出 Markdown：按安全正文的结构转换，项目链接原样留下；不执行用户HTML。 */
@@ -114,6 +131,8 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
       return ''
     const body = node.childNodes.map((child) => walk(child, depth + 1)).join('')
     if (/^h[1-6]$/.test(node.tagName)) return `\n${'#'.repeat(Number(node.tagName[1]))} ${body}\n`
+    if (node.tagName === 'sup' || node.tagName === 'sub')
+      return '<' + node.tagName + '>' + body + '</' + node.tagName + '>'
     if (node.tagName === 'strong' || node.tagName === 'b') return `**${body}**`
     if (node.tagName === 'em' || node.tagName === 'i') return `*${body}*`
     if (node.tagName === 'pre') return `\n\`\`\`\n${body}\n\`\`\`\n`

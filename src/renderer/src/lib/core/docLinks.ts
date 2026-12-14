@@ -366,6 +366,8 @@ export function docLink(
 /** 插入链接时列出来的一条 */
 export interface DocLinkCandidate {
   kind: DocLinkKind
+  id: Id
+  subId?: string
   /** 写进链接里的名字 */
   name: string
   /** 写进 `#` 后面的那一截；没有就是空的 */
@@ -379,49 +381,64 @@ export function docLinkCandidates(project: Project, kind: DocLinkKind): DocLinkC
   const langs = project.settings.glossLanguages
   const langName = (id: Id | null): string => project.languages.find((l) => l.id === id)?.name ?? ''
   const out: DocLinkCandidate[] = []
-  const add = (name: string, detail = '', sub = ''): void => {
-    if (name.trim()) out.push({ kind, name, sub, detail })
+  const add = (id: Id, name: string, detail = '', sub = '', subId = ''): void => {
+    if (name.trim()) out.push({ kind, id, name, sub, detail, ...(subId ? { subId } : {}) })
   }
   switch (kind) {
     case 'lexeme':
       for (const l of project.lexemes)
         add(
+          l.id,
           l.lemma,
           [langName(l.languageId), text(l.senses[0]?.definition, langs)].filter(Boolean).join(' · ')
         )
       break
     case 'morpheme':
       for (const m of project.morphemes)
-        add(m.form, [m.gloss, text(m.meaning, langs)].filter(Boolean).join(' · '))
+        add(
+          m.id,
+          m.form,
+          [langName(m.languageId), m.gloss, text(m.meaning, langs)].filter(Boolean).join(' · ')
+        )
       break
     case 'language':
-      for (const l of project.languages) add(l.name, l.abbr)
+      for (const l of project.languages) add(l.id, l.name, l.abbr)
       break
     case 'ruleSet':
       for (const r of project.ruleSets) {
-        add(r.name, r.notes)
-        for (const s of ruleSetStages(r.text)) add(r.name, r.name, s)
+        add(r.id, r.name, r.notes)
+        for (const s of ruleSetStages(r.text)) add(r.id, r.name, r.name, s)
       }
       break
     case 'paradigm':
       for (const p of project.paradigms) {
         const name = text(p.name, langs)
-        add(name)
+        add(p.id, name, langName(p.languageId ?? null))
         for (const s of paradigmSlots(p, project.categories, langs, true))
-          add(name, `${name} · ${s.abbr}`, s.label)
+          add(p.id, name, `${name} · ${s.abbr}`, s.label, s.key)
       }
       break
     case 'script':
-      for (const l of project.languages) for (const s of l.scripts) add(s.name, l.name)
+      for (const l of project.languages) for (const s of l.scripts) add(s.id, s.name, l.name)
       break
     case 'sentence':
-      for (const s of project.sentences) add(s.text, text(s.translation, langs))
+      for (const s of project.sentences)
+        add(
+          s.id,
+          s.text,
+          [langName(s.languageId), text(s.translation, langs)].filter(Boolean).join(' · ')
+        )
       break
     case 'phrase':
-      for (const p of project.phrasebook) add(p.text, text(p.translation, langs))
+      for (const p of project.phrasebook)
+        add(
+          p.id,
+          p.text,
+          [langName(p.languageId), text(p.translation, langs)].filter(Boolean).join(' · ')
+        )
       break
     case 'doc':
-      for (const d of project.docs) add(d.title, langName(d.languageId))
+      for (const d of project.docs) add(d.id, d.title, langName(d.languageId))
       break
   }
   return out

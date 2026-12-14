@@ -89,7 +89,15 @@ export const TOKENIZER_MODES: TokenizerMode[] = ['whitespace', 'character', 'cus
 export type DisplayLanguageSelection =
   { mode: 'one' | 'two'; languages: string[] } | { mode: 'all' }
 
+export interface DocFont {
+  family: string
+  source: string
+  bold?: boolean
+  italic?: boolean
+}
+
 export interface ProjectSettings {
+  documentFonts?: DocFont[]
   /** 项目正文的行高倍数；未指定时沿用各视图的默认行距。 */
   readingLineHeight?: number
   /** 前置重音标记；语言未单独设置时采用此项目默认。缺省保留 IPA 的 ˈ / ˌ。 */
@@ -1093,6 +1101,9 @@ export interface Abbreviation {
 }
 
 export interface DocPage {
+  /** 导入时的相对文件名或站点地址，用于解析页内和页面间的相对链接。 */
+  sourcePath?: string
+  css?: string
   id: Id
   createdAt?: string
   tags?: string[]

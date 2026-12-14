@@ -13,13 +13,19 @@ export interface MdLink {
   title?: string
   /** 词条、语素这些用数据字体 */
   data?: boolean
+  /** 仅传递结构化的项目数据；标签和属性统一在渲染器生成。 */
+  embed?: {
+    caption?: string
+    words?: { morphs: string; gloss: string }[]
+    lines?: string[]
+  }
 }
 
 export interface MdOptions {
   /** 渲染带 {#id} 后缀的手册标题时，为锚点指定前缀。 */
   headingPrefix?: string
   /** 解析 `[[…]]` 里面那一截（含 `|显示文字`）；不给就一律画成「没找到」 */
-  resolve?: (inner: string) => MdLink
+  resolve?: (inner: string, existingBody?: boolean) => MdLink
 }
 
 const esc = (s: string): string =>
@@ -50,28 +56,96 @@ function splitRow(row: string): string[] {
   return out
 }
 
+/** 只取当前工程已经解析过的目标，保留原 HTML 元素的文字和排版。 */
+export function embedAttributes(reference: string, opts: MdOptions): string {
+  if (!reference.startsWith('qon:')) return ''
+  const link = opts.resolve?.(reference, true)
+  if (!link?.target) return ''
+  return targetAttributes(link.target) + ' role="link" tabindex="0"'
+}
+
+function targetAttributes(target: NonNullable<MdLink['target']>): string {
+  const sub = target.sub ? ` data-sub="${attr(target.sub)}"` : ''
+  return ` data-kind="${attr(target.kind)}" data-id="${attr(target.id)}"${sub}`
+}
+
+/** 嵌入可位于段落或表格单元里，采用行内元素，避免浏览器重组外层段落。 */
+function projectLink(inner: string, opts: MdOptions): string {
+  const [name, ...labels] = inner.split('|')
+  const label = labels.join('|')
+  const link = opts.resolve?.(inner) ?? { text: name.trim() }
+  const txt = esc(label || link.text)
+  const cls = 'wl' + (link.data ? ' data' : '')
+  const title = link.title ? ` title="${attr(link.title)}"` : ''
+  if (!link.target) return `<span class="${cls} missing"${title}>${txt}</span>`
+  const attrs = targetAttributes(link.target)
+  const embed = !label && link.embed
+  if (!embed) return `<a class="${cls}"${attrs}${title} href="#">${txt}</a>`
+  const caption = embed.caption ? `<span class="qe-caption">${esc(embed.caption)}</span>` : ''
+  const words =
+    embed.words
+      ?.map(
+        (w) =>
+          `<span class="qe-word"><bdi>${esc(w.morphs)}</bdi><small>${esc(w.gloss)}</small></span>`
+      )
+      .join('') ?? ''
+  const lines =
+    embed.lines
+      ?.filter(Boolean)
+      .map((l) => `<span class="qe-line">${esc(l)}</span>`)
+      .join('') ?? ''
+  return `<a class="qe" href="#"${attrs}${title}>${caption}<bdi class="qe-primary">${txt}</bdi>${words ? '<span class="qe-analysis">' + words + '</span>' : ''}${lines}</a>`
+}
+
+export const EMBED_STYLES = `
+.qe{display:block;break-inside:avoid;margin-block:.55em;padding:.45em .8em;border-inline-start:3px solid #819399;text-decoration:none;color:inherit;overflow-wrap:anywhere}
+.qe-primary,.qe-line,.qe-caption{display:block;white-space:pre-wrap}
+.qe-primary{font-weight:600}.qe-caption,.qe-word small{font-size:.86em;color:#555}
+.qe-analysis{display:flex;flex-wrap:wrap;gap:.3em 1em;margin-block:.24em}.qe-word{display:inline-flex;flex-direction:column}
+`
+
+/** 只认成对的裸上下标。跳过链接属性，代码与项目数据还在占位符里。 */
+function renderScriptTags(html: string): string {
+  if (!/&lt;su[bp]&gt;/i.test(html)) return html
+  const chunks: string[] = []
+  const stack: { tag: string; index: number }[] = []
+  let at = 0
+  for (const match of html.matchAll(/<[^>]*>|&lt;(\/?)(su[bp])&gt;/gi)) {
+    if (!match[2]) continue
+    chunks.push(html.slice(at, match.index))
+    at = match.index + match[0].length
+    const tag = match[2].toLowerCase()
+    const open = stack.at(-1)
+    if (!match[1]) {
+      stack.push({ tag, index: chunks.length })
+      chunks.push(match[0])
+    } else if (open?.tag === tag) {
+      stack.pop()
+      chunks[open.index] = '<' + tag + '>'
+      chunks.push('</' + tag + '>')
+    } else chunks.push(match[0])
+  }
+  return chunks.join('') + html.slice(at)
+}
+
 function inline(text: string, opts: MdOptions): string {
-  let s = esc(text)
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>')
-  s = s.replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_m, name: string, label?: string) => {
-    const inner = unesc(name.trim()) + (label ? `|${unesc(label)}` : '')
-    const link = opts.resolve?.(inner) ?? { text: unesc(name.trim()) }
-    const txt = esc(label ? unesc(label) : link.text)
-    const cls = `wl${link.data ? ' data' : ''}`
-    const title = link.title ? ` title="${attr(link.title)}"` : ''
-    if (!link.target) return `<span class="${cls} missing"${title}>${txt}</span>`
-    const sub = link.target.sub ? ` data-sub="${attr(link.target.sub)}"` : ''
-    return `<a class="${cls}" data-kind="${attr(link.target.kind)}" data-id="${attr(link.target.id)}"${sub}${title} href="#">${txt}</a>`
-  })
+  // 先保护代码和已转义的项目内容，避免其 *、~、方括号被后续格式规则二次解释。
+  const protectedParts: string[] = []
+  const protect = (html: string): string => '\0' + (protectedParts.push(html) - 1) + '\0'
+  let s = esc(text.replaceAll('\0', '�')).replace(
+    /`([^`]+)`|\[\[([^\]\n]+)\]\]/g,
+    (_m, code: string | undefined, inner: string) =>
+      protect(code === undefined ? projectLink(unesc(inner), opts) : '<code>' + code + '</code>')
+  )
   s = s.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,
+    /\[([^\]\0]+)\]\((https?:\/\/[^)\s\0]+)\)/g,
     (_match, label: string, url: string) =>
       `<a href="${url.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${label}</a>`
   )
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
   s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>')
-  return s
+  return renderScriptTags(s).replace(/\0(\d+)\0/g, (_m, i: string) => protectedParts[Number(i)])
 }
 
 export function mdToHtml(md: string, opts: MdOptions = {}): string {

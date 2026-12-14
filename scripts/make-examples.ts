@@ -1263,6 +1263,8 @@ function makeAelith(): void {
   const sents: Sentence[] = []
   for (const [text, zh, en, source, tags] of sentences) {
     const s = createSentence(L.id)
+    // 中英文示例文档都嵌入第一条例句，重新生成时保留它的引用。
+    if (!sents.length) s.id = 'dc2ced82-8937-4d1c-9b2d-9b578cffac30'
     s.text = text
     s.translation = { zh, en }
     s.source = source
@@ -1323,6 +1325,10 @@ function makeAelith(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '文档工具栏里的「嵌入」可以插入下面这样的例句。也可用上标和下标试写 x<sup>2</sup>、a<sub>1</sub>。',
+    '',
+    `[[qon:sentence:${p.sentences[0].id}]]`,
     '',
     '在「文字」打开 Aelith 刻文，查看「交叠十字」的实心中心，再与「刻痕句读」中空的菱形对照。选择 kaso 进入词库编辑模式，可直接在文字写法框内核对字偶距。',
     '',
@@ -1869,6 +1875,8 @@ function makeTsahun(): void {
   const sents: Sentence[] = []
   for (const [text, zh, en, source, tags] of sentences) {
     const s = createSentence(L.id)
+    // 中英文示例文档都嵌入第一条例句，重新生成时保留它的引用。
+    if (!sents.length) s.id = '53252450-0954-452f-99fa-f9e47ac3bd3e'
     s.text = text
     s.translation = { zh, en }
     s.source = source
@@ -1948,6 +1956,10 @@ function makeTsahun(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '文档工具栏里的「嵌入」可以插入下面这样的例句。也可用上标和下标试写 x<sup>2</sup>、a<sub>1</sub>。',
+    '',
+    `[[qon:sentence:${p.sentences[0].id}]]`,
     '',
     '在词库中试用「表头=词」与「界面标题=词库」，再用普通搜索查词条。也可在文字页一次选择多张图片，逐张预览后再决定导入哪些字形。',
     '',

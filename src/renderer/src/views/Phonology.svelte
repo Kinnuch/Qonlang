@@ -172,6 +172,20 @@
   })
   let selectedPhoneme = $state<Id | null>(sameLang ? (memo.selectedPhoneme ?? null) : null)
   let selectedOrtho = $state<Id | null>(sameLang ? (memo.selectedOrtho ?? null) : null)
+  $effect(() => {
+    const phonemeId = ui.takePending('phoneme')
+    if (phonemeId) {
+      tab = 'phonemes'
+      selectedPhoneme = phonemeId
+      ui.search = ''
+    }
+    const orthoId = ui.takePending('orthography')
+    if (orthoId) {
+      tab = 'orthography'
+      selectedOrtho = orthoId
+      ui.search = ''
+    }
+  })
   let manualSymbol = $state('')
   let newDimension = $state('')
 
