@@ -1,12 +1,19 @@
 # Changelog
 
-## 1.3.1-beta.1 · Local test build
+## 1.3.1 · 2026-12-15
 
-- Multi-file document import shows progress while processing documents and CSS in the background. Cancel at any time before confirmation without changing the project.
-- Use Ctrl / ⌘, Shift or a selection rectangle in the folder inspectors for Corpus, Phrasebook and Docs. The toolbar and context menu support copying, cutting, pasting, moving and deleting multiple items. Moves and deletions can be undone in one step.
-- Export a selection as one JSON file or as separate files. Selected folders include their subfolders and contents, with documents, sentences and phrases grouped by directory.
-- Preview six page styles in the document inspector. Apply, remove or edit the CSS for Classic book, Research paper, Ruled notebook, Technical manual, Modern magazine and Night reading.
-- Reimported HTML now retains styling hooks, anchors, relative links and project references. Embedded fonts are stored as needed and print styles stay separate. HTML previously exported by 1.3.0 is supported.
+### New features
+
+- Import multiple Markdown, HTML and CSS files in the background with a progress bar. You can cancel at any time before confirmation without changing the project.
+- Select folders and records together in Corpus, Phrasebook and Docs. Use checkboxes, Ctrl / ⌘, Shift or a selection rectangle. Copy, cut, paste, move or delete from the toolbar or context menu. Undo a batch move or deletion in one step.
+- Export a selection as one JSON file or as separate files. Selected folders include their subfolders. Separate exports create a new directory with an index, CSV and JSON for sentences and phrases, HTML for documents, and the source and any CSS for Markdown pages.
+- Preview six page styles in the document inspector. Choose Classic book, Research paper, Ruled notebook, Technical manual, Modern magazine or Night reading. Remove the template to restore your styles, or convert it to editable CSS. The Aelith and Tsahun introductions demonstrate two of the styles.
+
+### Fixes
+
+- Reimported HTML now retains its layout with the same CSS. The importer restores classes, anchors, relative links and project references while keeping print styles separate from page styles. HTML exported by 1.3.0 is supported. If an earlier import looks wrong, import the original HTML file again.
+- Exports now include only project fonts referenced by the page. Imports reuse matching fonts and keep different fonts with the same name separate so existing pages retain their appearance.
+- Long lists of destinations in the move dialog now scroll so all folders and the Cancel button remain accessible in smaller windows.
 
 ## 1.3.0 · 2026-12-15
 
