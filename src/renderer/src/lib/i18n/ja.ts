@@ -603,6 +603,7 @@ export default {
       '対象が2種類以上ある場合、この例文で表示する文字体系を選べます。対象が1種類だけなら常に表示され、以前の選択は保持されます。'
   },
   sharedFolders: {
+    allPhrases: 'すべてのフレーズを表示',
     allKinds: 'すべて',
     filterByKind: 'レコードの種類で絞り込む',
     recentDocs: '最近開いた文書',

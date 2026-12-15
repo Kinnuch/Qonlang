@@ -573,6 +573,7 @@ export default {
       '有兩套及以上適用文字時，可為這句分別勾選。只剩一套適用文字時會直接顯示，原有勾選會保留。'
   },
   sharedFolders: {
+    allPhrases: '查看全部短語',
     allKinds: '全部',
     filterByKind: '篩選記錄類型',
     recentDocs: '最近開啟',

@@ -596,6 +596,7 @@ export default {
       '적용되는 문자 체계가 둘 이상이면 문장별로 표시 여부를 선택할 수 있습니다. 하나만 적용되면 항상 표시하며 이전 선택은 보존됩니다.'
   },
   sharedFolders: {
+    allPhrases: '모든 구문 보기',
     allKinds: '전체',
     filterByKind: '항목 유형별 필터',
     recentDocs: '최근에 연 문서',

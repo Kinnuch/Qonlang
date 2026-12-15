@@ -15,7 +15,7 @@
     MessageCircle,
     HardDrive
   } from '@lucide/svelte'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import ProjectDirectoryMenus from './ProjectDirectoryMenus.svelte'
@@ -47,7 +47,8 @@
   import {
     copyProjectRecords,
     pasteProjectRecords,
-    clipboardRecordEventAllowed
+    clipboardRecordEventAllowed,
+    directoryClipboardTarget
   } from '$lib/state/recordClipboard.svelte'
 
   let {
@@ -64,6 +65,7 @@
     onroot,
     onbrowse,
     onopen,
+    onopenroot,
     onimport,
     onexport
   }: {
@@ -80,6 +82,7 @@
     onroot: () => void
     onbrowse: (id: string) => void
     onopen: (id: string) => void
+    onopenroot?: () => void
     onimport?: (id: string, json: boolean) => void
     onexport?: (id: string | null, format: string, recursive: boolean) => void
   } = $props()
@@ -209,7 +212,7 @@
     if (
       compact ||
       navigationOnly ||
-      (inInspector && (!ui.inspectorOpen || ui.syntaxOpen)) ||
+      (inInspector && !directoryClipboardTarget(event)) ||
       !clipboardRecordEventAllowed(event) ||
       projectState.readOnly
     )
@@ -262,7 +265,17 @@
       window.removeEventListener('keydown', close)
     }
   })
+  let panel: HTMLElement
+  // 切换目录后，原按钮可能已卸载。把焦点留给当前目录，避免下一次粘贴落入中央列表。
+  function retainDirectoryFocus(): void {
+    if (!inInspector || !panel.contains(document.activeElement)) return
+    void tick().then(() => {
+      if (panel?.isConnected && document.activeElement === document.body)
+        panel.focus({ preventScroll: true })
+    })
+  }
   function parentFolder(): void {
+    retainDirectoryFocus()
     if (currentId && index.parent(currentId)) onbrowse(index.parent(currentId))
     else onroot()
   }
@@ -628,7 +641,7 @@
     if (
       compact ||
       navigationOnly ||
-      (inInspector && (!ui.inspectorOpen || ui.syntaxOpen)) ||
+      (inInspector && !directoryClipboardTarget(event)) ||
       shortcutCapture.active ||
       !clipboardRecordEventAllowed(event) ||
       projectState.readOnly
@@ -664,6 +677,8 @@
   class:navigation-only={navigationOnly}
   class:compact
   class:in-inspector={inInspector}
+  bind:this={panel}
+  tabindex="-1"
   data-project-directory={kind}
   data-root-view={rootView}
   oncontextmenu={(event) => context(event, null)}
@@ -798,13 +813,17 @@
             }}><List size={16} /></button
           >
         </div>
-        {#if inInspector && !rootView}
+        {#if inInspector && (!rootView || onopenroot)}
+          {@const label = rootView
+            ? t('sharedFolders.allPhrases')
+            : t(`sharedFolders.open.${kind}`)}
           <button
             class="btn icon sm show-records"
-            title={t(`sharedFolders.open.${kind}`)}
-            aria-label={t(`sharedFolders.open.${kind}`)}
+            title={label}
+            aria-label={label}
             data-project-open-records
-            onclick={() => onopen(currentId)}><PanelLeftOpen size={15} /></button
+            onclick={() => (rootView ? onopenroot?.() : onopen(currentId))}
+            ><PanelLeftOpen size={15} /></button
           >
         {/if}
       </div>
@@ -902,7 +921,10 @@
             class="folder-open"
             data-project-folder-open={folder.id}
             class:active={!rootView && currentId === folder.id}
-            onclick={() => onbrowse(folder.id)}
+            onclick={() => {
+              retainDirectoryFocus()
+              onbrowse(folder.id)
+            }}
             ><Folder size={compact ? 17 : mode === 'details' ? 21 : 34} /><strong
               >{folder.name}</strong
             ><span

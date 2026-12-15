@@ -41,6 +41,36 @@ const state = (projectId = 'qa-project'): WorkspaceState => ({
   views: { lexicon: view('qa-word') }
 })
 describe('本机工作位置', () => {
+  it.each(['corpus', 'phrasebook'] as const)(
+    '%s 的中央列表和检视器各自恢复目录与筛选',
+    (section) => {
+      const memory = {
+        folderId: 'main',
+        directoryRoot: false,
+        selectedId: 'active',
+        folderView: true,
+        browserFolderId: 'inspector',
+        browserRoot: false,
+        directoryFilter: 'doc'
+      }
+      const encoded = workspaceMemory(section, {
+        ...memory,
+        body: 'secret',
+        importTarget: { folderId: 'draft' }
+      })
+      expect(encoded).toEqual(memory)
+      const original = {
+        ...state(),
+        section,
+        views: { [section]: { ...view('active'), memory: encoded } }
+      }
+      const restored = normalizeWorkspaceState(
+        JSON.parse(JSON.stringify(original)),
+        original.projectId
+      )
+      expect(restored?.views[section]?.memory).toEqual(memory)
+    }
+  )
   it('保留列筛选的Set/Map与编辑选区，不收工程正文或导入临时对象', () => {
     const value = new Map([['pos', new Set(['n', 'v'])]])
     expect(decodeWorkspaceValue(encodeWorkspaceValue(value)!)).toEqual(value)

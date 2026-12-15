@@ -23,6 +23,20 @@ let cached = $state<unknown>(null)
 const editable = (project: Project): boolean =>
   projectState.project === project && !projectState.readOnly
 
+// 中央编辑区与目录会同时存在。只把目录内及打开目录的按钮上的快捷键交给检视器。
+export function directoryClipboardTarget(event: Event): boolean {
+  if (!ui.inspectorOpen || ui.syntaxOpen) return false
+  const target = event.target instanceof Element ? event.target : document.activeElement
+  if (!target) return false
+  const directory = '[data-project-directory].in-inspector'
+  return (
+    !!target.closest(directory) ||
+    (!!target.closest(
+      '[data-project-root-open],[data-project-breadcrumb],[data-directory-inspector],[data-project-folder-open]'
+    ) &&
+      !!document.querySelector(directory))
+  )
+}
 export function clipboardRecordEventAllowed(event: Event): boolean {
   const el = event.target instanceof Element ? event.target : null
   return (

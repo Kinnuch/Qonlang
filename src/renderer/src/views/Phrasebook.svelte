@@ -35,6 +35,7 @@
   import { createScriptScopeResolver } from '$lib/core/scriptScope'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import ProjectDirectory from '$lib/ui/ProjectDirectory.svelte'
+  import DirectoryInspector from '$lib/ui/DirectoryInspector.svelte'
   import {
     projectFolderOf,
     projectFolderRecords,
@@ -50,7 +51,7 @@
   import { fontCss } from '$lib/script/fonts'
   import { analyzeSentence, analyzeToken, glossIndexFor } from '$lib/engine/gloss'
   import { warmMutationTables } from '$lib/engine/morph/mutation'
-  import { untrack } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { WordResolver } from '$lib/engine/gloss/resolve'
   import { spanTokens, tokenSpans, tokensMatchText } from '$lib/engine/gloss/tokens'
   import { rewriteWordInText, tokenizeOptionsFor, writeChoice } from '$lib/engine/gloss/assign'
@@ -98,6 +99,8 @@
     folderId: Id
     folderView: boolean
     directoryRoot: boolean
+    browserFolderId: Id
+    browserRoot: boolean
     sidebarOpen: boolean
     /** 开着的工作台：填回哪一条、拼到哪儿了（跳去词库新建词条再回来，照原样摆回去） */
     bench: { targetId: Id | null; initial: string; glossLang?: string; saved?: BenchSaved } | null
@@ -108,6 +111,9 @@
   let folderId = $state<Id>(memo.folderId ?? '')
   let folderView = $state(memo.folderView ?? false)
   let directoryRoot = $state(memo.directoryRoot ?? false)
+  // 检视器只负责浏览。明确打开一条记录或点击「查看本层短语」时才切换中央列表。
+  let browserFolderId = $state<Id>(memo.browserFolderId ?? memo.folderId ?? '')
+  let browserRoot = $state(memo.browserRoot ?? memo.directoryRoot ?? false)
   let sidebarOpen = $state(memo.sidebarOpen ?? false)
   const browseMode = $derived(recordViewMode(ui.prefs.recordViews?.phrasebook))
   function setBrowseMode(value: RecordViewMode): void {
@@ -115,26 +121,34 @@
     ui.savePrefsSoon()
   }
   let importTarget = $state<{ projectId: Id; languageId: Id; folderId: Id } | null>(null)
-  function openFolder(id: Id): void {
-    if (!validProjectFolder(project, id)) return
-    wordHover.hide(true)
-    folderId = id
-    folderView = false
-    directoryRoot = false
-    selectedId = null
-    category = ''
-    ui.search = ''
-    importOpen = false
-    bench = null
+  function toggleFolders(next: boolean): void {
+    folderView = next
+    void tick().then(() => document.getElementById('inspector-slot')?.scrollTo(0, 0))
   }
-  function browseFolder(id: Id): void {
-    openFolder(id)
-    folderView = true
+  function openFolder(id: Id, root = false): void {
+    if (importOpen || !validProjectFolder(project, id)) return
+    wordHover.hide(true)
+    if (folderId !== id || directoryRoot !== root) {
+      folderId = id
+      directoryRoot = root
+      selectedId = null
+      // 暂时收起工作台，草稿仍由 memo.bench 保存。
+      bench = null
+    }
+    browserFolderId = id
+    browserRoot = root
+    toggleFolders(false)
+  }
+  function browseFolder(id: Id, root = false): void {
+    if (importOpen || !validProjectFolder(project, id)) return
+    browserFolderId = id
+    browserRoot = root
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
+    toggleFolders(true)
   }
   function browseRoot(): void {
-    openFolder('')
-    folderView = true
-    directoryRoot = true
+    browseFolder('', true)
   }
   function recordActions(p: Phrase): NonNullable<DeleteOptions['actions']> {
     return [
@@ -205,6 +219,7 @@
   }
   $effect(() => {
     if (!validProjectFolder(project, folderId)) folderId = ''
+    if (!validProjectFolder(project, browserFolderId)) browserFolderId = ''
   })
   /** 表格导入对话框 */
   let importOpen = $state(false)
@@ -244,16 +259,18 @@
       .join(' / ') || 'Default'
   function chooseCategory(value: string): void {
     category = value
-    if (!directoryRoot) folderView = false
+  }
+  function selectPhrase(id: Id): void {
+    if (showDirectory) toggleFolders(false)
+    selectedId = id
   }
   function choosePhrase(phrase: Phrase): void {
     wordHover.hide(true)
     bench = null
     importOpen = false
     folderId = phraseFolderOf(phrase)
-    folderView = false
     directoryRoot = false
-    selectedId = phrase.id
+    selectPhrase(phrase.id)
     if (category && phrase.category !== category) category = ''
     void scrollToItem('phrasebook', `.item[data-id="${phrase.id}"]`, () => {
       const at = list.findIndex((item) => item.id === phrase.id)
@@ -283,6 +300,7 @@
     }
   })
   const selected = $derived(project.phrasebook.find((p) => p.id === selectedId) ?? null)
+  const showDirectory = $derived(!importOpen && !!language && (folderView || !selected))
   const allTags = $derived([...new Set(project.phrasebook.flatMap((p) => p.tags))].sort())
   /** 悬浮认词：跟语料页共用一套判断（engine/gloss/resolve.ts）；项目一改就换一个新的 */
   let resolverCache: { key: string; r: WordResolver } | null = null
@@ -519,9 +537,9 @@
   $effect(() => {
     inspectorTitle = importOpen
       ? t('importPreview.title')
-      : selected
-        ? t('phrasebook.phrase')
-        : t('phrasebook.title')
+      : showDirectory
+        ? t('sharedFolders.view')
+        : t('phrasebook.phrase')
   })
   $effect(() => {
     const id = ui.takePending('phrase')
@@ -536,7 +554,10 @@
       category,
       docFolder: folderId,
       root: directoryRoot ? '1' : '',
-      folders: folderView ? '1' : ''
+      folders: folderView ? '1' : '',
+      browserFolder: browserFolderId,
+      browserRoot: browserRoot ? '1' : '',
+      bench: bench ? '1' : ''
     }))
   )
   $effect(() => {
@@ -545,11 +566,16 @@
     const v: PageView = r.view ?? {}
     selectedId = v.id ?? null
     category = v.category ?? ''
-    folderId = selectedId
-      ? projectFolderOf(project, project.phrasebook.find((item) => item.id === selectedId) ?? {})
-      : (v.docFolder ?? '')
-    folderView = v.folders === '1'
     directoryRoot = v.root === '1'
+    folderId =
+      selectedId && !directoryRoot
+        ? projectFolderOf(project, project.phrasebook.find((item) => item.id === selectedId) ?? {})
+        : (v.docFolder ?? '')
+    folderView = v.folders === '1'
+    browserFolderId = v.browserFolder ?? folderId
+    browserRoot = (v.browserRoot ?? v.root) === '1'
+    if (v.bench === '1' && selected && memo.bench?.targetId === selected.id) openBench(selected)
+    else if (v.bench === '') bench = null
     ui.restoreScroll('phrasebook', r.scroll)
   })
   $effect(() => {
@@ -560,6 +586,8 @@
       folderId,
       folderView,
       directoryRoot,
+      browserFolderId,
+      browserRoot,
       sidebarOpen
     })
   })
@@ -573,9 +601,12 @@
     if (langId && ph.languageId !== langId) projectState.currentLanguageId = ph.languageId
     category = ''
     ui.search = ''
-    selectedId = id
+    bench = null
+    importOpen = false
+    selectPhrase(id)
     folderId = projectFolderOf(project, ph)
-    folderView = false
+    browserFolderId = folderId
+    browserRoot = false
     directoryRoot = false
     void scrollToItem('phrasebook', `.item[data-id="${id}"]`, () => {
       const i = list.findIndex((x) => x.id === id)
@@ -608,7 +639,7 @@
       owner,
       target,
       undefined,
-      () => projectState.project === owner && folderId === target && !folderView,
+      () => projectState.project === owner && folderId === target && !bench && !importOpen,
       { allowFolders: !!target }
     )
   }
@@ -618,7 +649,7 @@
   // ───── 译文工作台 ─────
   /** 开着工作台：填回哪一条（原文还空着的那条；原文已经写了就另加一条） */
   let bench = $state<{ targetId: Id | null; initial: string; glossLang: string } | null>(
-    sameLang && memo.bench
+    sameLang && memo.bench && memo.bench.targetId === memo.selectedId
       ? {
           targetId: memo.bench.targetId,
           initial: memo.bench.initial,
@@ -778,12 +809,17 @@
   function openImport(jsonFirst: boolean, target: Id = folderId): void {
     if (projectState.readOnly || !langId) return
     importTarget = { projectId: project.meta.id, languageId: langId, folderId: target }
-    folderId = target
-    folderView = false
-    directoryRoot = false
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
     importJson = jsonFirst
     importNonce++
     importOpen = true
+  }
+  function finishImport(): void {
+    importOpen = false
+    if (importTarget && !bench) openFolder(importTarget.folderId)
+    importTarget = null
+    touch()
   }
   /** 导入面板里选了千语集导出的 JSON */
   function runPhrasesJson(content: string): void {
@@ -806,8 +842,7 @@
       r.ids.map((id) => ({ kind: 'phrase', id })),
       importTarget!.folderId
     )
-    importOpen = false
-    touch()
+    finishImport()
     ui.toast(t('io.imported', { n: r.created, skipped: r.skipped }))
   }
   /** 这门语言里已经有的原文（规范化后）：导入样例拿它标「会跳过」 */
@@ -834,8 +869,7 @@
       r.ids.map((id) => ({ kind: 'phrase', id })),
       importTarget!.folderId
     )
-    importOpen = false
-    touch()
+    finishImport()
     ui.toast(t('io.imported', { n: r.created, skipped: r.skipped }))
   }
   async function renameCategory(): Promise<void> {
@@ -864,16 +898,33 @@
   }
 </script>
 
+{#snippet folderPanel(compact: boolean)}
+  <ProjectDirectory
+    kind="phrase"
+    currentId={showDirectory ? browserFolderId : folderId}
+    {compact}
+    inInspector={!compact}
+    onopenroot={() => openFolder('', true)}
+    rootView={showDirectory ? browserRoot : directoryRoot}
+    onroot={browseRoot}
+    onopen={openFolder}
+    onbrowse={browseFolder}
+    onimport={(target, json) => openImport(json, target)}
+    onexport={(target, format, recursive) =>
+      exportPhrases(format as 'csv' | 'json', target, recursive)}
+  />
+{/snippet}
+
 <div class="page">
   <div class="page-head row">
     <h1>{t('phrasebook.title')}</h1>
     <GuideLink section="phrasebook" />
     <span class="grow"></span>
-    {#if !folderView && !bench && !importOpen}<RecordViewSwitcher
+    {#if !bench && !importOpen}<RecordViewSwitcher
         value={browseMode}
         onchange={setBrowseMode}
       />{/if}
-    {#if language && !folderView}
+    {#if language}
       <Menu label={t('lexicon.import')} icon={Download} tour="phrasebook-io">
         <button onclick={() => openImport(false)}>{t('io.importTable')}</button>
         <button onclick={() => openImport(true)}>{t('io.importJson')}</button>
@@ -905,17 +956,17 @@
       exportPhrases(format as 'csv' | 'json', target, recursive)}
   />
   <Hint id="phrasebook" text={t('phrasebook.hint')} />
-  {#if !folderView}<RecordClipboardTools
-      controls={false}
-      {project}
-      kind="phrase"
-      ids={selectedId ? [selectedId] : []}
-      {folderId}
-      enabled={!bench && !importOpen}
-      onpasted={(ids) => {
-        selectedId = ids[0] ?? null
-      }}
-    />{/if}
+  <RecordClipboardTools
+    controls={false}
+    {project}
+    kind="phrase"
+    ids={selectedId ? [selectedId] : []}
+    {folderId}
+    enabled={!bench && !importOpen}
+    onpasted={(ids) => {
+      if (ids[0]) selectPhrase(ids[0])
+    }}
+  />
 
   <div class="body">
     {#if sidebarOpen}<aside
@@ -924,15 +975,7 @@
         data-page-sidebar="phrasebook"
         data-tour="phrasebook-cats"
       >
-        <ProjectDirectory
-          kind="phrase"
-          currentId={folderId}
-          rootView={directoryRoot}
-          onroot={browseRoot}
-          compact
-          onopen={openFolder}
-          onbrowse={browseFolder}
-        />
+        {@render folderPanel(true)}
         <button
           class="cat"
           data-phrase-category=""
@@ -1021,21 +1064,6 @@
           />{/key}
       {:else if !language}
         <p class="muted">{t('lexicon.noLanguage')}</p>
-      {:else if folderView}
-        <div class="scroll">
-          <ProjectDirectory
-            kind="phrase"
-            hideNavigation
-            currentId={folderId}
-            rootView={directoryRoot}
-            onroot={browseRoot}
-            onopen={openFolder}
-            onbrowse={browseFolder}
-            onimport={(target, json) => openImport(json, target)}
-            onexport={(target, format, recursive) =>
-              exportPhrases(format as 'csv' | 'json', target, recursive)}
-          />
-        </div>
       {:else}
         <div
           class="scroll"
@@ -1049,7 +1077,7 @@
               items={list}
               mode={browseMode}
               activeId={selectedId}
-              onactive={(id) => (selectedId = id)}
+              onactive={selectPhrase}
               lazy={lz}
             >
               {#snippet preview(p: Phrase)}
@@ -1068,9 +1096,7 @@
                   data-id={p.id}
                   use:deletable={{
                     selected: selectedId === p.id,
-                    select: () => {
-                      selectedId = p.id
-                    },
+                    select: () => selectPhrase(p.id),
                     actions: recordActions(p),
                     remove: () => remove(p)
                   }}
@@ -1079,8 +1105,8 @@
                   role="button"
                   tabindex="0"
                   {...phraseSortable(pi, p)}
-                  onclick={() => (selectedId = p.id)}
-                  onkeydown={(e) => e.key === 'Enter' && (selectedId = p.id)}
+                  onclick={() => selectPhrase(p.id)}
+                  onkeydown={(e) => e.key === 'Enter' && selectPhrase(p.id)}
                 >
                   {#each scriptScope.applicable(p) as sc (sc.id)}
                     {@const st = textScript(project, language, sc, p.text)}
@@ -1133,6 +1159,20 @@
 </div>
 
 {#if selected && language && !importOpen}
+  <Portal>
+    <DirectoryInspector
+      kind="phrase"
+      label={t('phrasebook.phrase')}
+      folders={folderView}
+      onchange={(next) => (folderView = next)}
+    />
+  </Portal>
+{/if}
+{#if showDirectory}
+  <Portal>
+    {@render folderPanel(false)}
+  </Portal>
+{:else if selected && language && !importOpen}
   {@const p = selected}
   <Portal>
     <div class="field">

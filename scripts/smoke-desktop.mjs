@@ -32,7 +32,7 @@ function runIsolated() {
         checkUpdates: false,
         mcpEnabled: false,
         autosaveSeconds: 0,
-        seenTours: ['welcome', 'languages', 'script', 'lexicon', 'corpus']
+        seenTours: ['welcome', 'languages', 'script', 'lexicon', 'corpus', 'phrasebook', 'docs']
       })
     )
     fs.writeFileSync(
@@ -407,8 +407,39 @@ async function runDesktop() {
       20000
     )
     report.startup = await inspectState()
+    // 三个模块共用右侧目录。切换浏览路径时，中央编辑区不能被替换。
+    for (const [section, kind] of [
+      ['phrasebook', 'phrase'],
+      ['docs', 'doc'],
+      ['corpus', 'sentence']
+    ]) {
+      phase = 'browse shared folders in the inspector: ' + section
+      await click('[data-module-nav="' + section + '"]')
+      const directory = '#inspector-slot [data-project-directory="' + kind + '"].in-inspector'
+      const central = section === 'docs' ? '.page .body' : '[data-nav-scroll="' + section + '"]'
+      await until('!!document.querySelector(' + JSON.stringify(central) + ')')
+      await evaluate(
+        'window.__smokeCenter=document.querySelector(' + JSON.stringify(central) + ');true'
+      )
+      await click('[data-root-navigation="' + section + '"] [data-project-root-open]')
+      await click(directory + ' [data-project-folder-open=""]')
+      await click(directory + ' [data-folder-filter="' + kind + '"]')
+      await until(
+        '!!document.querySelector(' +
+          JSON.stringify(directory + ' [data-folder-filter="' + kind + '"].active') +
+          ')'
+      )
+      assert.ok(
+        await evaluate(
+          'window.__smokeCenter.isConnected && window.__smokeCenter===document.querySelector(' +
+            JSON.stringify(central) +
+            ') && !document.querySelector(".page .folder-grid:not(.compact) [data-directory-file]")'
+        ),
+        phase
+      )
+      await evaluate('delete window.__smokeCenter')
+    }
     phase = 'new sentence, punctuation input and continued editing'
-    await nav('Corpus')
     await click('[data-tour="corpus-add"]')
     await click('#st-text')
     const projectFile = path.join(dir, 'sample.laim.json')
@@ -545,7 +576,7 @@ async function runDesktop() {
     assert.deepEqual(errors, [])
     writeReport(true)
     console.log(
-      'Passed: corpus punctuation and save, tags and registers, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
+      'Passed: shared folder inspectors, corpus punctuation and save, tags and registers, left/right entry selection, native record menus, sense removal and re-entry, script deletion and subsequent navigation.'
     )
     app.exit(0)
   } catch (error) {

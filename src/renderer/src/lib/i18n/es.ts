@@ -616,6 +616,7 @@ export default {
       'Si se aplican dos o más escrituras, elija cuáles mostrar en esta oración. Una única escritura aplicable siempre se muestra; se conservan las elecciones anteriores.'
   },
   sharedFolders: {
+    allPhrases: 'Ver todas las frases',
     allKinds: 'Todo',
     filterByKind: 'Filtrar por tipo de registro',
     recentDocs: 'Abiertos recientemente',

@@ -118,6 +118,7 @@
   import { corpusTextSize } from '$lib/ui/corpusTextSize'
   import { CORPUS_SENTENCE_DRAG, type CorpusExportKind } from '$lib/ui/CorpusFolders.svelte'
   import ProjectDirectory from '$lib/ui/ProjectDirectory.svelte'
+  import DirectoryInspector from '$lib/ui/DirectoryInspector.svelte'
   import {
     corpusFolderOf,
     corpusFoldersFor,
@@ -163,6 +164,8 @@
     folderId: Id
     folderView: boolean
     directoryRoot: boolean
+    browserFolderId: Id
+    browserRoot: boolean
     sidebarOpen: boolean
     exportFormat: 'leipzig' | 'markdown' | 'html' | 'latex' | 'template'
     templateId: string
@@ -176,13 +179,17 @@
     selectionAnchor = $state<Id | null>(null)
   let folderId = $state<Id>(sameLang ? (memo.folderId ?? '') : '')
   let folderView = $state(sameLang && memo.folderView === true)
-  let directoryRoot = $state(memo.directoryRoot ?? false)
+  let directoryRoot = $state(sameLang && memo.directoryRoot === true && !memo.folderView)
+  // 只浏览右栏时不切换中央语料的目录，也不触发列表重新筛选或清空多选。
+  let browserFolderId = $state<Id>(sameLang ? (memo.browserFolderId ?? memo.folderId ?? '') : '')
+  let browserRoot = $state(sameLang && (memo.browserRoot ?? memo.directoryRoot) === true)
   let sidebarOpen = $state(memo.sidebarOpen ?? false)
   let movingSentence = $state(false)
   const folders = $derived(langId ? corpusFoldersFor(project, langId) : [])
   const knownFolderIds = $derived(new Set(folders.map((folder) => folder.id)))
   $effect(() => {
     if (langId && !validCorpusFolder(project, langId, folderId)) folderId = ''
+    if (langId && !validCorpusFolder(project, langId, browserFolderId)) browserFolderId = ''
   })
   let importTarget = $state<{ projectId: Id; languageId: Id; folderId: Id } | null>(null)
   let importOwner = $state.raw<Project | null>(null)
@@ -230,6 +237,7 @@
     ui.savePrefsSoon()
   }
   function gallerySelect(id: string): void {
+    showRecord()
     explicitEditorId = null
     selectedId = id
     collapsedId = id
@@ -238,6 +246,7 @@
   }
   function openAnalysis(id: Id): void {
     if (projectState.readOnly) return
+    showRecord()
     selectedId = id
     collapsedId = null
     explicitEditorId = id
@@ -272,7 +281,12 @@
       owner,
       at,
       undefined,
-      () => projectState.project === owner && folderId === at && mode === 'entries' && !folderView,
+      () =>
+        projectState.project === owner &&
+        folderId === at &&
+        mode === 'entries' &&
+        !bench &&
+        !importOpen,
       { allowFolders: !!at }
     )
     if (result?.ok) {
@@ -351,7 +365,7 @@
       run: () => confirmBatch(clipboardSentenceIds)
     }
   ])
-  const selectionScope = $derived(JSON.stringify([langId, folderId, query, folderView]))
+  const selectionScope = $derived(JSON.stringify([langId, folderId, query]))
   let previousSelectionScope = ''
   $effect(() => {
     const scope = selectionScope,
@@ -391,6 +405,9 @@
     }
   }
   const selected = $derived(project.sentences.find((s) => s.id === selectedId) ?? null)
+  const showDirectory = $derived(
+    mode === 'entries' && !importOpen && !!language && (folderView || !selected)
+  )
   const lexemeHeadwords = $derived(
     new Map(
       project.lexemes
@@ -421,9 +438,11 @@
         ? t('corpus.abbr.title')
         : mode === 'stats'
           ? t('corpus.modes.stats')
-          : selected
-            ? t('corpus.sentence')
-            : t('corpus.title')
+          : showDirectory
+            ? t('sharedFolders.view')
+            : selected
+              ? t('corpus.sentence')
+              : t('corpus.title')
   })
   $effect(() => {
     const id = ui.takePending('sentence')
@@ -438,6 +457,8 @@
       id: selectedId,
       mode,
       folder: folderId,
+      browserFolder: browserFolderId,
+      browserRoot: browserRoot ? '1' : '',
       folders: folderView ? '1' : '',
       root: directoryRoot ? '1' : '',
       bench: bench ? '1' : '',
@@ -457,7 +478,9 @@
     }
     folderId = v.folder ?? ''
     folderView = v.folders === '1'
-    directoryRoot = v.root === '1'
+    directoryRoot = v.root === '1' && !folderView
+    browserFolderId = v.browserFolder ?? folderId
+    browserRoot = (v.browserRoot ?? v.root) === '1'
     mode = v.mode === 'stats' || v.mode === 'abbr' ? v.mode : 'entries'
     if (
       v.browse !== browseMode &&
@@ -485,6 +508,8 @@
       folderId,
       folderView,
       directoryRoot,
+      browserFolderId,
+      browserRoot,
       sidebarOpen,
       exportFormat,
       templateId
@@ -499,7 +524,11 @@
     if (langId && s.languageId !== langId) projectState.currentLanguageId = s.languageId
     ui.search = ''
     folderId = corpusFolderOf(project, s)
-    folderView = false
+    browserFolderId = folderId
+    browserRoot = false
+    multiIds = []
+    selectionAnchor = null
+    showRecord()
     directoryRoot = false
     // 定位例句时暂收工作台和导入页；工作台草稿仍留在memo，返回原位置时可继续。
     bench = null
@@ -560,25 +589,41 @@
     projectState.touch()
   }
   function openFolder(id: Id): void {
-    if (!langId || !validCorpusFolder(project, langId, id)) return
+    if (importOpen || !langId || !validCorpusFolder(project, langId, id)) return
     wordHover.hide(true)
-    folderId = id
+    if (folderId !== id || directoryRoot) {
+      folderId = id
+      selectedId = null
+      collapsedId = null
+      explicitEditorId = null
+      // 工作台草稿仍在 memo，回到原例句时可继续。
+      bench = null
+    }
+    browserFolderId = id
+    browserRoot = false
     folderView = false
     directoryRoot = false
-    selectedId = null
-    collapsedId = null
-    bench = null
-    importOpen = false
     mode = 'entries'
+    resetInspectorScroll()
   }
-  function browseFolder(id: Id): void {
-    openFolder(id)
+  function resetInspectorScroll(): void {
+    void tick().then(() => document.getElementById('inspector-slot')?.scrollTo(0, 0))
+  }
+  function showRecord(): void {
+    if (showDirectory) resetInspectorScroll()
+    folderView = false
+  }
+  function browseFolder(id: Id, root = false): void {
+    if (importOpen || !langId || !validCorpusFolder(project, langId, id)) return
+    browserFolderId = id
+    browserRoot = root
     folderView = true
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
+    resetInspectorScroll()
   }
   function browseRoot(): void {
-    openFolder('')
-    folderView = true
-    directoryRoot = true
+    browseFolder('', true)
   }
 
   function moveSentences(ids: Id[], target: Id): void {
@@ -715,20 +760,26 @@
       project.sentences.unshift(sentence)
     }
     closeBench()
+    showRecord()
     collapsedId = null
     selectedId = sentence.id
     touch()
     ui.toast(t(update ? 'bench.updatedSentence' : 'bench.added'))
   }
   function add(): void {
-    if (!langId) return
+    if (!langId || projectState.readOnly || importOpen) return
     const s = createSentence(langId)
     if (folderId) s.folderId = folderId
     project.sentences.unshift(s)
+    multiIds = []
+    selectionAnchor = null
+    showRecord()
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
+    bench = null
     collapsedId = null
     selectedId = s.id
     mode = 'entries'
-    folderView = false
     directoryRoot = false
     touch()
     queueMicrotask(() => document.getElementById('st-text')?.focus())
@@ -946,6 +997,7 @@
     })
   }
   function pick(id: Id, e?: MouseEvent | KeyboardEvent): void {
+    showRecord()
     if (e && (e.shiftKey || e.ctrlKey || e.metaKey)) {
       e.preventDefault()
       window.getSelection()?.removeAllRanges()
@@ -1004,9 +1056,10 @@
     importOwner = project
     importText = initialText
     importSplit = initialSplit
-    folderId = target
-    folderView = false
-    directoryRoot = false
+    // 预览期间仍保留中央目录和检视器路径。确认后才进入导入目标，取消则原样返回。
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
+    resetInspectorScroll()
     importJson = jsonFirst
     importNonce++
     importOpen = true
@@ -1101,7 +1154,7 @@
     }
     importOpen = false
     moveCorpusSentences(project, r.ids, lid, target.folderId)
-    folderId = target.folderId
+    if (target.folderId !== folderId) openFolder(target.folderId)
     afterImport(lid, r)
   }
   /** 这门语言里已经有的原文（规范化后）：导入样例拿它标「会跳过」 */
@@ -1124,7 +1177,7 @@
     importOpen = false
     const result = importSentenceRecords(project, target.languageId, records)
     moveCorpusSentences(project, result.ids, target.languageId, target.folderId)
-    folderId = target.folderId
+    if (target.folderId !== folderId) openFolder(target.folderId)
     afterImport(target.languageId, result)
   }
   /** 导入完：提示条数，再在新导入的句子里查一遍相近的（只差出处的直接合并，其余问一下） */
@@ -1506,10 +1559,10 @@
 {#snippet folderPanel(compact: boolean)}
   <ProjectDirectory
     kind="sentence"
-    currentId={folderId}
+    currentId={showDirectory ? browserFolderId : folderId}
     {compact}
-    hideNavigation={!compact}
-    rootView={directoryRoot}
+    inInspector={!compact}
+    rootView={showDirectory ? browserRoot : directoryRoot}
     onroot={browseRoot}
     onopen={openFolder}
     onbrowse={browseFolder}
@@ -1534,16 +1587,16 @@
       >
     </div>
     <span class="grow"></span>
-    {#if mode === 'entries' && !folderView}
-      {#if !bench && !importOpen}<RecordViewSwitcher
-          value={browseMode}
-          onchange={setBrowseMode}
-        />{/if}
+    {#if mode === 'entries' && !importOpen}
+      {#if !bench}<RecordViewSwitcher value={browseMode} onchange={setBrowseMode} />{/if}
       <button class="btn ghost" title={t('corpus.dedup.hintBtn')} onclick={runDedup}
         ><Merge size={16} />{t('corpus.dedup.button')}</button
       >
-      <button class="btn primary" data-tour="corpus-add" onclick={add}
-        ><Plus size={16} />{t('corpus.add')}</button
+      <button
+        class="btn primary"
+        data-tour="corpus-add"
+        disabled={projectState.readOnly || !langId}
+        onclick={add}><Plus size={16} />{t('corpus.add')}</button
       >
     {/if}
   </div>
@@ -1572,7 +1625,7 @@
         {@render folderPanel(true)}
       </aside>{/if}
     <div class="corpus-main">
-      {#if mode === 'entries' && !folderView}<RecordClipboardTools
+      {#if mode === 'entries'}<RecordClipboardTools
           controls={false}
           {project}
           kind="sentence"
@@ -1585,7 +1638,7 @@
             selectedId = ids[0] ?? null
           }}
         />{/if}
-      {#if mode === 'entries' && !folderView && selectedVisibleIds.length > 1}<div
+      {#if mode === 'entries' && !importOpen && !bench && selectedVisibleIds.length > 1}<div
           class="row corpus-bulk"
           data-corpus-bulk
         >
@@ -1667,8 +1720,6 @@
           />{/key}
       {:else if !language}
         <p class="muted">{t('lexicon.noLanguage')}</p>
-      {:else if folderView && mode === 'entries'}
-        <div class="scroll">{@render folderPanel(false)}</div>
       {:else if mode === 'stats'}
         <div class="scroll stats">
           {#if stats}
@@ -2002,6 +2053,7 @@
                       }
                     ],
                     select: () => {
+                      showRecord()
                       if (!selectedVisibleSet.has(s.id)) {
                         multiIds = [s.id]
                         selectionAnchor = s.id
@@ -2167,7 +2219,22 @@
   </div>
 </div>
 
-{#if selected && mode === 'entries' && !importOpen}
+{#if selected && mode === 'entries' && !importOpen && language}
+  <Portal>
+    <DirectoryInspector
+      kind="sentence"
+      label={t('corpus.sentence')}
+      folders={folderView}
+      onchange={(next) => (folderView = next)}
+    />
+  </Portal>
+{/if}
+
+{#if showDirectory}
+  <Portal>
+    {@render folderPanel(false)}
+  </Portal>
+{:else if selected && mode === 'entries' && !importOpen}
   {@const s = selected}
   <Portal>
     {@const references = documentReferences.get(s.id) ?? []}

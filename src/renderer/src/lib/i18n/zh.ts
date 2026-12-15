@@ -571,6 +571,7 @@ export default {
       '有两套及以上适用文字时，可为这句分别勾选。只剩一套适用文字时会直接显示，原有勾选会保留。'
   },
   sharedFolders: {
+    allPhrases: '查看全部短语',
     allKinds: '全部',
     filterByKind: '筛选记录类型',
     recentDocs: '最近打开',

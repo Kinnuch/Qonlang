@@ -43,7 +43,7 @@
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import ProjectDirectory from '$lib/ui/ProjectDirectory.svelte'
   import DocumentGroups from '$lib/ui/DocumentGroups.svelte'
-  import { Folder } from '@lucide/svelte'
+  import DirectoryInspector from '$lib/ui/DirectoryInspector.svelte'
   import { untrack } from 'svelte'
   import { rememberDocument } from '$lib/core/docFolders'
   import { copyProjectRecords, pasteProjectRecords } from '$lib/state/recordClipboard.svelte'
@@ -389,7 +389,7 @@
       owner,
       target,
       undefined,
-      () => projectState.project === owner && folderId === target && !folderView,
+      () => projectState.project === owner && folderId === target,
       { allowFolders: !!target }
     )
   }
@@ -894,17 +894,17 @@
     onopen={openFolder}
   />
   <Hint id="docs" text={t('docs.hint')} />
-  {#if !showDirectory || !ui.inspectorOpen || ui.syntaxOpen}<RecordClipboardTools
-      controls={false}
-      {project}
-      kind="doc"
-      ids={selectedId ? [selectedId] : []}
-      {folderId}
-      enabled={!pickerOpen}
-      onpasted={(ids) => {
-        selectedId = ids[0] ?? null
-      }}
-    />{/if}
+  <RecordClipboardTools
+    controls={false}
+    {project}
+    kind="doc"
+    ids={selectedId ? [selectedId] : []}
+    {folderId}
+    enabled={!pickerOpen}
+    onpasted={(ids) => {
+      selectedId = ids[0] ?? null
+    }}
+  />
 
   <div class="body">
     {#if sidebarOpen}<aside
@@ -1134,26 +1134,12 @@
 
 {#if !importBatch && selected}
   <Portal>
-    <div class="seg inspector-tabs" data-document-inspector>
-      <button
-        class:active={!folderView}
-        aria-pressed={!folderView}
-        data-doc-panel="page"
-        onclick={() => {
-          folderView = false
-          resetInspectorScroll()
-        }}><FileText size={14} />{t('docs.page')}</button
-      >
-      <button
-        class:active={folderView}
-        aria-pressed={folderView}
-        data-doc-panel="folders"
-        onclick={() => {
-          folderView = true
-          resetInspectorScroll()
-        }}><Folder size={14} />{t('docFolders.title')}</button
-      >
-    </div>
+    <DirectoryInspector
+      kind="doc"
+      label={t('docs.page')}
+      folders={folderView}
+      onchange={(next) => (folderView = next)}
+    />
   </Portal>
 {/if}
 
@@ -1283,14 +1269,6 @@
 {/if}
 
 <style>
-  .inspector-tabs {
-    margin-block-end: 14px;
-    max-width: 100%;
-  }
-  .inspector-tabs button {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .doc-tags {
     max-inline-size: 40%;
   }

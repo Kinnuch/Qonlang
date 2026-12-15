@@ -1,38 +1,39 @@
 # Changelog
 
-## 1.3.0-beta.1 · Local test build
+## 1.3.0 · 2026-12-15
 
-- Switch between Visual and Source while editing Markdown or HTML. Split view shows the preview alongside the editor. Toolbar commands act on the selection or caret and keep the document in place.
-- Choose from six heading levels, lists, code blocks, fonts, sizes, text and background colors, pictures and math formulas. The link icon inserts project and web links. Reorder or hide buttons in Theme → Document toolbar.
-- Draw a table on the grid or enter its dimensions. Header rows and borders start enabled. Align text, add or remove rows and columns, and merge or split cells.
-- Back restores the reading position after a visit to the lexicon or corpus. Hover over embedded entries and morphemes to inspect them. Sentence cards omit redundant text and translation rows.
-- All modules share the inspector’s open or closed state. Custom CSS uses the same form layout as other page properties.
-- Browse folders in the inspector without losing the current document. The sidebar shows page tags and groups pages by recent visits or tag. Shared folders can show everything or just sentences, phrases or documents.
+### New features
 
-## 1.2.4-beta.3 · Local test build
+- Switch between Visual and Source when editing Markdown or HTML documents. Edit the formatted page directly or use Split view to see a preview beside the editor.
+- The document toolbar offers six heading levels, bold, italic, numbered and bulleted lists, code blocks, font family and size, text color and highlighting. Apply superscript or subscript to a selection or keep typing in that style. Use the link icon for project and web links.
+- Insert local PNG, JPEG, GIF and WebP images and save them with the project. Preview TeX formulas as you type and keep their typesetting in HTML and PDF exports.
+- Drag across a grid or enter the dimensions to insert a table. The header row and borders are on by default. Align text, toggle borders, add or remove rows and columns, merge a rectangular selection, unmerge cells or split a cell into two rows or columns.
+- In Theme, find Document toolbar between Entry card and Font library. Drag tools or use the arrows to reorder them, show or hide individual tools, preview the layout or restore the defaults.
+- Use Import documents beside New page to import multiple Markdown and HTML files. Preview each page and select which ones to add. Include linked CSS files alongside HTML and follow links and anchors between imported pages.
+- Set custom CSS for each document. Styles apply in the visual editor, preview, split view and HTML and PDF exports. Scripts and remote resources do not load automatically.
+- Search and embed 11 kinds of project data in documents. Choose from languages, phonemes, orthographies, scripts, sound changes, morphemes, lexemes, paradigms, sentences, phrases and documents. Hover over an embedded lexeme or morpheme to see its word card, or click to open it. References survive renaming.
+- Show sentences and phrases inline and follow a sentence back to the documents that cite it. Embed a sound-change rule or stage, or compare a test word before and after a single rule or a whole rule set.
+- Browse folders in the right-hand inspector in Corpus, Phrasebook and Docs while keeping the current content in view. In either icon or detail view, show all records or filter by sentences, phrases or documents. Each module remembers its filter and expanded folders.
+- The document sidebar now has collapsible groups for recent pages and tags. Tags appear beside page titles, and untagged pages have their own group.
+- Trace individual sounds through examples from the test bench or lexicon. Inspect mergers, splits, shifts, retention, insertion and loss. Select a node or line to see the forms, conditions and rules involved. With an empty lexicon, try generated examples verified against the entire rule set.
+- Add comparison stages at rule boundaries and remove, collapse or restore intermediate stages. Rules in hidden stages still apply. Choose any two visible stages to look up the outcomes of an earlier sound or the origins of a later sound. The graph and both tables highlight the same paths.
+- Match each allomorph’s environment against spelling only, IPA only or either form. Spelling and pronunciation can use the same basis when selecting an allomorph. Existing projects keep their previous behavior.
+- Import SVG and bitmap images in batches, preview each rasterized outline and choose which glyphs to keep. When importing a font, put glyph names in the character name, transcription, notes or category field, or skip them. The preview flags conflicts.
+- Desktop Analysis settings now accept your own Chat Completions–compatible model endpoint. This option is off by default. When enabled, manual analysis sends the current sentence, word forms, candidate segmentations and glosses to that endpoint. Adjust the weighting of local and external segmentation and inspect model-supplied parts of speech and dependencies. You can cancel a request. Local results remain available if the request fails.
+- The Aelith and Tsahun examples now include embedded sentences, superscripts, subscripts, tables and formulas. Aelith also demonstrates two-way sound correspondences, overlapping strokes and intentional counters. The Chinese and English guides have been updated.
 
-- The start page reserves space for every row of footer buttons, including when a side panel is open. Recent projects and games scroll independently on short windows.
-- Each allomorph can match its environment against spelling only, IPA only, or either form. Existing entries use the previous matching behavior.
-- Import multiple Markdown and HTML documents from the toolbar. Preview them and confirm which pages to add. Linked CSS files can be selected alongside HTML.
-- Set custom CSS for each page, including in split view and exported HTML and PDF files. Imported pages can link to one another and to anchors.
-- Search project data from the embed picker. Link a lexeme or morpheme, show a sentence or phrase inline, or compare a test word before and after a sound change.
-- Superscript and subscript toolbar buttons support selections and continuous typing in Markdown and HTML.
+### Bug fixes
 
-## 1.2.4-beta.2 · Local test build
-
-- Ordinary search highlights record content. Use `header=word` or `heading=word` to highlight table headers and interface headings, alone or alongside a field filter.
-- The lexicon inspector displays kerned script forms inside the editable field, including long strings in narrow panels.
-- Import SVG and bitmap images in batches. Preview each rasterized glyph and select which ones to add before confirming.
-- When importing a font, place available glyph names in the character name, transcription, notes or category field, or skip them. The preview identifies conflicts.
-- Desktop analysis settings accept a user-supplied Chat Completions endpoint. This is off by default. For manual sentence analysis, set the external weight for segmentation and inspect part-of-speech and dependency labels. Local analysis remains available if the request fails.
-- Overlapping hand-drawn shapes now keep their solid intersections in small glyph previews while preserving intentional counters.
-- The sound-change graph uses compact nodes, fine curves and stage guides. Mergers and splits are centered along their paths, with linked highlighting in both directions of the lookup table.
-
-## 1.2.4-beta.1 · Local test build
-
-- The sound-change graph traces individual sounds through sample words. Inspect the forms and rules behind mergers, splits, shifts, retention, insertion and loss. A separate rule-generated sample lets you try rules before entering any words.
-- Add a checkpoint at a rule boundary, remove a stage from the comparison, or collapse and restore intermediate stages. Rules in hidden stages still apply.
-- Compare any two visible stages in both directions. Look up the outcomes of an earlier sound or the sources of a later sound, with conditions alongside each correspondence.
+- After following a link to a lexeme or sentence, Back restores your reading position. If the same record appears more than once, you return to the occurrence you clicked.
+- Returning to an embedded example no longer repeats the original sentence and translation when the analysis contains those same two lines.
+- Toolbar actions and insertion dialogs keep the caret, selection and scroll position in place instead of jumping to the end of the document. The Custom CSS field matches the other page properties.
+- All modules in a window now share the inspector’s open or closed state. Switching modules no longer restores an outdated setting.
+- When a folder and the main editor are open together, copy, cut and paste apply only to the active area. A single shortcut no longer triggers both views.
+- Ordinary search no longer highlights table headers and interface headings. Use `header=word` or `heading=word` to target them explicitly, alone or with record filters.
+- Kerned script forms now stay inside the editable field in the lexicon. Long strings and large spacing adjustments remain accessible in a narrow inspector.
+- Fixed holes appearing in small previews of overlapping hand-drawn contours with the same winding direction. Intentional counters are preserved.
+- The sound-change graph uses compact nodes, fine curves and stage guides, with branches centered around mergers and splits. The graph distinguishes different outcomes of the same sound within one word and no longer counts stress marks as lost sounds.
+- The start page now reserves enough room for all rows of footer buttons at high display scaling and with the sidebar open. Recent projects and games can scroll independently in shorter windows.
 
 ## 1.2.3 · 2026-12-10
 

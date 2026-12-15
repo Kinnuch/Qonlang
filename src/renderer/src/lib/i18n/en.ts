@@ -618,6 +618,7 @@ const en: Dict = {
       'When two or more scripts apply, choose which to show for this sentence. A single applicable script is always shown; previous choices are kept.'
   },
   sharedFolders: {
+    allPhrases: 'Show all phrases',
     allKinds: 'All',
     filterByKind: 'Filter by record type',
     recentDocs: 'Recently opened',

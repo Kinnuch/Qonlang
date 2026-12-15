@@ -4,6 +4,7 @@
   import type { ProjectRecordKind } from '$lib/core/projectFolders'
   import {
     clipboardRecordEventAllowed,
+    directoryClipboardTarget,
     copyRecords,
     pasteRecords,
     copyProjectRecords,
@@ -76,14 +77,17 @@
       if (result?.ok && projectState.project === owner) onpasted(result.ids)
     }
   }
+  function accepts(event: Event): boolean {
+    return listen && clipboardRecordEventAllowed(event) && !directoryClipboardTarget(event)
+  }
   function eventCopy(e: ClipboardEvent, mode: 'copy' | 'cut'): void {
-    if (listen && clipboardRecordEventAllowed(e)) void copy(mode, e)
+    if (accepts(e)) void copy(mode, e)
   }
 </script>
 
 <svelte:document
   onkeydowncapture={(e) => {
-    if (!listen || !enabled || shortcutCapture.active || !clipboardRecordEventAllowed(e)) return
+    if (!enabled || shortcutCapture.active || !accepts(e)) return
     const copyKey = matchesShortcut('recordCopy', e),
       cutKey = matchesShortcut('recordCut', e),
       pasteKey = matchesShortcut('recordPaste', e),
@@ -109,7 +113,7 @@
   oncopy={(e) => eventCopy(e, 'copy')}
   oncut={(e) => eventCopy(e, 'cut')}
   onpaste={(e) => {
-    if (listen && clipboardRecordEventAllowed(e)) void paste(e)
+    if (accepts(e)) void paste(e)
   }}
 />
 {#if controls}<span class="clipboard-tools" data-record-clipboard={kind}>

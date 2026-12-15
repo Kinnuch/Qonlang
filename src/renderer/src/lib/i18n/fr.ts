@@ -620,6 +620,7 @@ export default {
       'Si plusieurs écritures sont applicables, choisissez celles à afficher pour cette phrase. Une seule écriture applicable est toujours affichée ; les choix précédents sont conservés.'
   },
   sharedFolders: {
+    allPhrases: 'Afficher toutes les expressions',
     allKinds: 'Tout',
     filterByKind: 'Filtrer par type d’entrée',
     recentDocs: 'Ouverts récemment',
