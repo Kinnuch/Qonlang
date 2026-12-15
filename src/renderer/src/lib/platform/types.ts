@@ -156,6 +156,8 @@ export interface Prefs {
   registerDisplay: 'short' | 'full'
   /** 词条卡各块的顺序（键见 LexemeCard 的 CARD_BLOCKS）；空表示用默认顺序 */
   cardOrder: string[]
+  /** 文档工具栏的本机顺序与可见性。 */
+  documentToolbar?: import('../core/documentToolbar').DocumentToolbarPrefs
   /** 词条卡里每一块的字号（块键 → px）；没设过的块用默认字号 */
   cardBlockSize: Record<string, number>
   /** 词条卡里主动隐藏的块；没有此项时默认全显，不影响录入或导出数据。 */

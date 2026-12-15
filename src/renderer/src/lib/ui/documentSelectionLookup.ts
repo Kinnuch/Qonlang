@@ -116,10 +116,14 @@ function selectionIn(node: HTMLElement): PickedText | null {
       anchor: () => sourceAnchor(field)
     }
   }
-  const preview = node.querySelector<HTMLElement>('[data-tour="docs-preview"]')
   const selection = doc.getSelection()
-  if (!preview || !selection || selection.isCollapsed || selection.rangeCount !== 1) return null
+  if (!selection || selection.isCollapsed || selection.rangeCount !== 1) return null
   const range = selection.getRangeAt(0)
+  const startNode = range.startContainer
+  const preview = (
+    startNode instanceof Element ? startNode : startNode.parentElement
+  )?.closest<HTMLElement>('[data-tour="docs-preview"], .visual-editor')
+  if (!preview || !node.contains(preview)) return null
   if (!preview.contains(range.startContainer) || !preview.contains(range.endContainer)) return null
   const common = range.commonAncestorContainer
   const element = common instanceof Element ? common : common.parentElement
@@ -142,13 +146,14 @@ function selectionIn(node: HTMLElement): PickedText | null {
   const start = before.toString().length
   const backwards =
     selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset
-  const link = element?.closest<HTMLElement>('a[data-kind][data-id]')
+  const link = element?.closest<HTMLElement>('[data-kind][data-id]')
   return {
     origin: block,
     text: block.textContent ?? '',
     start,
     end: start + value.length,
-    anchor: () => visibleAnchor(range, preview, backwards),
+    anchor: () =>
+      visibleAnchor(range, preview.closest<HTMLElement>('.visual-pane') ?? preview, backwards),
     link: link && link.textContent?.trim() === value.trim() ? link : undefined
   }
 }
@@ -164,6 +169,32 @@ export function documentSelectionLookup(
   let last: PickedText | null = null
   let resolver: WordResolver | null = null
   const doc = node.ownerDocument
+  // 嵌入词已有唯一目标，无需划词或猜测词形。普通正文仍依照划词查询设置。
+  let hovered: HTMLElement | null = null,
+    ownsHover = false
+  const clearHover = (): void => {
+    if (ownsHover) wordHover.hide(true)
+    hovered = null
+    ownsHover = false
+  }
+  const over = (event: MouseEvent): void => {
+    if (event.buttons || selecting || last || !(event.target instanceof Element)) return
+    const link = event.target.closest<HTMLElement>('[data-doc-word]')
+    if (!link || link === hovered || !link.dataset.id || !node.contains(link)) return
+    const { kind, id } = link.dataset
+    if (kind !== 'lexeme' && kind !== 'morpheme') return
+    hovered = link
+    ownsHover = true
+    const rect = link.getBoundingClientRect()
+    if (kind === 'lexeme') wordHover.show(id, rect, [], null, true)
+    else wordHover.showMorpheme(id, rect, [], null, true)
+  }
+  const out = (event: MouseEvent): void => {
+    if (!hovered || (event.relatedTarget instanceof Node && hovered.contains(event.relatedTarget)))
+      return
+    hovered = null
+    wordHover.hide()
+  }
   const close = (): void => {
     if (last) wordHover.hide(true)
     last = null
@@ -228,6 +259,7 @@ export function documentSelectionLookup(
     inCard = event.target instanceof Element && !!event.target.closest('[data-word-popover]')
     if (inCard) return
     selecting = event.target instanceof Node && node.contains(event.target)
+    clearHover()
     close()
   }
   const finish = (): void => {
@@ -246,6 +278,8 @@ export function documentSelectionLookup(
   doc.addEventListener('pointerup', finish, true)
   doc.addEventListener('pointercancel', finish, true)
   doc.addEventListener('selectionchange', queue)
+  node.addEventListener('mouseover', over)
+  node.addEventListener('mouseout', out)
   node.addEventListener('focusin', focus)
   node.addEventListener('select', queue, true)
   node.addEventListener('keyup', queue)
@@ -253,6 +287,7 @@ export function documentSelectionLookup(
   window.addEventListener('resize', scroll)
   return {
     update(next) {
+      if (ctx.docId !== next.docId || ctx.project !== next.project) clearHover()
       if (
         ctx.docId !== next.docId ||
         ctx.project !== next.project ||
@@ -268,11 +303,14 @@ export function documentSelectionLookup(
     },
     destroy() {
       cancelAnimationFrame(frame)
+      clearHover()
       close()
       doc.removeEventListener('pointerdown', down, true)
       doc.removeEventListener('pointerup', finish, true)
       doc.removeEventListener('pointercancel', finish, true)
       doc.removeEventListener('selectionchange', queue)
+      node.removeEventListener('mouseover', over)
+      node.removeEventListener('mouseout', out)
       node.removeEventListener('focusin', focus)
       node.removeEventListener('select', queue, true)
       node.removeEventListener('keyup', queue)

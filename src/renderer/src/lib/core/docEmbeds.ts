@@ -190,11 +190,18 @@ export function createDocEmbedResolver(
         if (!item) return null
         if (existingBody) return { target, text: item.text }
         const il = interlinear(project, item)
+        // 首次进入语料会自动分析。整句恰好匹配一个词条时，分析可能只重复原文和译文。
+        const sameLine = (a: string, b: string): boolean =>
+          a.trim().replace(/\s+/g, ' ') === b.trim().replace(/\s+/g, ' ')
+        const repeated =
+          sameLine(il.words.map((word) => word.morphs).join(' '), item.text) &&
+          sameLine(il.words.map((word) => word.gloss).join(' '), il.translation)
         return {
           target,
           text: item.text,
           embed: {
-            words: il.words.some((w) => w.gloss && w.gloss !== '?') ? il.words : undefined,
+            words:
+              !repeated && il.words.some((w) => w.gloss && w.gloss !== '?') ? il.words : undefined,
             lines: [
               il.translation,
               ...il.extra.map((row) => [row.label, row.text].filter(Boolean).join(' · '))

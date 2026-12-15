@@ -1330,6 +1330,10 @@ function makeAelith(): void {
   about.markdown = [
     '# 关于这个示例',
     '',
+    '在「可视化」模式选中表格中的一个单元格，再点击工具栏的「表格」图标。试着居中或合并单元格，切换到「源代码」查看对应写法。',
+    '',
+    '<table><thead><tr><th>格式</th><th>示例</th></tr></thead><tbody><tr><td>数学公式</td><td style="text-align:center"><span data-qon-formula="x^2 + y^2"></span></td></tr><tr><td>背景色</td><td><span style="background-color:#fce6a8;color:#332708">ABC</span></td></tr></tbody></table>',
+    '',
     '文档工具栏里的「嵌入」可以插入下面这样的例句。也可用上标和下标试写 x<sup>2</sup>、a<sub>1</sub>。',
     '',
     `[[qon:sentence:${p.sentences[0].id}]]`,
@@ -1960,6 +1964,10 @@ function makeTsahun(): void {
   const about = createDoc(null, '关于这个示例')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在「可视化」模式选中表格中的一个单元格，再点击工具栏的「表格」图标。试着居中或合并单元格，切换到「源代码」查看对应写法。',
+    '',
+    '<table><thead><tr><th>格式</th><th>示例</th></tr></thead><tbody><tr><td>数学公式</td><td style="text-align:center"><span data-qon-formula="x^2 + y^2"></span></td></tr><tr><td>背景色</td><td><span style="background-color:#fce6a8;color:#332708">ABC</span></td></tr></tbody></table>',
     '',
     '文档工具栏里的「嵌入」可以插入下面这样的例句。也可用上标和下标试写 x<sup>2</sup>、a<sub>1</sub>。',
     '',

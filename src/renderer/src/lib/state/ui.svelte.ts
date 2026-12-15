@@ -32,6 +32,7 @@ import {
 } from '../../../../shared/workspace'
 import type { ModuleNavigation } from '../../../../shared/module-windows'
 import { workingEditor, workingScrolls, restoreWorkingDom } from '$lib/ui/workingDom'
+import { captureDocumentPosition, type DocumentPosition } from '$lib/ui/documentPosition'
 import {
   captureHistoryLocation,
   restoreHistoryField,
@@ -105,6 +106,7 @@ export interface NavEntry {
   view: PageView | null
   scroll: number
   search: string
+  reading?: DocumentPosition
 }
 
 const sameView = (a: PageView | null | undefined, b: PageView | null | undefined): boolean =>
@@ -162,6 +164,7 @@ class UiState {
     section: Section
     view: PageView | null
     scroll: number
+    reading?: DocumentPosition
     history?: boolean
     working?: boolean
   } | null>(null)
@@ -442,6 +445,8 @@ class UiState {
     if (preferred && transfer?.benchJson !== undefined)
       this.memory[preferred]!.bench = JSON.parse(transfer.benchJson)
     this.workingHydrating = true
+    // 检视器属于整个窗口。只在打开项目时读取一次，之后切模块保留最近一次展开或收起。
+    this.inspectorOpen = state.views[preferred ?? state.section]?.inspectorOpen ?? true
     this.applyWorkingView(preferred ?? state.section, true)
     queueMicrotask(() => {
       if (generation === this.workingGeneration) this.workingHydrating = false
@@ -467,7 +472,6 @@ class UiState {
     if (view && 'lang' in view) view.lang = this.navAccess?.getLanguage() ?? null
     this.quiet()
     this.searchText = saved.search
-    this.inspectorOpen = saved.inspectorOpen
     this.restoreReq = { section, view, scroll: saved.scroll, working: true }
     this.scrolls[section] = saved.scroll
     if (remount) this.pageNonce++
@@ -546,7 +550,12 @@ class UiState {
   }
   private push(entry: NavEntry): void {
     const last = this.navHistory[this.navHistory.length - 1]
-    if (last && last.section === entry.section && sameView(last.view, entry.view)) return
+    if (entry.section === 'docs' && entry.view?.id)
+      entry.reading = captureDocumentPosition(entry.view.id)
+    if (last && last.section === entry.section && sameView(last.view, entry.view)) {
+      if (entry.reading) last.reading = entry.reading
+      return
+    }
     this.navHistory = [...this.navHistory.slice(-99), entry]
   }
   /**
@@ -594,7 +603,12 @@ class UiState {
       )
         this.navAccess.setLanguage(lang)
       this.searchText = prev.search
-      this.restoreReq = { section: prev.section, view: v, scroll: prev.scroll }
+      this.restoreReq = {
+        section: prev.section,
+        view: v,
+        scroll: prev.scroll,
+        reading: prev.reading
+      }
       if (prev.section !== this.section) {
         this.previousSection = this.section
         this.section = prev.section
@@ -602,9 +616,13 @@ class UiState {
       return
     }
   }
-  takeRestore(
-    section: Section
-  ): { view: PageView | null; scroll: number; history?: boolean; working?: boolean } | null {
+  takeRestore(section: Section): {
+    view: PageView | null
+    scroll: number
+    reading?: DocumentPosition
+    history?: boolean
+    working?: boolean
+  } | null {
     const r = this.restoreReq
     if (!r || r.section !== section) return null
     this.restoreReq = null
@@ -706,7 +724,7 @@ class UiState {
       this.navAccess.setLanguage(language)
     if (view && 'lang' in view) view.lang = language
     this.searchText = location.search
-    this.inspectorOpen = location.inspectorOpen || !!location.field
+    if (location.field?.inspector) this.inspectorOpen = true
     this.syntaxOpen = false
     this.restoreReq = { section: location.section, view, scroll: location.scroll, history: true }
     if (this.section !== location.section) {

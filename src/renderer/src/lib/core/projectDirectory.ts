@@ -1,6 +1,23 @@
 /** 目录视图的只读投影；不把整个项目的视图根混进文件夹ID。 */
-import type { Id, Project, ProjectFolder } from './model'
-import { ensureProjectFolders, projectFolders } from './projectFolders'
+import type { Id, Project, ProjectFolder, Sentence, Phrase, DocPage } from './model'
+import { ensureProjectFolders, projectFolders, type ProjectRecordKind } from './projectFolders'
+
+export type DirectoryFilter = 'all' | ProjectRecordKind
+
+/** 同一筛选用于文件、文件夹计数和大小。保留空文件夹，便于浏览和移动记录。 */
+export function directoryCollections(
+  project: Project,
+  filter: DirectoryFilter
+): (
+  readonly ['sentence', Sentence[]] | readonly ['phrase', Phrase[]] | readonly ['doc', DocPage[]]
+)[] {
+  const collections = [
+    ['sentence', project.sentences],
+    ['phrase', project.phrasebook],
+    ['doc', project.docs]
+  ] as const
+  return collections.filter(([kind]) => filter === 'all' || filter === kind)
+}
 
 export interface ProjectDirectoryFolder extends ProjectFolder {
   parentId: Id
@@ -29,7 +46,7 @@ export interface ProjectDirectoryProjection {
  */
 export function createProjectDirectoryProjection(
   project: Project,
-  { sizes = false }: { sizes?: boolean } = {}
+  { sizes = false, filter = 'all' }: { sizes?: boolean; filter?: DirectoryFilter } = {}
 ): ProjectDirectoryProjection {
   let source = project,
     folders: ProjectFolder[]
@@ -107,7 +124,7 @@ export function createProjectDirectoryProjection(
   const encoder = sizes ? new TextEncoder() : null
   let rootCount = 0,
     rootBytes = 0
-  for (const list of [source.sentences, source.phrasebook, source.docs])
+  for (const [, list] of directoryCollections(source, filter))
     for (const record of list) {
       const row = byId.get(record.folderId ?? '') ?? defaultFolder,
         bytes = encoder ? encoder.encode(JSON.stringify(record)).byteLength : 0

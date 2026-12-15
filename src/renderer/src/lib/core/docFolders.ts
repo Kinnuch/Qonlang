@@ -246,3 +246,30 @@ export function moveDocs(project: Project, ids: readonly Id[], folderId: Id): nu
     }
   return count
 }
+
+/** 最近打开只记本机工作区里的 ID，不改文档的修改时间和工程文件。 */
+export function rememberDocument(recent: readonly Id[], id: Id): Id[] {
+  return [id, ...recent.filter((key) => key !== id)].slice(0, 32)
+}
+
+/** 跨文件夹汇总当前语言和搜索范围内的文档。空串单列未标注的页面。 */
+export function documentGroups(
+  documents: readonly DocPage[],
+  recent: readonly Id[]
+): { recent: DocPage[]; tags: [string, DocPage[]][] } {
+  const byId = new Map<Id, DocPage>(),
+    byTag = new Map<string, DocPage[]>()
+  for (const doc of documents) {
+    byId.set(doc.id, doc)
+    const tags = new Set((doc.tags ?? []).map((tag) => tag.trim()).filter(Boolean))
+    if (!tags.size) tags.add('')
+    for (const tag of tags) {
+      if (!byTag.has(tag)) byTag.set(tag, [])
+      byTag.get(tag)!.push(doc)
+    }
+  }
+  return {
+    recent: recent.flatMap((key) => byId.get(key) ?? []),
+    tags: [...byTag].sort(([a], [b]) => Number(!a) - Number(!b) || a.localeCompare(b))
+  }
+}

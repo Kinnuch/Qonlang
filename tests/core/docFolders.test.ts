@@ -11,7 +11,9 @@ import {
   renameDocFolder,
   normalizeDocFolders,
   canMoveDocFolder,
-  docFolderMoveTargets
+  docFolderMoveTargets,
+  documentGroups,
+  rememberDocument
 } from '$lib/core/docFolders'
 import {
   parseProject,
@@ -42,6 +44,32 @@ function fixture() {
   project.docs.push(old, shared, foreign)
   return { project, language, other, old, shared, foreign }
 }
+describe('document shortcuts', () => {
+  it('moves a reopened document to the front, without duplicates or unbounded history', () => {
+    const previous = Array.from({ length: 32 }, (_, i) => String(i))
+    const next = rememberDocument(previous, '10')
+    expect(next.slice(0, 3)).toEqual(['10', '0', '1'])
+    expect(new Set(next).size).toBe(32)
+    expect(rememberDocument(next, 'new')).not.toContain('31')
+    expect(previous[0]).toBe('0')
+  })
+  it('groups visible pages by each tag, skips stale visits and keeps unlabeled pages', () => {
+    const { old, shared, foreign } = fixture()
+    old.tags = ['A', ' B ', 'B']
+    shared.tags = [' ', '']
+    foreign.tags = ['C']
+    const before = JSON.stringify([old, shared])
+    const groups = documentGroups([old, shared], ['deleted', shared.id, foreign.id, old.id])
+    expect(groups.recent).toEqual([shared, old])
+    expect(groups.tags).toEqual([
+      ['A', [old]],
+      ['B', [old]],
+      ['', [shared]]
+    ])
+    expect(JSON.stringify([old, shared])).toBe(before)
+  })
+})
+
 describe('document folders and legacy contents', () => {
   it('old and orphan documents stay in Default without changing original records', () => {
     const { project, language, old } = fixture()

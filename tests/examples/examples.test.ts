@@ -62,6 +62,12 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(intro.markdown).toContain(`[[qon:sentence:${project.sentences[0].id}]]`)
       expect(intro.markdown).toContain('x<sup>2</sup>')
       expect(intro.markdown).toContain('a<sub>1</sub>')
+      const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
+      for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
+        expect(body).toContain('<table>')
+        expect(body).toContain('data-qon-formula="x^2 + y^2"')
+        expect(body).toContain('background-color:')
+      }
     }
   })
 

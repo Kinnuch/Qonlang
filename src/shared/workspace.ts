@@ -147,6 +147,8 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'folderId',
     'folderView',
     'directoryRoot',
+    'directoryFilter',
+    'directoryCollapsed',
     'sidebarOpen',
     'exportFormat',
     'templateId'
@@ -158,15 +160,22 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'folderId',
     'folderView',
     'directoryRoot',
+    'directoryFilter',
+    'directoryCollapsed',
     'sidebarOpen'
   ],
   docs: [
+    'recentDocs',
+    'expandedDocGroups',
+    'editorMode',
     'lang',
     'selectedId',
     'view',
     'folderId',
     'folderView',
     'directoryRoot',
+    'directoryFilter',
+    'directoryCollapsed',
     'sidebarOpen',
     'editorPositions'
   ],

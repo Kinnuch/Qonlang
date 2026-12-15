@@ -22,6 +22,12 @@ export interface MdLink {
 }
 
 export interface MdOptions {
+  /** 仅项目文档可解析受限的富文本，手册仍沿用原有的 Markdown 排版。 */
+  rich?: (html: string) => string
+  visual?: boolean
+  sourceTags?: string[]
+  keepSource?: boolean
+
   /** 渲染带 {#id} 后缀的手册标题时，为锚点指定前缀。 */
   headingPrefix?: string
   /** 解析 `[[…]]` 里面那一截（含 `|显示文字`）；不给就一律画成「没找到」 */
@@ -61,16 +67,28 @@ export function embedAttributes(reference: string, opts: MdOptions): string {
   if (!reference.startsWith('qon:')) return ''
   const link = opts.resolve?.(reference, true)
   if (!link?.target) return ''
-  return targetAttributes(link.target) + ' role="link" tabindex="0"'
+  return targetAttributes(link.target, true) + ' role="link" tabindex="0"'
 }
 
-function targetAttributes(target: NonNullable<MdLink['target']>): string {
+function targetAttributes(target: NonNullable<MdLink['target']>, embedded = false): string {
   const sub = target.sub ? ` data-sub="${attr(target.sub)}"` : ''
-  return ` data-kind="${attr(target.kind)}" data-id="${attr(target.id)}"${sub}`
+  const hover =
+    embedded && (target.kind === 'lexeme' || target.kind === 'morpheme') ? ' data-doc-word' : ''
+  return ` data-kind="${attr(target.kind)}" data-id="${attr(target.id)}"${sub}${hover}`
 }
 
 /** 嵌入可位于段落或表格单元里，采用行内元素，避免浏览器重组外层段落。 */
 function projectLink(inner: string, opts: MdOptions): string {
+  if (opts.visual) {
+    const body = projectLink(inner, { ...opts, visual: false })
+    return (
+      '<span contenteditable="false" data-doc-token="' +
+      attr('[[' + inner + ']]') +
+      '">' +
+      body +
+      '</span>'
+    )
+  }
   const [name, ...labels] = inner.split('|')
   const label = labels.join('|')
   const link = opts.resolve?.(inner) ?? { text: name.trim() }
@@ -78,7 +96,7 @@ function projectLink(inner: string, opts: MdOptions): string {
   const cls = 'wl' + (link.data ? ' data' : '')
   const title = link.title ? ` title="${attr(link.title)}"` : ''
   if (!link.target) return `<span class="${cls} missing"${title}>${txt}</span>`
-  const attrs = targetAttributes(link.target)
+  const attrs = targetAttributes(link.target, name.startsWith('qon:'))
   const embed = !label && link.embed
   if (!embed) return `<a class="${cls}"${attrs}${title} href="#">${txt}</a>`
   const caption = embed.caption ? `<span class="qe-caption">${esc(embed.caption)}</span>` : ''
@@ -132,7 +150,22 @@ function inline(text: string, opts: MdOptions): string {
   // 先保护代码和已转义的项目内容，避免其 *、~、方括号被后续格式规则二次解释。
   const protectedParts: string[] = []
   const protect = (html: string): string => '\0' + (protectedParts.push(html) - 1) + '\0'
-  let s = esc(text.replaceAll('\0', '�')).replace(
+  let s = text.replaceAll('\0', '�')
+  // 代码、图片和公式的属性里可能有 Markdown 符号。富文本只识别工具栏使用的格式。
+  if (opts.rich) {
+    const rich = opts.rich
+    s = s.replace(
+      /`[^`]+`|<a\s[^>\n]*>.*?<\/a>|<img\s[^>\n]*>|<span data-qon-formula="[^"\n]*"><\/span>|<span style="[^"\n]*">|<\/?span>|<br\s*\/?>|<\/?(?:b|i|em|strong|u|s|del)>/gi,
+      (part) => {
+        if (part.startsWith('`')) return protect('<code>' + esc(part.slice(1, -1)) + '</code>')
+        if (/^<span style=/i.test(part))
+          return protect(rich(part + '</span>').replace(/<\/span>$/, ''))
+        if (/^<a\s|^<img|^<span data-/i.test(part)) return protect(rich(part))
+        return protect(part.toLowerCase())
+      }
+    )
+  }
+  s = esc(s).replace(
     /`([^`]+)`|\[\[([^\]\n]+)\]\]/g,
     (_m, code: string | undefined, inner: string) =>
       protect(code === undefined ? projectLink(unesc(inner), opts) : '<code>' + code + '</code>')
@@ -216,11 +249,22 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
       continue
     }
     flushTable()
-    const h = /^(#{1,5})\s+(.*)$/.exec(line)
+    if (
+      opts.rich &&
+      /^\s*<(?:table|pre|div|blockquote|ul|ol|p|h[1-6])\b[^>]*>.*<\/(?:table|pre|div|blockquote|ul|ol|p|h[1-6])>\s*$/i.test(
+        line
+      )
+    ) {
+      closeList()
+      flushQuote()
+      out.push(opts.rich(line))
+      continue
+    }
+    const h = (opts.rich ? /^(#{1,6})\s+(.*)$/ : /^(#{1,5})\s+(.*)$/).exec(line)
     if (h) {
       closeList()
       flushQuote()
-      const lv = h[1].length + 1
+      const lv = h[1].length + (opts.rich ? 0 : 1)
       const named =
         opts.headingPrefix === undefined ? null : /^(.*?)\s*\{#([\w-]+)\}\s*$/.exec(h[2])
       const anchor = named ? ' id="' + attr(opts.headingPrefix + named[2]) + '"' : ''

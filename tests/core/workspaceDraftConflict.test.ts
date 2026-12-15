@@ -19,7 +19,18 @@ async function probe(): Promise<Record<string, unknown>> {
     const same=ui.acceptModuleView('corpus',source(a),{activate:false}),emptySource=ui.acceptModuleView('corpus',source(null),{activate:false}),invalid=ui.acceptModuleView('corpus',{position,benchJson:'{bad'},{activate:false});
     ui.memory.corpus={bench:null};const dockIntoEmpty=ui.moduleDraftConflict('corpus',source(b)),cacheIntoEmpty=ui.moduleDraftConflict('corpus',source(b),true),rejectedEmpty=ui.acceptModuleView('corpus',source(b),{activate:false});
     ui.section='lexicon';b.saved.picks={constructor:'entry-a'};Object.defineProperty(b.saved.picks,'__proto__',{value:'entry-b',enumerable:true});const cached=ui.acceptModuleView('corpus',source(b),{activate:false}),picks=ui.memory.corpus.bench.saved.picks;
-    return{conflict,rejected,kept,same,emptySource,invalid,dockIntoEmpty,cacheIntoEmpty,rejectedEmpty,cached,prototypeIdsPreserved:Object.hasOwn(picks,'constructor')&&Object.hasOwn(picks,'__proto__')&&picks.constructor==='entry-a'&&picks.__proto__==='entry-b'};}
+    const inspector=[];
+    ui.workingViews.docs={...position,inspectorOpen:true};
+    ui.workingViews.lexicon={...position,inspectorOpen:false};
+    ui.inspectorOpen=false;
+    ui.go('docs');inspector.push(ui.inspectorOpen);
+    ui.inspectorOpen=true;
+    ui.go('lexicon');inspector.push(ui.inspectorOpen);
+    ui.acceptModuleView('docs',{position:{...position,inspectorOpen:false}});inspector.push(ui.inspectorOpen);
+    ui.inspectorOpen=false;
+    ui.restoreHistoryLocation({...position,section:'lexicon'});inspector.push(ui.inspectorOpen);
+    ui.restoreHistoryLocation({...position,section:'lexicon',field:{selector:'#lx-lemma',group:null,inspector:true}});inspector.push(ui.inspectorOpen);
+    return{inspector,conflict,rejected,kept,same,emptySource,invalid,dockIntoEmpty,cacheIntoEmpty,rejectedEmpty,cached,prototypeIdsPreserved:Object.hasOwn(picks,'constructor')&&Object.hasOwn(picks,'__proto__')&&picks.constructor==='entry-a'&&picks.__proto__==='entry-b'};}
   `,
       resolveDir: root,
       loader: 'js'
@@ -58,7 +69,11 @@ async function probe(): Promise<Record<string, unknown>> {
   )
   return module.run()
 }
-describe('主窗当前模块的工作台草稿关闭缓存', () => {
+describe('主窗模块与工作台位置', () => {
+  it('切换模块和回嵌不恢复旧的检视器状态，撤销定位到检视器字段时才展开', async () => {
+    const r = await probe()
+    expect(r.inspector).toEqual([false, true, true, false, true])
+  })
   it('不同A/B草稿不成功回执后丢B；相同或来源空可保持主窗', async () => {
     const r = await probe()
     expect(r).toMatchObject({

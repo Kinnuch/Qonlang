@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.0-beta.1 · Local test build
+
+- Switch between Visual and Source while editing Markdown or HTML. Split view shows the preview alongside the editor. Toolbar commands act on the selection or caret and keep the document in place.
+- Choose from six heading levels, lists, code blocks, fonts, sizes, text and background colors, pictures and math formulas. The link icon inserts project and web links. Reorder or hide buttons in Theme → Document toolbar.
+- Draw a table on the grid or enter its dimensions. Header rows and borders start enabled. Align text, add or remove rows and columns, and merge or split cells.
+- Back restores the reading position after a visit to the lexicon or corpus. Hover over embedded entries and morphemes to inspect them. Sentence cards omit redundant text and translation rows.
+- All modules share the inspector’s open or closed state. Custom CSS uses the same form layout as other page properties.
+- Browse folders in the inspector without losing the current document. The sidebar shows page tags and groups pages by recent visits or tag. Shared folders can show everything or just sentences, phrases or documents.
+
 ## 1.2.4-beta.3 · Local test build
 
 - The start page reserves space for every row of footer buttons, including when a side panel is open. Recent projects and games scroll independently on short windows.

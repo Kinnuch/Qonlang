@@ -6,7 +6,7 @@ import {
   createProject,
   createSentence
 } from '$lib/core/factory'
-import { createProjectDirectoryProjection } from '$lib/core/projectDirectory'
+import { createProjectDirectoryProjection, directoryCollections } from '$lib/core/projectDirectory'
 
 function fixture() {
   const project = createProject({
@@ -52,6 +52,30 @@ function fixture() {
 }
 
 describe('shared project directory projection', () => {
+  it('filters records and nested folder totals by type without removing folder destinations', () => {
+    const { project, pLeaf, pDefault } = fixture()
+    for (const [filter, total, childCount, defaultCount] of [
+      ['all', 8, 4, 3],
+      ['sentence', 3, 2, 1],
+      ['phrase', 2, 1, 1],
+      ['doc', 3, 1, 1]
+    ] as const) {
+      const result = createProjectDirectoryProjection(project, { filter, sizes: true })
+      expect(result.rootCount).toBe(total)
+      expect(result.byId.get('a')?.count).toBe(childCount)
+      expect(result.byId.get('')?.count).toBe(defaultCount)
+      expect(result.rows).toHaveLength(6)
+      expect(
+        directoryCollections(project, filter).flatMap(([, list]) => list.map((d) => d.id))
+      ).toHaveLength(total)
+      if (filter === 'phrase') {
+        expect(result.rootBytes).toBe(
+          new TextEncoder().encode(JSON.stringify(pLeaf) + JSON.stringify(pDefault)).length
+        )
+        expect(result.byId.get('b')?.bytes).toBe(0)
+      }
+    }
+  })
   it('uses stable pre-order and counts direct plus descendant records of every kind and language', () => {
     const { project } = fixture(),
       before = JSON.stringify(project),

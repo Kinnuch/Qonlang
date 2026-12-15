@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DocumentToolbarSettings from '$lib/ui/DocumentToolbarSettings.svelte'
   import ScriptText from '$lib/ui/ScriptText.svelte'
   import { matchQuery, parseQuery } from '$lib/core/query'
   import { rangeFill } from '$lib/ui/rangeFill'
@@ -1079,6 +1080,17 @@
         <button class="btn ghost sm self-start" onclick={resetCard}
           ><RotateCcw size={13} />{t('skin.cardReset')}</button
         >
+      {/if}
+    </section>
+
+    <section data-tour="skin-doc-toolbar">
+      <SectionHead
+        id="skin.documentToolbar"
+        title={t('docs.tools.layout')}
+        tip={t('docs.tools.layoutHint')}
+      />
+      {#if !sectionCollapsed('skin.documentToolbar')}
+        <DocumentToolbarSettings />
       {/if}
     </section>
 

@@ -3,7 +3,13 @@
   import { readDocumentFiles, documentDestination } from '$lib/core/documentImport'
   import { pageStyles, documentFontStyles } from '$lib/core/documentStyles'
   import DocumentImportPreview from '$lib/ui/DocumentImportPreview.svelte'
-  import { Superscript, Subscript } from '@lucide/svelte'
+  import { CodeXml, TextCursorInput } from '@lucide/svelte'
+  import { applyEdit, type ScriptEdit } from '$lib/ui/documentScriptTyping'
+  import DocumentToolbar from '$lib/ui/DocumentToolbar.svelte'
+  import { VisualEditor, type VisualOptions, type VisualPosition } from '$lib/ui/documentVisual'
+  import { sourceEdit, sourceTable, type InsertCommand } from '$lib/ui/documentSource'
+  import { readDocumentImage, MAX_DOCUMENT_IMAGE } from '$lib/core/documentMedia'
+  import type { DocumentTool } from '$lib/core/documentToolbar'
   import { scriptTyping, type ScriptPosition } from '$lib/ui/documentScriptTyping'
   import { deletable } from '$lib/ui/deletable'
   import type { PageView } from '$lib/state/ui.svelte'
@@ -16,7 +22,6 @@
   import { matchesShortcut } from '$lib/state/shortcuts.svelte'
   import { t } from '$lib/i18n/index.svelte'
   import { createDoc, now } from '$lib/core/factory'
-  import { PanelsTopLeft } from '@lucide/svelte'
   import { createDocEmbedResolver, parseDocEmbed } from '$lib/core/docEmbeds'
   import type { MdLink } from '$lib/core/markdown'
   import {
@@ -28,6 +33,7 @@
   } from '$lib/core/documentFormat'
   import { tick } from 'svelte'
   import { documentSelectionLookup } from '$lib/ui/documentSelectionLookup'
+  import { restoreDocumentPosition } from '$lib/ui/documentPosition'
   import { flashOn } from '$lib/ui/flash'
   import { hasSentenceTextMention } from '$lib/core/docReferences'
   import { docLink, DOC_LINK_TARGET, type DocLinkKind } from '$lib/core/docLinks'
@@ -36,13 +42,17 @@
   import { DOC_PAGE_DRAG } from '$lib/ui/DocFolders.svelte'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import ProjectDirectory from '$lib/ui/ProjectDirectory.svelte'
+  import DocumentGroups from '$lib/ui/DocumentGroups.svelte'
+  import { Folder } from '@lucide/svelte'
+  import { untrack } from 'svelte'
+  import { rememberDocument } from '$lib/core/docFolders'
   import { copyProjectRecords, pasteProjectRecords } from '$lib/state/recordClipboard.svelte'
   import Portal from '$lib/ui/Portal.svelte'
   import TagInput from '$lib/ui/TagInput.svelte'
   import Hint from '$lib/ui/Hint.svelte'
   import HelpDot from '$lib/ui/HelpDot.svelte'
   import DocLinkPicker from '$lib/ui/DocLinkPicker.svelte'
-  import { Plus, Trash2, Upload, Eye, Pencil, Columns2, FileText, Link } from '@lucide/svelte'
+  import { Plus, Trash2, Upload, Eye, Pencil, Columns2, FileText } from '@lucide/svelte'
   import GuideLink from '$lib/ui/GuideLink.svelte'
 
   let { inspectorTitle = $bindable('') }: { inspectorTitle?: string } = $props()
@@ -58,6 +68,9 @@
     folderView: boolean
     directoryRoot: boolean
     sidebarOpen: boolean
+    recentDocs: Id[]
+    editorMode: 'visual' | 'source'
+    visualPositions: Map<Id, VisualPosition>
     editorPositions: Map<
       string,
       {
@@ -146,6 +159,7 @@
     memo.lang === projectState.currentLanguageId ? (memo.selectedId ?? null) : null
   )
   // 打开文档页默认看预览；新建文档时自动切到编辑
+  let editorMode = $state<'visual' | 'source'>(memo.editorMode ?? 'visual')
   let view = $state<'edit' | 'split' | 'preview'>(memo.view ?? 'preview')
   let folderId = $state<Id>(memo.folderId ?? '')
   let folderView = $state(memo.folderView ?? false)
@@ -157,18 +171,31 @@
   const folderOf = (doc: Pick<DocPage, 'folderId'>): Id =>
     doc.folderId && folderIds.has(doc.folderId) ? doc.folderId : ''
 
-  const list = $derived.by(() => {
+  const matchingDocs = $derived.by(() => {
     const pq = parseQuery(ui.search, SEARCH_FIELDS.docs)
     return project.docs.filter(
       (d) =>
-        (ui.search.trim() || folderOf(d) === folderId) &&
         (!langId || d.languageId === langId || d.languageId === null) &&
         matchQuery(pq, (f) =>
           f === 'title' ? [d.title] : f === 'body' ? [d.markdown] : [d.title, d.markdown]
         )
     )
   })
+  const list = $derived(
+    ui.search.trim() ? matchingDocs : matchingDocs.filter((d) => folderOf(d) === folderId)
+  )
   const selected = $derived(project.docs.find((d) => d.id === selectedId) ?? null)
+  let recentDocs = $state.raw<Id[]>(Array.isArray(memo.recentDocs) ? memo.recentDocs : [])
+  $effect(() => {
+    const id = selected?.id
+    if (!id) return
+    untrack(() => {
+      if (recentDocs[0] === id) return
+      recentDocs = rememberDocument(recentDocs, id)
+      memo.recentDocs = recentDocs
+      ui.saveWorkingStateSoon()
+    })
+  })
   const allDocTags = $derived([...new Set(project.docs.flatMap((doc) => doc.tags ?? []))].sort())
   $effect(() => {
     if (!validDocFolder(project, folderId)) folderId = ''
@@ -187,18 +214,24 @@
     folderView = false
     directoryRoot = false
     ui.search = ''
-    if (selected && folderOf(selected) !== id) selectedId = null
+    sidebarOpen = true
   }
-  function browseFolder(id: Id): void {
-    openFolder(id)
-    selectedId = null
+  // 浏览其他目录时保留正文、选区和滚动位置。只有打开具体记录才更换页面。
+  function browseFolder(id: Id, root = false): void {
+    if (!validDocFolder(project, id)) return
+    folderId = id
+    directoryRoot = root
     folderView = true
+    ui.search = ''
+    ui.syntaxOpen = false
+    ui.inspectorOpen = true
+    resetInspectorScroll()
   }
   function browseRoot(): void {
-    openFolder('')
-    selectedId = null
-    folderView = true
-    directoryRoot = true
+    browseFolder('', true)
+  }
+  function resetInspectorScroll(): void {
+    void tick().then(() => document.getElementById('inspector-slot')?.scrollTo(0, 0))
   }
   /** `[[…]]`：找得到就画成能点的链接，找不到画成「没找到」的样子，悬浮说清楚缺的是哪一类 */
   const resolveEmbed = $derived.by(() => {
@@ -256,9 +289,9 @@
   $effect(() => {
     inspectorTitle = importBatch
       ? t('docs.importPages')
-      : selected
-        ? t('docs.page')
-        : t('docs.title')
+      : showDirectory
+        ? t('sharedFolders.view')
+        : t('docs.page')
   })
   $effect(() => {
     const id = ui.takePending('doc')
@@ -312,6 +345,7 @@
       lang: projectState.currentLanguageId,
       id: selectedId,
       docView: view,
+      docEditor: editorMode,
       docFolder: folderId,
       root: directoryRoot ? '1' : '',
       folders: folderView ? '1' : ''
@@ -324,18 +358,22 @@
     selectedId = v.id ?? null
     directoryRoot = v.root === '1'
     folderView = v.folders === '1'
-    folderId = selectedId
-      ? docFolderOf(
-          project,
-          project.docs.find((doc) => doc.id === selectedId) ?? ({ folderId: undefined } as DocPage)
-        )
-      : (v.docFolder ?? '')
+    folderId = v.docFolder ?? (selected ? docFolderOf(project, selected) : '')
     if (v.docView === 'edit' || v.docView === 'split' || v.docView === 'preview') view = v.docView
+    if (v.docEditor === 'source' || v.docEditor === 'visual') editorMode = v.docEditor
+    const { reading } = r
+    if (reading && v.id) {
+      const id = v.id
+      void tick().then(() => {
+        if (selectedId === id && ui.section === 'docs') restoreDocumentPosition(id, reading)
+      })
+    }
   })
   $effect(() => {
     Object.assign(memo, {
       lang: projectState.currentLanguageId,
       selectedId,
+      editorMode,
       view,
       folderId,
       folderView,
@@ -367,8 +405,8 @@
     owner: Project
     folder: Id
   } | null>(null)
+  const showDirectory = $derived(!importBatch && (folderView || !selected))
   let reading = $state(false)
-  let cssMode = $state(false)
   const customStyle = $derived(pageStyles(selected?.css))
   const fontSheet = $derived(documentFontStyles(project.settings.documentFonts))
   $effect(() => {
@@ -382,7 +420,7 @@
     return () => style.remove()
   })
   $effect(() => {
-    if (!selected || view === 'edit' || !customStyle.css) return
+    if (!selected || (view === 'edit' && editorMode === 'source') || !customStyle.css) return
     const style = document.createElement('style')
     style.textContent = customStyle.css
     document.head.appendChild(style)
@@ -615,18 +653,137 @@
   )
   let pickerOpen = $state(false)
   let embedding = $state(false)
-  function insertAtCursor(text: string, selectStart = text.length, selectEnd = selectStart): void {
-    if (projectState.readOnly) return
-    const ta = document.getElementById('doc-md') as HTMLTextAreaElement | null
-    if (!ta || !selected) return
-    const s = ta.selectionStart
-    const e = ta.selectionEnd
-    selected.markdown = selected.markdown.slice(0, s) + text + selected.markdown.slice(e)
-    touch(selected)
-    queueMicrotask(() => {
-      ta.focus()
-      ta.setSelectionRange(s + selectStart, s + selectEnd)
-    })
+  const visualPositions = (memo.visualPositions ??= new Map<Id, VisualPosition>())
+  let visual: VisualEditor | undefined
+  let active = $state<DocumentTool[]>([])
+  let inTable = $state(false)
+  let field: HTMLTextAreaElement | undefined = $state()
+  let bookmark: {
+    id: Id
+    value: string
+    start: number
+    end: number
+    top: number
+    left: number
+  } | null = null
+
+  function visualInput(
+    node: HTMLElement,
+    options: VisualOptions
+  ): { update: (next: VisualOptions) => void; destroy: () => void } {
+    active = []
+    inTable = false
+    const editor = new VisualEditor(node, options)
+    visual = editor
+    return {
+      update: (next) => editor.update(next),
+      destroy: () => {
+        editor.destroy()
+        if (visual === editor) visual = undefined
+      }
+    }
+  }
+  function visualKey(event: KeyboardEvent): void {
+    if (projectState.readOnly || event.defaultPrevented) return
+    if (
+      matchesShortcut('docInsertInternalLink', event) ||
+      matchesShortcut('docInsertLink', event)
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      rememberSelection()
+      void command({ kind: 'link' })
+    }
+  }
+  function checkTable(): void {
+    if (field) inTable = !!sourceTable(field.value, field.selectionStart)
+  }
+  function rememberSelection(): void {
+    if (editorMode === 'visual') {
+      visual?.remember()
+      return
+    }
+    if (!field || !selected) return
+    checkTable()
+    bookmark = {
+      id: selected.id,
+      value: field.value,
+      start: field.selectionStart,
+      end: field.selectionEnd,
+      top: field.scrollTop,
+      left: field.scrollLeft
+    }
+  }
+  function sourceCommand(edit: ScriptEdit | null, script?: ScriptPosition): void {
+    const ta = field
+    if (!ta || !selected || projectState.readOnly) return
+    const pos = bookmark?.id === selected.id && bookmark.value === ta.value ? bookmark : null
+    bookmark = null
+    const top = pos?.top ?? ta.scrollTop,
+      left = pos?.left ?? ta.scrollLeft
+    ta.focus({ preventScroll: true })
+    if (pos) ta.setSelectionRange(pos.start, pos.end)
+    if (script) toggleScript(script)
+    else if (edit) applyEdit(ta, edit)
+    ta.scrollTop = top
+    ta.scrollLeft = left
+    checkTable()
+  }
+  async function command(item: InsertCommand): Promise<void> {
+    const doc = selected,
+      mode = editorMode
+    if (!doc || projectState.readOnly || view === 'preview') return
+    if (item.kind === 'link' || item.kind === 'embed') {
+      embedding = item.kind === 'embed'
+      pickerOpen = true
+      return
+    }
+    if (item.kind === 'image') {
+      const file = item.file
+      if (file.size > MAX_DOCUMENT_IMAGE) {
+        ui.toast(t('docs.imageLimit'), { kind: 'error' })
+        return
+      }
+      const url = await readDocumentImage(file)
+      if (selected !== doc || editorMode !== mode || projectState.readOnly || (!visual && !field))
+        return
+      if (!url) {
+        ui.toast(t('docs.tools.imageError'), { kind: 'error' })
+        return
+      }
+      item = {
+        kind: 'insert',
+        value: '<img src="' + url + '" alt="' + escapeDocumentText(file.name) + '">'
+      }
+    }
+    if (mode === 'visual') {
+      if (visual?.execute(item) === false && item.kind === 'tableEdit')
+        ui.toast(t('docs.tools.tableError'))
+    } else if (field) {
+      if (item.kind === 'sup' || item.kind === 'sub') {
+        sourceCommand(null, item.kind)
+        return
+      }
+      const pos = bookmark?.id === doc.id && bookmark.value === field.value ? bookmark : null
+      const edit = sourceEdit(
+        field.value,
+        pos?.start ?? field.selectionStart,
+        pos?.end ?? field.selectionEnd,
+        documentFormat(doc) === 'html',
+        item
+      )
+      if (!edit && item.kind === 'tableEdit') ui.toast(t('docs.tools.tableError'))
+      sourceCommand(edit)
+    }
+  }
+  function editMode(mode: 'visual' | 'source'): void {
+    if (editorMode !== mode) {
+      active = []
+      inTable = false
+      bookmark = null
+    }
+    editorMode = mode
+    if (view === 'preview') view = 'edit'
   }
   function onSourceKey(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }): void {
     if (!selected || event.defaultPrevented || event.isComposing || pickerOpen) return
@@ -646,6 +803,7 @@
       else if (/^https?:\/\//i.test(anchor.href)) void platform.openExternal(anchor.href)
       else return
     } else if (!projectState.readOnly && matchesShortcut('docInsertInternalLink', event)) {
+      rememberSelection()
       pickerOpen = true
     } else if (!projectState.readOnly && matchesShortcut('docInsertLink', event)) {
       const label =
@@ -655,7 +813,15 @@
         ? '<a href="https://">' + escapeDocumentText(label) + '</a>'
         : '[' + label + '](https://)'
       const start = html ? '<a href="'.length : label.length + 3
-      insertAtCursor(link, start, start + 'https://'.length)
+      rememberSelection()
+      const at = field.selectionStart
+      sourceCommand({
+        from: at,
+        to: field.selectionEnd,
+        text: link,
+        start: at + start,
+        end: at + start + 'https://'.length
+      })
     } else return
     event.preventDefault()
     event.stopPropagation()
@@ -667,7 +833,22 @@
     <h1>{t('docs.title')}</h1>
     <GuideLink section="docs" />
     <span class="grow"></span>
-    {#if selected && !folderView}
+    {#if selected}
+      <div class="seg" data-doc-modes>
+        <button
+          data-doc-mode="visual"
+          class:active={editorMode === 'visual'}
+          aria-pressed={editorMode === 'visual'}
+          onclick={() => editMode('visual')}
+          ><TextCursorInput size={14} />{t('docs.visualEditor')}</button
+        >
+        <button
+          data-doc-mode="source"
+          class:active={editorMode === 'source'}
+          aria-pressed={editorMode === 'source'}
+          onclick={() => editMode('source')}><CodeXml size={14} />{t('docs.sourceEditor')}</button
+        >
+      </div>
       <div class="seg" data-tour="docs-views">
         <button class:active={view === 'edit'} onclick={() => (view = 'edit')}
           ><Pencil size={14} />{t('docs.edit')}</button
@@ -713,7 +894,7 @@
     onopen={openFolder}
   />
   <Hint id="docs" text={t('docs.hint')} />
-  {#if !folderView}<RecordClipboardTools
+  {#if !showDirectory || !ui.inspectorOpen || ui.syntaxOpen}<RecordClipboardTools
       controls={false}
       {project}
       kind="doc"
@@ -732,6 +913,7 @@
         data-page-sidebar="docs"
         data-tour="docs-list"
       >
+        <DocumentGroups documents={matchingDocs} recent={recentDocs} {selectedId} onpick={pick} />
         <ProjectDirectory
           kind="doc"
           currentId={folderId}
@@ -788,24 +970,16 @@
                 title={folderPaths.get(folderOf(d)) ?? 'Default'}
                 >{folderPaths.get(folderOf(d)) ?? 'Default'}</span
               >{/if}
-            {#if d.languageId}<span class="tiny muted"
-                >{project.languages.find((l) => l.id === d.languageId)?.abbr || ''}</span
-              >{/if}
+            {#if d.tags?.length}
+              <span class="tiny muted ellip doc-tags" title={d.tags.join(', ')}
+                >{d.tags.join(', ')}</span
+              >
+            {/if}
           </button>
         {/each}
         {#if list.length === 0}<p class="small muted">{t('docs.empty')}</p>{/if}
       </aside>{/if}
-    {#if folderView}<div class="directory-scroll">
-        <ProjectDirectory
-          kind="doc"
-          hideNavigation
-          currentId={folderId}
-          rootView={directoryRoot}
-          onroot={browseRoot}
-          onopen={openFolder}
-          onbrowse={browseFolder}
-        />
-      </div>{:else if selected}
+    {#if selected}
       {@const d = selected}
       <div
         class="editor"
@@ -824,66 +998,78 @@
       >
         {#if view !== 'preview'}
           <div class="pane">
-            <div class="row toolbar" data-tour="docs-toolbar">
-              {#each documentFormat(d) === 'html' ? [['<strong>', '</strong>', 'B'], ['<em>', '</em>', 'I'], ['<h2>', '</h2>', 'H'], ['<ul><li>', '</li></ul>', '•'], ['<table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table>', '', '⊞'], ['<pre><code>', '</code></pre>', '</>']] : [['**', '**', 'B'], ['*', '*', 'I'], ['## ', '', 'H'], ['- ', '', '•'], ['| a | b |\n| --- | --- |\n| 1 | 2 |', '', '⊞'], ['```\n', '\n```', '</>']] as [a, b, label] (label)}
-                <button
-                  class="btn ghost sm mono"
-                  title={label}
-                  onclick={() => insertAtCursor(a + b)}>{label}</button
-                >
-              {/each}
-              {#each ['sup', 'sub'] as kind (kind)}
-                {@const label = kind === 'sup' ? t('docs.superscript') : t('docs.subscript')}
-                <button
-                  class="btn ghost sm script-toggle"
-                  data-doc-script={kind}
-                  title={label}
-                  aria-label={label}
-                  aria-pressed={scriptPosition === kind}
-                  disabled={projectState.readOnly}
-                  onmousedown={(event) => event.preventDefault()}
-                  onclick={() => toggleScript(kind === 'sup' ? 'sup' : 'sub')}
-                >
-                  {#if kind === 'sup'}<Superscript size={16} />{:else}<Subscript size={16} />{/if}
-                </button>
-              {/each}
-              <button
-                class="btn ghost sm"
-                title={t('docs.insertLink')}
-                onclick={() => (pickerOpen = true)}><Link size={14} />{t('docs.insertLink')}</button
+            {#key d.id}
+              <DocumentToolbar
+                {inTable}
+                activeScript={scriptPosition}
+                {active}
+                onprepare={rememberSelection}
+                oncommand={(item) => void command(item)}
+              />
+            {/key}
+            {#if editorMode === 'visual'}
+              <div
+                class="preview md-body visual-pane"
+                data-working-scroll="docs-visual"
+                data-reader-id={d.id}
               >
-              <HelpDot tip={t('docs.linkHelp')} />
-              <button
-                class="btn ghost sm"
-                data-doc-embed
-                disabled={projectState.readOnly}
-                title={t('docs.embed')}
-                onclick={() => {
-                  embedding = true
-                  pickerOpen = true
-                }}><PanelsTopLeft size={14} />{t('docs.embed')}</button
-              >
-            </div>
-            <textarea
-              id="doc-md"
-              use:docEditor={d.id}
-              use:scriptInput={d.id}
-              class="textarea md"
-              bind:value={d.markdown}
-              readonly={projectState.readOnly}
-              oninput={() => touch(d)}
-              onkeydown={onSourceKey}
-              data-document-source={documentFormat(d)}
-              placeholder={t(
-                documentFormat(d) === 'html' ? 'docs.htmlPlaceholder' : 'docs.placeholder'
-              )}
-            ></textarea>
+                <div
+                  class="visual-editor"
+                  data-doc-content
+                  data-doc-visual
+                  contenteditable={!projectState.readOnly}
+                  role="textbox"
+                  tabindex="0"
+                  aria-multiline="true"
+                  aria-readonly={projectState.readOnly}
+                  aria-label={t('docs.visualEditor')}
+                  use:visualInput={{
+                    positions: visualPositions,
+                    page: d,
+                    markdown: d.markdown,
+                    format: documentFormat(d),
+                    resolve: resolveLink,
+                    change: (text) => {
+                      if (!projectState.readOnly && selected === d) {
+                        d.markdown = text
+                        touch(d)
+                      }
+                    },
+                    selection: (tools, table) => {
+                      active = tools
+                      inTable = table
+                    },
+                    key: visualKey
+                  }}
+                ></div>
+              </div>
+            {:else}
+              <textarea
+                id="doc-md"
+                bind:this={field}
+                onselect={checkTable}
+                onkeyup={checkTable}
+                onpointerup={checkTable}
+                use:docEditor={d.id}
+                use:scriptInput={d.id}
+                class="textarea md"
+                bind:value={d.markdown}
+                readonly={projectState.readOnly}
+                oninput={() => touch(d)}
+                onkeydown={onSourceKey}
+                data-document-source={documentFormat(d)}
+                placeholder={t(
+                  documentFormat(d) === 'html' ? 'docs.htmlPlaceholder' : 'docs.placeholder'
+                )}
+              ></textarea>
+            {/if}
           </div>
         {/if}
         {#if view !== 'edit'}
           <div
             class="pane preview md-body"
             data-working-scroll="docs-preview"
+            data-reader-id={d.id}
             data-tour="docs-preview"
             role="presentation"
             onclick={(e) => {
@@ -938,12 +1124,37 @@
   <DocLinkPicker
     embed={embedding}
     languageId={selected.languageId ?? langId}
-    onpick={(text) => insertAtCursor(text)}
+    onpick={(text) => void command({ kind: 'insert', value: text })}
     onclose={() => {
       pickerOpen = false
       embedding = false
     }}
   />
+{/if}
+
+{#if !importBatch && selected}
+  <Portal>
+    <div class="seg inspector-tabs" data-document-inspector>
+      <button
+        class:active={!folderView}
+        aria-pressed={!folderView}
+        data-doc-panel="page"
+        onclick={() => {
+          folderView = false
+          resetInspectorScroll()
+        }}><FileText size={14} />{t('docs.page')}</button
+      >
+      <button
+        class:active={folderView}
+        aria-pressed={folderView}
+        data-doc-panel="folders"
+        onclick={() => {
+          folderView = true
+          resetInspectorScroll()
+        }}><Folder size={14} />{t('docFolders.title')}</button
+      >
+    </div>
+  </Portal>
 {/if}
 
 {#if importBatch}
@@ -956,6 +1167,18 @@
         onconfirm={commitImport}
       />
     {/key}
+  </Portal>
+{:else if showDirectory}
+  <Portal>
+    <ProjectDirectory
+      kind="doc"
+      inInspector
+      currentId={folderId}
+      rootView={directoryRoot}
+      onroot={browseRoot}
+      onopen={openFolder}
+      onbrowse={browseFolder}
+    />
   </Portal>
 {:else if selected}
   {@const d = selected}
@@ -1026,13 +1249,13 @@
         <option value="markdown">Markdown</option><option value="html">HTML</option>
       </select>
     </div>
-    <details class="doc-css" bind:open={cssMode}>
-      <summary>{t('docs.pageCss')}</summary>
-      <p class="small muted">{t('docs.pageCssHint')}</p>
+    <div class="field doc-css">
+      <label for="doc-css">{t('docs.pageCss')}<HelpDot tip={t('docs.pageCssHint')} /></label>
       <textarea
+        id="doc-css"
         data-doc-css
         class="textarea mono"
-        rows="9"
+        rows="4"
         spellcheck="false"
         aria-label={t('docs.pageCss')}
         readonly={projectState.readOnly}
@@ -1044,7 +1267,7 @@
         }}
       ></textarea>
       {#if customStyle.invalid}<p class="small warn">{t('docs.cssError')}</p>{/if}
-    </details>
+    </div>
     <div class="row wrap">
       <button class="btn sm" onclick={() => exportMd(d)}><Upload size={14} />Markdown</button>
       <button class="btn sm" data-document-export-html onclick={() => exportHtml(d)}
@@ -1060,10 +1283,16 @@
 {/if}
 
 <style>
-  .directory-scroll {
-    overflow: auto;
-    flex: 1;
-    min-height: 0;
+  .inspector-tabs {
+    margin-block-end: 14px;
+    max-width: 100%;
+  }
+  .inspector-tabs button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .doc-tags {
+    max-inline-size: 40%;
   }
   .page {
     padding: 20px 24px;
@@ -1133,11 +1362,34 @@
     white-space: nowrap;
   }
   .editor {
+    container: doc-editor / inline-size;
+    grid-auto-rows: minmax(0, 1fr);
     flex: 1;
     min-width: 0;
     display: grid;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
     gap: 12px;
+  }
+  @container doc-editor (width < 500px) {
+    .editor.split > .pane {
+      grid-column: 1 / -1;
+    }
+    .editor.split .md {
+      min-height: 0;
+    }
+    .editor :global([data-tour='docs-toolbar']) {
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      flex: none;
+    }
+    .editor :global([data-doc-tool]) {
+      flex: none;
+    }
+    .editor .preview {
+      padding: 8px 10px;
+    }
   }
   .editor.split {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1149,21 +1401,63 @@
     flex-direction: column;
     gap: 6px;
   }
-  .toolbar {
-    flex-wrap: wrap;
-    gap: 2px;
+  .visual-pane {
+    contain: paint;
+    flex: 1;
+    min-block-size: 0;
   }
-  .script-toggle[aria-pressed='true'] {
-    background: var(--accent-soft);
-    color: var(--accent-text);
-    box-shadow: inset 0 0 0 1px var(--accent);
+  /* 导入页面可能给 body 设了最小宽度，编辑区仍须服从实际可用列宽。 */
+  .visual-pane .visual-editor[data-doc-content] {
+    min-block-size: 100%;
+    min-inline-size: 0 !important;
+    max-inline-size: 100%;
+    outline: none;
+    overflow-wrap: anywhere;
+    cursor: text;
+    contain: layout;
+    flex: none;
+    white-space: normal;
+  }
+  .visual-editor :global([data-doc-token]),
+  .visual-editor :global([data-qon-formula]) {
+    white-space: normal;
+    user-select: all;
+  }
+  .visual-editor :global([data-kind]) {
+    cursor: text;
+  }
+  .visual-pane:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px var(--accent-soft);
+  }
+  .preview :global(img) {
+    max-inline-size: 100%;
+    block-size: auto;
+  }
+  .visual-editor :global(table),
+  .preview-body :global(table) {
+    max-inline-size: 100%;
+  }
+  .visual-editor :global(table),
+  .preview-body:not(.styled) :global(table) {
+    display: block;
+    overflow-x: auto;
+  }
+  @container doc-editor (width < 650px) {
+    .visual-editor :global(table) {
+      margin-inline: 0 !important;
+    }
+  }
+  .visual-editor :global(td:empty),
+  .visual-editor :global(th:empty) {
+    min-inline-size: 2em;
   }
   .mono {
     font-family: var(--font-mono);
   }
   .md {
     flex: 1;
-    min-height: 200px;
+    min-height: 0;
     font-family: var(--font-mono);
     font-size: 13px;
     line-height: 1.55;
@@ -1279,9 +1573,6 @@
     min-inline-size: 0;
     contain: paint;
     overflow-wrap: anywhere;
-  }
-  .doc-css summary {
-    cursor: pointer;
   }
   .doc-css textarea {
     width: 100%;

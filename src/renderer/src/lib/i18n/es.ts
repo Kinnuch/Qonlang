@@ -616,6 +616,11 @@ export default {
       'Si se aplican dos o más escrituras, elija cuáles mostrar en esta oración. Una única escritura aplicable siempre se muestra; se conservan las elecciones anteriores.'
   },
   sharedFolders: {
+    allKinds: 'Todo',
+    filterByKind: 'Filtrar por tipo de registro',
+    recentDocs: 'Abiertos recientemente',
+    untagged: 'Sin etiquetas',
+    noMatches: 'No hay registros que coincidan con el filtro.',
     root: 'Directorio raíz',
     sidebar: 'Panel de carpetas',
     showSidebar: 'Mostrar panel de carpetas',
@@ -996,9 +1001,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno. Compara una cruz sólida con un rombo hueco. Prueba las oraciones incrustadas y los superíndices y subíndices en Documentos.',
+        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno. Compara una cruz sólida con un rombo hueco. Prueba las oraciones incrustadas y los superíndices y subíndices en Documentos. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador.'
+        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -2854,6 +2859,69 @@ export default {
     collapse: 'Contraer carpeta'
   },
   docs: {
+    visualEditor: 'Visual',
+    sourceEditor: 'Código fuente',
+    imageLimit: 'Elija una imagen de hasta 8 MB.',
+    tools: {
+      layout: 'Barra de herramientas de documentos',
+      layoutHint:
+        'Arrastra las herramientas o usa las flechas para reordenarlas. Desmarca «Mostrar» para ocultar una herramienta sin cambiar el contenido.',
+      none: 'Todas las herramientas están ocultas',
+      up: 'Subir',
+      down: 'Bajar',
+      heading: 'Nivel de título',
+      bold: 'Negrita',
+      italic: 'Cursiva',
+      sup: 'Superíndice',
+      sub: 'Subíndice',
+      font: 'Fuente',
+      size: 'Tamaño de letra',
+      color: 'Color del texto',
+      background: 'Color de fondo del texto',
+      ul: 'Lista con viñetas',
+      ol: 'Lista numerada',
+      code: 'Bloque de código',
+      table: 'Tabla',
+      image: 'Insertar imagen',
+      formula: 'Fórmula matemática',
+      link: 'Insertar enlace',
+      embed: 'Incrustar contenido del proyecto',
+      level: 'Título {n}',
+      fontHint: 'Escribe el nombre de una fuente',
+      address: 'Dirección web',
+      linkText: 'Texto del enlace (opcional)',
+      rows: 'Filas',
+      columns: 'Columnas',
+      sizeHint: '{rows} filas × {cols} columnas',
+      header: 'Fila de encabezado',
+      borders: 'Mostrar bordes',
+      limit: 'Hasta 500 filas, 100 columnas y 10 000 celdas en total.',
+      newTable: 'Insertar tabla',
+      editTable: 'Editar tabla',
+      tableError:
+        'No se puede realizar la acción. Comprueba que la selección forme un rectángulo dentro del encabezado o del cuerpo de la tabla.',
+      imageError: 'Elige una imagen PNG, JPEG, GIF o WebP válida.',
+      urlError: 'Escribe una dirección HTTP o HTTPS válida.',
+      formulaError: 'Comprueba la sintaxis TeX de la fórmula.',
+      actions: {
+        alignLeft: 'Alinear a la izquierda',
+        alignCenter: 'Centrar',
+        alignRight: 'Alinear a la derecha',
+        rowAbove: 'Insertar fila arriba',
+        rowBelow: 'Insertar fila abajo',
+        removeRow: 'Eliminar fila',
+        columnLeft: 'Insertar columna a la izquierda',
+        columnRight: 'Insertar columna a la derecha',
+        removeColumn: 'Eliminar columna',
+        merge: 'Combinar selección',
+        mergeRight: 'Combinar a la derecha',
+        mergeDown: 'Combinar hacia abajo',
+        split: 'Separar celdas',
+        splitRow: 'Dividir en dos filas',
+        splitColumn: 'Dividir en dos columnas',
+        border: 'Alternar bordes'
+      }
+    },
     importPages: 'Importar documentos',
     importChosen: 'Importar páginas seleccionadas',
     unreadable: 'No se pudieron leer estos archivos',

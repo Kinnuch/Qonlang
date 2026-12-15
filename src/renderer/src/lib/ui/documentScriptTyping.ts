@@ -70,8 +70,9 @@ export function scriptEdit(
 }
 
 /** 原生插入保留浏览器撤销记录。没有选区时，等第一个字符提交再生成标签。 */
-function applyEdit(field: HTMLTextAreaElement, edit: ScriptEdit): void {
-  const top = field.scrollTop
+export function applyEdit(field: HTMLTextAreaElement, edit: ScriptEdit): void {
+  const top = field.scrollTop,
+    left = field.scrollLeft
   const old = field.value.slice(edit.from, edit.to)
   if (old !== edit.text) {
     field.setSelectionRange(edit.from, edit.to)
@@ -82,6 +83,7 @@ function applyEdit(field: HTMLTextAreaElement, edit: ScriptEdit): void {
   }
   field.setSelectionRange(edit.start, edit.end)
   field.scrollTop = top
+  field.scrollLeft = left
 }
 
 interface TypingController {

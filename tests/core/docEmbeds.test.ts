@@ -69,6 +69,59 @@ describe('document embeds', () => {
     }
     expect(renderDocument({ markdown: '`' + body + '`' }, opts)).not.toContain('data-kind=')
   })
+  it('does not repeat the sentence and translation after a whole-phrase match', () => {
+    const p = sample(),
+      sentence = p.sentences[0],
+      body = formatDocEmbed('sentence', sentence.id),
+      translation = Object.values(sentence.translation).find(Boolean)!
+    sentence.translation = { zh: translation }
+    sentence.tokens = []
+    const opts = options(p)
+    const before = renderDocument({ markdown: body }, opts)
+    const morph = { form: sentence.text, gloss: translation, morphemeId: null }
+    sentence.tokens = [
+      {
+        surface: sentence.text,
+        analyses: [{ lexemeId: null, slot: null, morphs: [morph] }],
+        chosen: 0,
+        confirmed: false
+      }
+    ]
+    for (const format of ['markdown', 'html'] as const) {
+      const after = renderDocument({ format, markdown: body }, opts)
+      expect(after).not.toContain('qe-analysis')
+      expect(after).toContain(translation)
+    }
+    expect(renderDocument({ markdown: body }, opts)).toBe(before)
+    morph.gloss = translation + ' · 1'
+    expect(renderDocument({ markdown: body }, opts)).toContain('qe-analysis')
+    morph.gloss = translation
+    morph.form += '-1'
+    expect(renderDocument({ markdown: body }, opts)).toContain('qe-analysis')
+  })
+  it('only attaches direct hover targets to embedded words and morphemes', () => {
+    const p = sample(),
+      opts = options(p)
+    const word = formatDocEmbed('lexeme', p.lexemes[0].id),
+      morph = formatDocEmbed('morpheme', p.morphemes[0].id),
+      sentence = formatDocEmbed('sentence', p.sentences[0].id)
+    for (const format of ['markdown', 'html'] as const) {
+      const html = renderDocument({ format, markdown: [word, morph, sentence].join(' ') }, opts)
+      expect(html.match(/data-doc-word/g)).toHaveLength(2)
+      expect(renderDocument({ format, markdown: sentence }, opts)).not.toContain('data-doc-word')
+      expect(renderDocument({ format, markdown: '[[qon:lexeme:missing]]' }, opts)).not.toContain(
+        'data-doc-word'
+      )
+    }
+    expect(
+      renderDocument(
+        { markdown: '[[word]]' },
+        {
+          resolve: () => ({ target: { kind: 'lexeme', id: p.lexemes[0].id }, text: 'word' })
+        }
+      )
+    ).not.toContain('data-doc-word')
+  })
   it('preserves imported nested markup and links back to the exact sentence', () => {
     const p = sample(),
       s = p.sentences[0],
@@ -79,6 +132,7 @@ describe('document embeds', () => {
     const html = renderDocument(d, options(p))
     expect(html).toContain('data-kind="sentence"')
     expect(html).toContain('data-kind="lexeme"')
+    expect(html.match(/data-doc-word/g)).toHaveLength(1)
     expect(html).toContain('>Original</b> words')
     expect(buildSentenceDocReferences(p).get(s.id)).toContainEqual(
       expect.objectContaining({ docId: d.id, kind: 'link' })

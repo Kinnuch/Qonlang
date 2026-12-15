@@ -6,6 +6,8 @@
     ChevronDown,
     ArrowUp,
     LayoutGrid,
+    ListFilter,
+    PanelLeftOpen,
     List,
     MoreHorizontal,
     FileText,
@@ -13,6 +15,7 @@
     MessageCircle,
     HardDrive
   } from '@lucide/svelte'
+  import { untrack } from 'svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import ProjectDirectoryMenus from './ProjectDirectoryMenus.svelte'
@@ -36,6 +39,8 @@
   import { lazy, lazyMore } from '$lib/ui/lazy.svelte'
   import {
     createProjectDirectoryProjection,
+    directoryCollections,
+    type DirectoryFilter,
     type ProjectDirectoryProjection
   } from '$lib/core/projectDirectory'
   import { createFolderIndex } from '$lib/core/folderTree'
@@ -50,6 +55,7 @@
     currentId = '',
     compact = false,
     navigationOnly = false,
+    inInspector = false,
     hideNavigation = false,
     sidebarOpen = false,
     ontoggleSidebar,
@@ -65,6 +71,7 @@
     currentId?: string
     compact?: boolean
     navigationOnly?: boolean
+    inInspector?: boolean
     hideNavigation?: boolean
     sidebarOpen?: boolean
     ontoggleSidebar?: () => void
@@ -77,6 +84,25 @@
     onexport?: (id: string | null, format: string, recursive: boolean) => void
   } = $props()
   const project = $derived(projectState.project!)
+  const sidebarSection = $derived(
+    kind === 'sentence' ? 'corpus' : kind === 'phrase' ? 'phrasebook' : 'docs'
+  )
+  const treeMemo = untrack(() =>
+    ui.memo<{ directoryCollapsed: string[]; directoryFilter: DirectoryFilter }>(sidebarSection)
+  )
+  const filters = [
+    ['all', 'sharedFolders.allKinds', ListFilter],
+    ['sentence', 'nav.corpus', Quote],
+    ['phrase', 'nav.phrasebook', MessageCircle],
+    ['doc', 'nav.docs', FileText]
+  ] as const
+  let filter = $state<DirectoryFilter>(
+    filters.find(([value]) => value === treeMemo.directoryFilter)?.[0] ?? 'all'
+  )
+  function filterBy(value: DirectoryFilter): void {
+    treeMemo.directoryFilter = filter = value
+    ui.saveWorkingStateSoon()
+  }
   const lz = lazy(80)
   const metadata = $derived(
     project.settings.folderMetadata ??
@@ -87,6 +113,7 @@
     navigationOnly
       ? { rows: [], byId: new Map(), rootCount: 0, rootBytes: 0 }
       : createProjectDirectoryProjection(project, {
+          filter: compact ? 'all' : filter,
           sizes: !compact && mode === 'details' && metadata.includes('size')
         })
   )
@@ -94,16 +121,11 @@
   const folders = $derived(
     navigationOnly ? projectFolders(project) : rows.filter((folder) => !folder.default)
   )
-  const sidebarSection = $derived(
-    kind === 'sentence' ? 'corpus' : kind === 'phrase' ? 'phrasebook' : 'docs'
-  )
   const index = $derived(createFolderIndex(folders))
   const path = $derived(index.path(currentId))
-  const treeMemo = ui.memo<{ directoryCollapsed: string[] }>('docs')
-  let collapsed = $state.raw(new Set<string>(treeMemo.directoryCollapsed ?? []))
-  $effect(() => {
-    treeMemo.directoryCollapsed = [...collapsed]
-  })
+  let collapsed = $state.raw(
+    new Set<string>(Array.isArray(treeMemo.directoryCollapsed) ? treeMemo.directoryCollapsed : [])
+  )
   const visibleRows = $derived.by(() => {
     const out = [] as typeof rows
     let hiddenDepth: number | null = null
@@ -157,11 +179,7 @@
       languageId: string | null
       bytes: number
     }[] = []
-    for (const [recordKind, list] of [
-      ['sentence', project.sentences],
-      ['phrase', project.phrasebook],
-      ['doc', project.docs]
-    ] as const)
+    for (const [recordKind, list] of directoryCollections(project, filter))
       for (const record of list)
         if (effectiveFolder(record) === currentId)
           out.push({
@@ -183,10 +201,18 @@
     if (next.has(id)) next.delete(id)
     else next.add(id)
     collapsed = next
+    treeMemo.directoryCollapsed = [...next]
+    ui.saveWorkingStateSoon()
   }
   let clipboardRef = $state<import('$lib/core/projectFolders').ProjectClipboardRef | null>(null)
   function clipboardEvent(event: ClipboardEvent, operation: 'copy' | 'cut' | 'paste'): void {
-    if (compact || navigationOnly || !clipboardRecordEventAllowed(event) || projectState.readOnly)
+    if (
+      compact ||
+      navigationOnly ||
+      (inInspector && (!ui.inspectorOpen || ui.syntaxOpen)) ||
+      !clipboardRecordEventAllowed(event) ||
+      projectState.readOnly
+    )
       return
     if (operation === 'paste') {
       void paste(currentId, rootView, event)
@@ -196,6 +222,7 @@
     void currentId
     void rootView
     void project.meta.id
+    void filter
     lz.reset()
     clipboardRef = null
   })
@@ -214,6 +241,7 @@
     void project.meta.id
     void currentId
     void rootView
+    void filter
     fileMenu = null
   })
   $effect(() => {
@@ -234,6 +262,10 @@
       window.removeEventListener('keydown', close)
     }
   })
+  function parentFolder(): void {
+    if (currentId && index.parent(currentId)) onbrowse(index.parent(currentId))
+    else onroot()
+  }
   function openFile(ref: ProjectRecordRef): void {
     const list =
       ref.kind === 'sentence'
@@ -596,6 +628,7 @@
     if (
       compact ||
       navigationOnly ||
+      (inInspector && (!ui.inspectorOpen || ui.syntaxOpen)) ||
       shortcutCapture.active ||
       !clipboardRecordEventAllowed(event) ||
       projectState.readOnly
@@ -630,6 +663,7 @@
   class:directory={!navigationOnly}
   class:navigation-only={navigationOnly}
   class:compact
+  class:in-inspector={inInspector}
   data-project-directory={kind}
   data-root-view={rootView}
   oncontextmenu={(event) => context(event, null)}
@@ -718,39 +752,76 @@
           >
         </h2>
       {:else}<span class="grow"></span>{/if}
-      <div class="seg">
+      {#if inInspector && !rootView}
         <button
-          data-folder-view="icons"
-          class:active={mode === 'icons'}
-          title={t('sharedFolders.icons')}
-          onclick={() => {
-            if (!projectState.readOnly) {
-              project.settings.folderView = 'icons'
-              projectState.touch()
-            }
-          }}><LayoutGrid size={16} /></button
-        ><button
-          data-folder-view="details"
-          class:active={mode === 'details'}
-          title={t('sharedFolders.details')}
-          onclick={() => {
-            if (!projectState.readOnly) {
-              project.settings.folderView = 'details'
-              projectState.touch()
-            }
-          }}><List size={16} /></button
+          class="btn icon sm"
+          data-project-parent
+          title={t('sharedFolders.parent')}
+          aria-label={t('sharedFolders.parent')}
+          onclick={parentFolder}><ArrowUp size={15} /></button
         >
+      {/if}
+      <div class="directory-tools">
+        <div class="seg kind-filter" role="group" aria-label={t('sharedFolders.filterByKind')}>
+          {#each filters as [value, label, Icon] (value)}
+            <button
+              type="button"
+              data-folder-filter={value}
+              class:active={filter === value}
+              aria-pressed={filter === value}
+              aria-label={t(label)}
+              title={t(label)}
+              onclick={() => filterBy(value)}><Icon size={16} /></button
+            >
+          {/each}
+        </div>
+        <div class="seg">
+          <button
+            data-folder-view="icons"
+            class:active={mode === 'icons'}
+            title={t('sharedFolders.icons')}
+            onclick={() => {
+              if (!projectState.readOnly) {
+                project.settings.folderView = 'icons'
+                projectState.touch()
+              }
+            }}><LayoutGrid size={16} /></button
+          ><button
+            data-folder-view="details"
+            class:active={mode === 'details'}
+            title={t('sharedFolders.details')}
+            onclick={() => {
+              if (!projectState.readOnly) {
+                project.settings.folderView = 'details'
+                projectState.touch()
+              }
+            }}><List size={16} /></button
+          >
+        </div>
+        {#if inInspector && !rootView}
+          <button
+            class="btn icon sm show-records"
+            title={t(`sharedFolders.open.${kind}`)}
+            aria-label={t(`sharedFolders.open.${kind}`)}
+            data-project-open-records
+            onclick={() => onopen(currentId)}><PanelLeftOpen size={15} /></button
+          >
+        {/if}
       </div>
       <button
         class="btn sm"
         data-project-folder-create
+        aria-label={t('sharedFolders.create')}
         disabled={projectState.readOnly || (!rootView && !currentId)}
-        title={!rootView && !currentId ? t('sharedFolders.defaultHint') : undefined}
+        title={!rootView && !currentId ? t('sharedFolders.defaultHint') : t('sharedFolders.create')}
         onclick={() => create(rootView ? '' : currentId)}
-        ><FolderPlus size={15} />{t('sharedFolders.create')}</button
+        ><FolderPlus size={15} /><span>{t('sharedFolders.create')}</span></button
       >
     </div>
-    {#if !hideNavigation || !rootView}<nav class="row crumbs" aria-label={t('sharedFolders.path')}>
+    {#if !inInspector && (!hideNavigation || !rootView)}<nav
+        class="row crumbs"
+        aria-label={t('sharedFolders.path')}
+      >
         {#if !hideNavigation}<button
             class="btn ghost sm"
             data-project-root-open
@@ -776,9 +847,7 @@
         <span class="grow"></span>{#if !rootView}<button
             class="btn sm"
             data-project-parent
-            onclick={() =>
-              currentId && index.parent(currentId) ? onbrowse(index.parent(currentId)) : onroot()}
-            ><ArrowUp size={14} />{t('sharedFolders.parent')}</button
+            onclick={parentFolder}><ArrowUp size={14} />{t('sharedFolders.parent')}</button
           ><button class="btn sm" data-project-open-records onclick={() => onopen(currentId)}
             >{t(`sharedFolders.open.${kind}`)}</button
           >{/if}
@@ -883,10 +952,19 @@
                     >{file.createdAt ? new Date(file.createdAt).toLocaleDateString() : '—'}</time
                   >{/if}{#if metadata.includes('size')}<span title={t('sharedFolders.sizeHint')}
                     >{(file.bytes / 1024).toFixed(1)} KB</span
-                  >{/if}{/if}<small
-                >{project.languages.find((language) => language.id === file.languageId)?.abbr ??
-                  ''}</small
-              >
+                  >{/if}{/if}
+              {#if file.kind === 'doc'}
+                {#if mode !== 'details' && file.tags.length}
+                  <small class="file-tags" title={file.tags.join(', ')}
+                    >{file.tags.join(', ')}</small
+                  >
+                {/if}
+              {:else}
+                <small
+                  >{project.languages.find((language) => language.id === file.languageId)?.abbr ??
+                    ''}</small
+                >
+              {/if}
             </button><button
               class="btn ghost sm more"
               title={t('sharedFolders.actions')}
@@ -896,7 +974,7 @@
         {/each}{#if files.length > lz.shown}<div use:lazyMore={lz}></div>{/if}{/if}
     </div>
     {#if !compact && !shown.length && !files.length}<p class="directory-empty muted">
-        {t('sharedFolders.empty')}
+        {t(filter === 'all' ? 'sharedFolders.empty' : 'sharedFolders.noMatches')}
       </p>{/if}
   {/if}
 </section>
@@ -927,6 +1005,76 @@
 />
 
 <style>
+  .file-tags {
+    max-width: 100%;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: var(--text-3);
+  }
+  .directory.in-inspector {
+    padding: 0;
+    container-type: inline-size;
+  }
+  .directory-tools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .in-inspector .toolbar,
+  .in-inspector .directory-tools {
+    gap: 6px;
+  }
+  .in-inspector h2 {
+    flex: 1 1 0;
+  }
+  .in-inspector .directory-tools {
+    flex-basis: 100%;
+    order: 1;
+  }
+  .in-inspector .show-records {
+    margin-inline-start: auto;
+  }
+  .in-inspector .seg button {
+    padding: 5px 8px;
+  }
+  @container (width < 310px) {
+    .in-inspector [data-project-folder-create] span {
+      display: none;
+    }
+    .in-inspector .seg button {
+      padding-inline: 6px;
+    }
+  }
+  .in-inspector .folder-grid:not(.details) {
+    grid-template-columns: repeat(auto-fill, minmax(min(115px, 100%), 1fr));
+  }
+  @container (width < 620px) {
+    .in-inspector .detail-heading,
+    .in-inspector .details .file-row .folder-open > span:first-of-type,
+    .in-inspector .details .folder-open > span:empty {
+      display: none;
+    }
+    .in-inspector .details .folder-open {
+      display: flex;
+      flex-flow: row wrap;
+      justify-content: start;
+      gap: 4px 10px;
+      padding-block: 8px;
+      padding-inline: 9px 32px;
+    }
+    .in-inspector .details .folder-open strong {
+      flex: 1 1 calc(100% - 66px);
+      text-align: start;
+    }
+    .in-inspector .details .file-row .folder-open strong {
+      flex-basis: calc(100% - 32px);
+    }
+    .in-inspector .details .folder-open :is(span, small, time) {
+      color: var(--text-3);
+    }
+  }
   .navigation-only {
     min-width: 0;
     color: var(--text);

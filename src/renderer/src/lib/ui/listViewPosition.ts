@@ -2,7 +2,7 @@
 export interface ListViewPosition {
   top: number
   left: number
-  anchor?: { id: string; offset: number }
+  anchor?: { id: string; offset: number; occurrence?: number }
 }
 
 export function captureListViewPosition(node: HTMLElement | null): ListViewPosition | null {
@@ -26,7 +26,11 @@ export function captureListViewPosition(node: HTMLElement | null): ListViewPosit
 export function restoreListViewPosition(
   node: HTMLElement,
   position: ListViewPosition,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  findAnchor: (id: string) => HTMLElement | undefined = (id) =>
+    [...node.querySelectorAll<HTMLElement>('tbody tr[data-id]')].find(
+      (row) => row.dataset.id === id
+    )
 ): () => void {
   let raf = 0,
     frames = 12,
@@ -54,9 +58,7 @@ export function restoreListViewPosition(
       node.scrollLeft = position.left
     }
     if (position.anchor) {
-      const row = [...node.querySelectorAll<HTMLElement>('tbody tr[data-id]')].find(
-        (row) => row.dataset.id === position.anchor!.id
-      )
+      const row = findAnchor(position.anchor.id)
       if (row) {
         const delta =
           row.getBoundingClientRect().top -

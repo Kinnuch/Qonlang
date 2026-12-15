@@ -5,7 +5,7 @@ export interface HistoryLocation extends NavEntry {
   languageId: string | null
   inspectorOpen: boolean
   inspectorScroll: number
-  field?: { selector: string; group: string | null }
+  field?: { selector: string; group: string | null; inspector?: boolean }
 }
 export const historyLocationKey = (location: HistoryLocation | null): string =>
   location
@@ -87,6 +87,7 @@ export function captureHistoryLocation(
     }
     if (child === scope) location.field = { selector: [prefix, ...path].join(' > '), group }
   }
+  if (location.field && inspector?.contains(element)) location.field.inspector = true
   return location
 }
 
