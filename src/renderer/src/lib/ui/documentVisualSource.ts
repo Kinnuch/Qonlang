@@ -6,6 +6,21 @@ import {
 import type { DocPage } from '$lib/core/model'
 import type { MdOptions } from '$lib/core/markdown'
 import { formulaSource } from './documentSource'
+import { markdownFromTable } from './documentTableSource'
+import {
+  markdownFence,
+  closesMarkdownFence,
+  markdownHtmlTableEnd,
+  markdownTableAt
+} from '$lib/core/markdownTable'
+import {
+  markdownSpan,
+  markdownScript,
+  markdownFormula,
+  markdownImage,
+  markdownUrl,
+  htmlProjectLink
+} from '$lib/core/documentMarkdownSyntax'
 
 type Page = Pick<DocPage, 'markdown' | 'format' | 'css' | 'sourcePath'>
 type Block = { raw: string; separator: string }
@@ -23,15 +38,20 @@ export function markdownBlocks(source: string): Block[] {
       continue
     }
     const start = i
-    if (/^```/.test(line)) {
-      while (i + 1 < lines.length && !/^```/.test(lines[++i])) {
-        /* 代码块中的空行也是正文 */
+    const fence = markdownFence(line)
+    if (fence) {
+      while (i + 1 < lines.length && !closesMarkdownFence(lines[++i], fence)) {
+        /* 代码块中的空行和管道也是正文。 */
       }
     } else {
-      const group = [/^\s*[-*]\s+\S/, /^\s*\d+[.)]\s+\S/, /^>/, /^\s*\|.*\|\s*$/].find((re) =>
-        re.test(line)
-      )
-      if (group) while (i + 1 < lines.length && group.test(lines[i + 1])) i++
+      const tableEnd = markdownHtmlTableEnd(lines, i) ?? markdownTableAt(lines, i)?.end
+      if (tableEnd !== undefined) i = tableEnd - 1
+      else {
+        const group = [/^\s*[-*]\s+\S/, /^\s*\d+[.)]\s+\S/, /^>/].find((re) => re.test(line))
+        if (group)
+          while (i + 1 < lines.length && group.test(lines[i + 1]) && !markdownTableAt(lines, i + 1))
+            i++
+      }
     }
     blocks.push({ raw: lines.slice(start, i + 1).join('\n'), separator: gap })
     gap = ''
@@ -87,6 +107,12 @@ export class VisualSource {
     const options = { ...opts, visual: true, sourceTags: this.tags }
     root.innerHTML = renderDocument(page, options)
     if (!this.html) {
+      // 空单元格的换行只服务于浏览器插入点，不是 Markdown 表格内容。
+      for (const cell of root.querySelectorAll(
+        'th:empty:not([data-doc-node]),td:empty:not([data-doc-node])'
+      )) {
+        cell.append(document.createElement('br'))
+      }
       const parts = markdownBlocks(page.markdown)
       const nodes = Array.from(root.children)
       if (parts.length === nodes.length) {
@@ -109,6 +135,30 @@ export class VisualSource {
     return renderDocument({ format: 'html', markdown: text }, { ...opts, visual: true })
   }
 
+  // 导入的原始属性只在编辑器内存里，表格 DOM 上没有 class、id 等原文。
+  // 不能在用户改写一个单元格时顺带丢掉旧网页的样式钩子。
+  private richTable(table: HTMLTableElement): boolean {
+    if (!table.hasAttribute('data-doc-node')) return false
+    for (const el of [table, ...table.querySelectorAll<HTMLElement>('[data-doc-node]')]) {
+      const raw = this.tags[Number(el.dataset.docNode)]
+      if (raw && /\s(?:class|id|dir|lang|title|data-[\w-]+)\s*=/i.test(raw)) return true
+    }
+    return false
+  }
+
+  /** 浏览器在单元格中按 Enter 会插入 div、p 或 br；由表格序列化器统一编码换行。 */
+  private cellText(cell: HTMLTableCellElement): string {
+    let out = '',
+      previousBlock = false
+    for (const node of cell.childNodes) {
+      const block = node instanceof HTMLElement && /^(div|p)$/.test(node.localName)
+      if (node !== cell.firstChild && (block || previousBlock)) out += '\n'
+      out += this.serialize(node, false)
+      previousBlock = block
+    }
+    return out
+  }
+
   private serialize(node: Node, html: boolean): string {
     if (node.nodeType === Node.COMMENT_NODE) {
       const index = /^qon-source-(\d+)$/.exec(node.nodeValue ?? '')
@@ -121,68 +171,102 @@ export class VisualSource {
         : value.replace(/\u00a0/g, ' ')
     }
     if (!(node instanceof HTMLElement)) return ''
-    if (node.dataset.docToken) return html ? escape(node.dataset.docToken) : node.dataset.docToken
-    if (node.dataset.qonFormula) return formulaSource(node.dataset.qonFormula)
+    if (node.dataset.docToken) {
+      if (!html) return node.dataset.docToken
+      const label = node.querySelector('.qe-primary,.wl')?.textContent ?? node.textContent ?? ''
+      return htmlProjectLink(node.dataset.docToken, label)
+    }
+    if (node.dataset.qonFormula)
+      return html
+        ? formulaSource(node.dataset.qonFormula)
+        : markdownFormula(node.dataset.qonFormula)
     const tag = node.localName
     const contents = (asHtml: boolean): string =>
       [...node.childNodes].map((c) => this.serialize(c, asHtml)).join('')
-    if (node.hasAttribute('data-doc-typing')) {
-      const inner = contents(html).replace('\u200b', '')
-      return inner ? '<span style="' + escape(node.style.cssText) + '">' + inner + '</span>' : ''
-    }
-    if (!html) {
-      if (
-        tag === 'table' ||
-        (/^(?:p|div|h[1-6]|ul|ol|blockquote)$/.test(tag) &&
-          node.querySelector(
-            'a:not([data-kind]) > *, b i, i b, strong em, em strong, b em, strong i, i strong, em b, table'
-          ))
-      )
-        return this.serialize(node, true).replace(/\r?\n/g, '&#10;')
-      if (tag === 'pre') return '```\n' + (node.textContent ?? '') + '\n```'
-      if (tag === 'code') return '`' + node.textContent + '`'
-      if (tag === 'hr') return '---'
-      if (tag === 'br') return '<br>'
-      if (tag === 'img') return this.serialize(node, true)
-      const inner = contents(false)
-      if ((tag === 'div' || tag === 'p') && !node.hasAttribute('style'))
-        return inner === '<br>' ? '' : inner
-      if (/^h[1-6]$/.test(tag)) return '#'.repeat(Number(tag[1])) + ' ' + inner
-      if (tag === 'b' || tag === 'strong')
-        return inner.includes('*') ? '<strong>' + inner + '</strong>' : '**' + inner + '**'
-      if (tag === 'i' || tag === 'em')
-        return inner.includes('*') ? '<em>' + inner + '</em>' : '*' + inner + '*'
-      if (tag === 'a' && node.childElementCount) return this.serialize(node, true)
-      if (tag === 'a')
-        return '[' + inner + '](' + (node.getAttribute('href') ?? '').replaceAll(')', '%29') + ')'
-      if (tag === 'ul' || tag === 'ol') {
-        if (node.querySelector('ul,ol'))
-          return this.serialize(node, true).replace(/\r?\n/g, '&#10;')
-        return [...node.children]
-          .map((child, i) => (tag === 'ul' ? '- ' : i + 1 + '. ') + this.serialize(child, false))
-          .join('\n')
-      }
-      if (tag === 'li') return inner
-      if (tag === 'blockquote')
-        return [...node.childNodes].map((c) => '> ' + this.serialize(c, false)).join('\n')
-      if (tag === 'span' && !node.style.cssText) return inner
-      if (tag === 'span')
-        return '<span style="' + escape(node.style.cssText) + '">' + inner + '</span>'
-    }
+    const styled = (body: string, style: string): string =>
+      !body || !style
+        ? body
+        : html
+          ? '<span style="' + escape(style) + '">' + body + '</span>'
+          : markdownSpan(body, style)
+    if (node.hasAttribute('data-doc-typing'))
+      return styled(contents(html).replace('\u200b', ''), node.style.cssText)
     if (tag === 'font') {
       const styles = [node.style.cssText]
       if (node.getAttribute('face')) styles.push('font-family:' + node.getAttribute('face'))
       if (node.getAttribute('color')) styles.push('color:' + node.getAttribute('color'))
-      return '<span style="' + escape(styles.join(';')) + '">' + contents(html) + '</span>'
+      return styled(contents(html), styles.filter(Boolean).join(';'))
+    }
+    if (!html) {
+      if (node instanceof HTMLTableElement) {
+        const table = this.richTable(node)
+          ? null
+          : markdownFromTable(node, (cell) => this.cellText(cell))
+        // 只为原有的复杂 HTML 表格保留无法无损表示的属性与嵌套结构。
+        return table ?? this.serialize(node, true).replace(/\r?\n/g, '&#10;')
+      }
+      if (tag === 'pre') {
+        const text = node.textContent ?? ''
+        let length = 3
+        for (const match of text.matchAll(/^`+/gm)) length = Math.max(length, match[0].length + 1)
+        const fence = '`'.repeat(length)
+        return fence + '\n' + text + '\n' + fence
+      }
+      if (tag === 'code') return '`' + node.textContent + '`'
+      if (tag === 'hr') return '---'
+      if (tag === 'br') {
+        if (!node.nextSibling) return ''
+        return node.closest('td,th') ? '\n' : '  \n'
+      }
+      if (tag === 'img')
+        return markdownImage(node.getAttribute('alt') ?? '', node.getAttribute('src') ?? '')
+      if (tag === 'ul' || tag === 'ol') {
+        const begin = tag === 'ol' ? Number(node.getAttribute('start') ?? 1) : 1
+        return [...node.children]
+          .map((child, i) => {
+            const prefix = tag === 'ul' ? '- ' : i + begin + '. '
+            return (
+              prefix +
+              this.serialize(child, false).replaceAll('\n', '\n' + ' '.repeat(prefix.length))
+            )
+          })
+          .join('\n')
+      }
+      if (tag === 'blockquote')
+        return [...node.childNodes].map((c) => '> ' + this.serialize(c, false)).join('\n')
+      const inner = contents(false)
+      if (tag === 'a') {
+        const href = node.getAttribute('href')
+        return href ? markdownUrl(inner, href, node.childElementCount > 0) : inner
+      }
+      if (tag === 'span') return styled(inner, node.style.cssText)
+      if (tag === 'sup' || tag === 'sub') return inner ? markdownScript(inner, tag) : ''
+      if (/^h[1-6]$/.test(tag)) return '#'.repeat(Number(tag[1])) + ' ' + inner
+      if (tag === 'b' || tag === 'strong') return inner ? '**' + inner + '**' : ''
+      if (tag === 'i' || tag === 'em') {
+        const mark = node.closest('strong,b') || node.querySelector('strong,b') ? '_' : '*'
+        return inner ? mark + inner + mark : ''
+      }
+      if (tag === 'del' || tag === 's') return inner ? '~~' + inner + '~~' : ''
+      if (tag === 'u') return styled(inner, 'text-decoration:underline')
+      if (node.hasAttribute('data-doc-node') && !/^(?:p|div|li)$/.test(tag))
+        return this.serialize(node, true).replace(/\r?\n/g, '&#10;')
+      return inner
     }
     const start = opening(node, tag, this.tags, this.attributes)
+    // Chromium 的列表命令有时把列表塞进旧段落，浏览器重新解析时会多出两个空段落。
+    if (tag === 'p' && node.querySelector(':scope > :is(ol,ul,table,pre,div)')) {
+      if (/^<p\s*>$/i.test(start) && node.childNodes.length === 1) return contents(true)
+      return start.replace(/^<p\b/i, '<div') + contents(true) + '</div>'
+    }
     if (['br', 'hr', 'img'].includes(tag)) return start
     return start + contents(html) + '</' + tag + '>'
   }
   read(root: HTMLElement): string {
     if (this.html) return [...root.childNodes].map((n) => this.serialize(n, true)).join('')
     let out = '',
-      previousBlock = false
+      previousBlock = false,
+      previousTable = false
     for (const child of root.childNodes) {
       const block = this.blocks.get(child)
       const isBlock =
@@ -192,8 +276,15 @@ export class VisualSource {
         block && child instanceof HTMLElement && block.rendered === child.outerHTML
           ? block.raw
           : this.serialize(child, false)
-      if (child !== root.firstChild && (isBlock || previousBlock)) out += '\n'
-      out += (block?.separator ?? '') + value
+      const isTable = child instanceof HTMLTableElement
+      const gap = block?.separator ?? ''
+      if (child !== root.firstChild && (isBlock || previousBlock)) {
+        out += '\n'
+        // 新插入的表格与相邻段落分开，尤其不能把后方含竖线的句子或下一张表吸作末行。
+        if (!gap && (previousTable || (isTable && !block))) out += '\n'
+      }
+      out += gap + value
+      previousTable = isTable && !block
       previousBlock = isBlock
     }
     return out + this.suffix

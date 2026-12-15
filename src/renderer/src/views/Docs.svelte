@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download } from '@lucide/svelte'
+  import { markdownImage } from '$lib/core/documentMarkdownSyntax'
   import {
     readDocumentFiles,
     documentDestination,
@@ -725,7 +726,12 @@
     }
   }
   function checkTable(): void {
-    if (field) inTable = !!sourceTable(field.value, field.selectionStart)
+    if (field)
+      inTable = !!sourceTable(
+        field.value,
+        field.selectionStart,
+        field.dataset.documentSource === 'html'
+      )
   }
   function rememberSelection(): void {
     if (editorMode === 'visual') {
@@ -782,8 +788,20 @@
       }
       item = {
         kind: 'insert',
-        value: '<img src="' + url + '" alt="' + escapeDocumentText(file.name) + '">'
+        value:
+          mode === 'source' && documentFormat(doc) === 'markdown'
+            ? markdownImage(file.name, url)
+            : '<img src="' + url + '" alt="' + escapeDocumentText(file.name) + '">'
       }
+    }
+    if (
+      mode === 'source' &&
+      item.kind === 'insert' &&
+      item.value.startsWith('[[') &&
+      item.value.endsWith(']]') &&
+      documentFormat(doc) === 'html'
+    ) {
+      item = { ...item, label: resolveLink(item.value.slice(2, -2)).text }
     }
     if (mode === 'visual') {
       if (visual?.execute(item) === false && item.kind === 'tableEdit')
@@ -922,7 +940,10 @@
     onbrowse={browseFolder}
     onopen={openFolder}
   />
-  <Hint id="docs" text={t('docs.hint')} />
+  <Hint
+    id="docs"
+    text={t(selected && documentFormat(selected) === 'html' ? 'docs.htmlSyntax' : 'docs.hint')}
+  />
   <RecordClipboardTools
     controls={false}
     {project}
@@ -1443,6 +1464,8 @@
   }
   .visual-editor :global(table),
   .preview-body:not(.styled) :global(table) {
+    /* 正文使用 display:contents 时，表格就是滚动栏的弹性子项，长文档中不可压缩到零。 */
+    flex: none;
     display: block;
     overflow-x: auto;
   }
@@ -1450,10 +1473,6 @@
     .visual-editor :global(table) {
       margin-inline: 0 !important;
     }
-  }
-  .visual-editor :global(td:empty),
-  .visual-editor :global(th:empty) {
-    min-inline-size: 2em;
   }
   .md {
     flex: 1;
@@ -1569,7 +1588,19 @@
   .preview-body:not(.styled) {
     display: contents;
   }
+  .preview-body:not(.styled) :global(pre),
+  .preview-body:not(.styled) :global(img) {
+    flex-shrink: 0;
+  }
+  .preview-body:not(.styled) :global(td:empty),
+  .preview-body:not(.styled) :global(th:empty),
+  .visual-editor :global(td:empty),
+  .visual-editor :global(th:empty) {
+    min-inline-size: 2em;
+    height: 1.55em;
+  }
   .preview-body.styled {
+    flex: none;
     min-inline-size: 0;
     contain: paint;
     overflow-wrap: anywhere;

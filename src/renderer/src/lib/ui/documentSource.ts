@@ -1,9 +1,20 @@
-import { escapeDocumentText as escape, renderDocument } from '$lib/core/documentFormat'
-import { createDocumentTable, editDocumentTable, type TableAction } from '$lib/core/documentTable'
+import { parseFragment, type DefaultTreeAdapterTypes } from 'parse5'
+import { escapeDocumentText as escape } from '$lib/core/documentFormat'
+import { createDocumentTable } from '$lib/core/documentTable'
 import { documentWebUrl, type DocumentCommand } from '$lib/core/documentToolbar'
+import {
+  markdownSpan,
+  markdownUrl,
+  markdownFormula,
+  htmlProjectLink
+} from '$lib/core/documentMarkdownSyntax'
+import { newMarkdownTable } from './documentTableSource'
+import { editSourceTable, sourceTable } from './documentSourceTable'
+import { formatCellSelection } from './documentCellFormat'
+export { sourceTable } from './documentSourceTable'
 import type { ScriptEdit } from './documentScriptTyping'
 
-export type InsertCommand = DocumentCommand | { kind: 'insert'; value: string }
+export type InsertCommand = DocumentCommand | { kind: 'insert'; value: string; label?: string }
 
 export function inlineStyle(command: InsertCommand): string {
   switch (command.kind) {
@@ -22,70 +33,62 @@ export function formulaSource(value: string): string {
   return '<span data-qon-formula="' + escape(value).replace(/\r?\n/g, '&#10;') + '"></span>'
 }
 
-export function sourceTable(
-  value: string,
-  at: number
-): { start: number; end: number; pipe: boolean } | null {
-  const start = value.lastIndexOf('<table', at)
-  if (start >= 0 && start > value.lastIndexOf('</table>', at)) {
-    const close = value.indexOf('</table>', at)
-    if (close >= 0) return { start, end: close + 8, pipe: false }
+// 块级标签不能嵌在段落或标题内。只替换命中的那一段，保留前后文字、作者属性和行内格式。
+function htmlBlock(value: string, edit: ScriptEdit): ScriptEdit {
+  const { from, to } = edit
+  if (!/<(?:p|h[1-6])\b/i.test(value)) return edit
+  const blocks: DefaultTreeAdapterTypes.Element[] = []
+  function find(node: DefaultTreeAdapterTypes.ChildNode): void {
+    if (!('tagName' in node)) return
+    const loc = node.sourceCodeLocation
+    if (loc && (loc.startOffset > from || loc.endOffset < to)) return
+    if (
+      loc?.startTag &&
+      loc.endTag &&
+      loc.startTag.endOffset <= from &&
+      loc.endTag.startOffset >= to
+    )
+      blocks.push(node)
+    for (const child of node.childNodes) find(child)
   }
-  const before = value.lastIndexOf('\n', at - 1) + 1
-  let left = before,
-    right = value.indexOf('\n', at)
-  if (right < 0) right = value.length
-  const isRow = (s: string): boolean => /^\s*\|.*\|\s*$/.test(s)
-  if (!isRow(value.slice(left, right))) return null
-  while (left > 0) {
-    const next = left > 1 ? value.lastIndexOf('\n', left - 2) + 1 : 0
-    if (!isRow(value.slice(next, left - 1))) break
-    left = next
+  for (const n of parseFragment(value, { sourceCodeLocationInfo: true }).childNodes) find(n)
+  const index = blocks.findIndex((n) => /^(p|h[1-6])$/.test(n.tagName))
+  if (index < 0) return edit
+  const paragraph = blocks[index],
+    loc = paragraph.sourceCodeLocation!
+  const opening = value.slice(loc.startOffset, loc.startTag!.endOffset)
+  const closing = value.slice(loc.endTag!.startOffset, loc.endOffset)
+  const before = value.slice(loc.startTag!.endOffset, from)
+  const after = value.slice(to, loc.endTag!.startOffset)
+  const inline = blocks.slice(index + 1)
+  const innerStart = inline
+    .map((n) => {
+      const l = n.sourceCodeLocation!
+      return value.slice(l.startOffset, l.startTag!.endOffset)
+    })
+    .join('')
+  const innerEnd = inline
+    .map((n) => '</' + n.tagName + '>')
+    .reverse()
+    .join('')
+  const prefix = before ? opening + before + innerEnd + closing : ''
+  const rightTag = before
+    ? opening.replace(/\s+id\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/i, '')
+    : opening
+  const suffix = after ? rightTag + innerStart + after + closing : ''
+  let body = edit.text
+  if (!prefix && !suffix) {
+    const attributes = opening.slice(paragraph.tagName.length + 1, -1)
+    body = body.replace(/^<([a-z0-9]+)>/i, (_, tag: string) => '<' + tag + attributes + '>')
   }
-  while (right < value.length) {
-    let next = value.indexOf('\n', right + 1)
-    if (next < 0) next = value.length
-    if (!isRow(value.slice(right + 1, next))) break
-    right = next
+  const shift = loc.startOffset + prefix.length + body.length - edit.text.length - from
+  return {
+    from: loc.startOffset,
+    to: loc.endOffset,
+    text: prefix + body + suffix,
+    start: edit.start + shift,
+    end: edit.end + shift
   }
-  return { start: left, end: right, pipe: true }
-}
-
-/** 源码里用光标所在的格子。模板内容保持惰性，绝不挂到活动页面上。 */
-function editSourceTable(
-  value: string,
-  start: number,
-  end: number,
-  action: TableAction
-): ScriptEdit | null {
-  const found = sourceTable(value, start)
-  if (!found) return null
-  const raw = value.slice(found.start, found.end)
-  const template = document.createElement('template')
-  template.innerHTML = found.pipe ? renderDocument({ markdown: raw }, { visual: true }) : raw
-  const table = template.content.querySelector('table')
-  if (!table) return null
-  for (const ref of table.querySelectorAll<HTMLElement>('[data-doc-token]'))
-    ref.replaceWith(ref.dataset.docToken!)
-  const cells = [...table.querySelectorAll<HTMLTableCellElement>('td,th')].filter(
-    (c) => c.closest('table') === table
-  )
-  const indices = (at: number): number => {
-    const prefix = raw.slice(0, at - found.start)
-    if (!found.pipe) return Math.max(0, (prefix.match(/<t[dh](?=[\s>])/gi)?.length ?? 0) - 1)
-    const lines = prefix.split('\n')
-    const last = lines.pop()!
-    const row = lines.filter((l) => !/^(\s*\|\s*:?-+:?\s*)+\|\s*$/.test(l)).length
-    const col = Math.max(0, (last.match(/(?<!\\)\|/g)?.length ?? 0) - 1)
-    return Math.max(0, cells.indexOf(table.rows[row]?.cells[col]))
-  }
-  const focus = editDocumentTable(table, cells.slice(indices(start), indices(end) + 1), action)
-  if (!focus) return null
-  const next = [...table.querySelectorAll('td,th')].indexOf(focus)
-  const text = table.outerHTML
-  const tag = [...text.matchAll(/<t[dh]\b[^>]*>/gi)][next]
-  const at = found.start + (tag ? tag.index + tag[0].length : 0)
-  return { from: found.start, to: found.end, text, start: at, end: at }
 }
 
 export function sourceEdit(
@@ -115,6 +118,8 @@ export function sourceEdit(
     return put(prefix + text + (html || value[end] === '\n' ? '' : '\n'), prefix.length + offset)
   }
   function formatLines(before: string, after: string): ScriptEdit {
+    const tableEdit = formatCellSelection(value, start, end, html, (text) => before + text + after)
+    if (tableEdit) return tableEdit
     if (!body.includes('\n')) return wrap(before, after)
     const text = body
       .split('\n')
@@ -123,25 +128,37 @@ export function sourceEdit(
     return { from: start, to: end, text, start, end: start + text.length }
   }
   const style = inlineStyle(command)
-  if (style) return formatLines('<span style="' + escape(style) + '">', '</span>')
+  if (style)
+    return html
+      ? formatLines('<span style="' + escape(style) + '">', '</span>')
+      : formatLines('[', markdownSpan('', style).slice(1))
   switch (command.kind) {
     case 'insert':
-      return put(command.value)
+      return put(
+        html && command.value.startsWith('[[') && command.value.endsWith(']]')
+          ? htmlProjectLink(command.value, command.label)
+          : command.value
+      )
     case 'bold':
-      return html || body.includes('*')
-        ? formatLines('<strong>', '</strong>')
-        : formatLines('**', '**')
+      return html ? formatLines('<strong>', '</strong>') : formatLines('**', '**')
     case 'italic':
-      return html || body.includes('*') ? formatLines('<em>', '</em>') : formatLines('*', '*')
+      return html
+        ? formatLines('<em>', '</em>')
+        : body.includes('*')
+          ? formatLines('_', '_')
+          : formatLines('*', '*')
     case 'heading':
     case 'ul':
     case 'ol': {
       const kind = command.kind
       const heading = kind === 'heading' ? 'h' + command.level : kind
       if (html)
-        return kind === 'heading'
-          ? wrap('<' + heading + '>', '</' + heading + '>')
-          : wrap('<' + kind + '><li>', '</li></' + kind + '>', body.split('\n').join('</li><li>'))
+        return htmlBlock(
+          value,
+          kind === 'heading'
+            ? wrap('<' + heading + '>', '</' + heading + '>')
+            : wrap('<' + kind + '><li>', '</li></' + kind + '>', body.split('\n').join('</li><li>'))
+        )
       const from = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1
       const stop = end > start && value[end - 1] === '\n' ? end - 1 : end
       const newline = value.indexOf('\n', stop)
@@ -175,26 +192,34 @@ export function sourceEdit(
     }
     case 'code':
       return html
-        ? wrap('<pre><code>', '</code></pre>', escape(body))
+        ? htmlBlock(value, wrap('<pre><code>', '</code></pre>', escape(body)))
         : block('```\n' + body + '\n```', 4 + body.length)
     case 'url': {
       const url = documentWebUrl(command.url)
       if (!url) return null
       const label = command.text || body || url
       return put(
-        html
-          ? '<a href="' + escape(url) + '">' + escape(label) + '</a>'
-          : '[' + label + '](' + url.replaceAll(')', '%29') + ')'
+        html ? '<a href="' + escape(url) + '">' + escape(label) + '</a>' : markdownUrl(label, url)
       )
     }
     case 'formula':
-      return put(formulaSource(command.value))
+      return put(html ? formulaSource(command.value) : markdownFormula(command.value))
     case 'table': {
-      const text = createDocumentTable(command)
-      return text ? block(text, text.indexOf('<br>')) : null
+      const text = html ? createDocumentTable(command) : newMarkdownTable(command)
+      if (!text) return null
+      // 在已有表格里点击「新建表格」时，保持整张原表，另起新表。
+      const current = sourceTable(value, start, html)
+      if (current && end <= current.end) start = end = current.end
+      if (html) return htmlBlock(value, put(text, text.indexOf('<br>')))
+      const before = value.slice(0, start)
+      const after = value.slice(end)
+      const gap =
+        before === '' || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n'
+      const tail = after.startsWith('\n\n') ? '' : after.startsWith('\n') || !after ? '\n' : '\n\n'
+      return put(gap + text + tail, gap.length + 2)
     }
     case 'tableEdit':
-      return editSourceTable(value, start, end, command.action)
+      return editSourceTable(value, start, end, command.action, html)
   }
   return null
 }

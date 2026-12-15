@@ -2886,7 +2886,7 @@ export default {
     defaultFormat: '새 문서의 기본 형식',
     defaultFormatHint:
       '이 기기의 「문서」에서 새로 만드는 페이지에만 적용합니다. 기존·가져온·예제 문서는 변환하지 않으며 각 문서에서 별도로 설정할 수 있습니다.',
-    htmlPlaceholder: '<h2>제목</h2><p>본문과 [[sentence:원문]] 링크.</p>',
+    htmlPlaceholder: '<h2>제목</h2><p>여기에 <strong>본문</strong>을 입력하세요.</p>',
     htmlSyntax:
       'HTML에서 안전한 서식과 프로젝트 참조, 페이지 CSS를 지원합니다. 스크립트와 원격 리소스는 자동으로 불러오지 않습니다.',
     references: '이 예문을 언급하는 문서',

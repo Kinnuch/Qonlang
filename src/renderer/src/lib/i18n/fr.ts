@@ -2979,7 +2979,7 @@ export default {
     defaultFormat: 'Format par défaut des nouveaux documents',
     defaultFormatHint:
       'S’applique uniquement aux pages créées dans Documents sur cet appareil. Les documents existants, importés et les exemples ne sont pas convertis ; chaque page reste réglable séparément.',
-    htmlPlaceholder: '<h2>Titre</h2><p>Texte et lien [[sentence:texte original]].</p>',
+    htmlPlaceholder: '<h2>Titre</h2><p>Saisissez du <strong>texte</strong> ici.</p>',
     htmlSyntax:
       'Le HTML accepte la mise en forme sûre, les références du projet et le CSS de la page. Les scripts et ressources distantes sont désactivés.',
     references: 'Documents mentionnant cette phrase',

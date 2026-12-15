@@ -2790,7 +2790,7 @@ export default {
     defaultFormat: '新建文档的默认格式',
     defaultFormatHint:
       '只影响本设备在「文档」页新建的页面，不转换已有、导入或示例文档；每篇文档可单独设置。',
-    htmlPlaceholder: '<h2>标题</h2><p>正文与 [[例句:原文]] 链接。</p>',
+    htmlPlaceholder: '<h2>标题</h2><p>这里是<strong>正文</strong>。</p>',
     htmlSyntax: 'HTML 支持安全的正文格式、项目引用和本页 CSS。脚本和远程资源不会自动加载。',
     references: '提到这条例句的文档',
     linkReference: '项目链接',

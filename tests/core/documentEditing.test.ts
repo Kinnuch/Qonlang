@@ -75,7 +75,9 @@ describe('可视化与源码共用的文档格式', () => {
     const edit = sourceEdit('abc', 1, 1, false, options)!
     const table = edit.text.trim()
     expect(sourceTable(table, 20)).toMatchObject({ start: 0, end: table.length })
-    expect(renderDocument({ markdown: table })).toContain('<th style="border:none">')
+    expect(table).toContain('| --- | --- |')
+    expect(table).not.toContain('<tr>')
+    expect(renderDocument({ markdown: table })).toContain('<th style="border-style:none">')
     const value =
       '<p><strong>one <em>two</em></strong> <a href="https://example.org"><span style="color:#815689">link</span></a></p>'
     const result = renderDocument({ markdown: value })

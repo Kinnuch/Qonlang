@@ -333,8 +333,19 @@ export class VisualEditor {
             break
           }
           case 'table': {
-            const html = createDocumentTable(command)
+            const markup = createDocumentTable(command)
+            const html =
+              this.options.format === 'markdown'
+                ? markup.replaceAll('style="border:none"', 'style="border-style:none"')
+                : markup
             if (!html) return false
+            // 在现有表格内选择「新建表格」时另起一张，避免生成管道语法不能表示的嵌套表。
+            const outer = elementOf(range.startContainer)?.closest('table')
+            if (outer && this.options.format === 'markdown') {
+              range.setStartAfter(outer)
+              range.collapse(true)
+              select(range)
+            }
             const previous = new Set(root.querySelectorAll('table'))
             exec('insertHTML', html)
             const table = [...root.querySelectorAll('table')].find((item) => !previous.has(item))
@@ -351,7 +362,12 @@ export class VisualEditor {
             const cells = selectedCells(range)
             const table = cells[0]?.closest('table')
             if (!table) return false
-            const result = editDocumentTable(table, cells, command.action)
+            const result = editDocumentTable(
+              table,
+              cells,
+              command.action,
+              this.options.format === 'markdown'
+            )
             if (!result) return false
             caret(result)
             break

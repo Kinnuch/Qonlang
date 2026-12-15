@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.2 · 2026-12-16
+
+- Fixed tables shrinking to zero height in Preview and Split views of long documents. Tables with intact source are visible again without re-entry.
+- Inserting a table in Markdown now produces pipe syntax and a delimiter row. The editor accepts tables without outer pipes, column alignment, escaped pipes, inline code and project links. HTML tables in older documents remain readable.
+- Visual and Source modes now write syntax for the current document format. Markdown uses Markdown and Qonlang extensions. HTML uses tags. This covers typeface, size, colors, superscripts, subscripts, pictures, formulas, links and embedded records.
+- Improved content preservation when inserting or editing tables and switching views. Merged and split cells, optional headers and hidden borders now retain editable pipe syntax in Markdown.
+
 ## 1.3.1 · 2026-12-15
 
 ### New features

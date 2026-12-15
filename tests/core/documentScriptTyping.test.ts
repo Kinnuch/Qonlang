@@ -43,3 +43,51 @@ describe('superscript and subscript input', () => {
     expect(renderDocument({ markdown })).toContain('H<sub>2</sub>O · x<sup>3</sup>')
   })
 })
+
+describe('Markdown 上下标的工具栏写法', () => {
+  it('使用 Markdown 标记并保持中文输入的光标，HTML 入口保持原样', () => {
+    const edit = scriptEdit('ab', 1, 1, 'sup', '甲乙丙', true)
+    expect(edit).toMatchObject({ text: '^甲乙丙^', start: 5, end: 5 })
+    const value = 'a' + edit.text + 'b'
+    expect(scriptAt(value, 5, 5, true)).toBe('sup')
+    expect(scriptAt(value, 6, 6, true)).toBeNull()
+    const sub = scriptEdit(value, 3, 4, 'sub', undefined, true)
+    expect(sub.text).toBe('^甲^~乙~^丙^')
+    const result = value.slice(0, sub.from) + sub.text + value.slice(sub.to)
+    expect(result.slice(sub.start, sub.end)).toBe('乙')
+    expect(scriptAt(result, sub.start, sub.end, true)).toBe('sub')
+    expect(renderDocument({ markdown: result })).toContain(
+      'a<sup>甲</sup><sub>乙</sub><sup>丙</sup>b'
+    )
+    expect(scriptEdit('ab', 1, 1, 'sub', 'c', false).text).toBe('<sub>c</sub>')
+  })
+  it('兼容旧标签，取消标记和切换模式时不改变相邻文字', () => {
+    expect(scriptEdit('H<sub>2</sub>O', 6, 7, 'sup', undefined, true).text).toBe('^2^')
+    expect(scriptEdit('H~2~O', 2, 3, null, undefined, true).text).toBe('2')
+    expect(scriptEdit('x^2^', 3, 3, 'sub', 'i', true).text).toBe('^2^~i~')
+    expect(scriptEdit('a\nb', 0, 3, 'sub', undefined, true).text).toBe('~a~\n~b~')
+    expect(scriptEdit('x', 1, 1, 'sup', 'a^b', true).text).toBe('^a\\^b^')
+    expect(scriptEdit('H~2~O', 0, 5, 'sup', undefined, true).text).toBe('^H2O^')
+  })
+  it('相邻下标合并后保留选区，不误成删除线', () => {
+    for (const [raw, start, end] of [
+      ['a^23^~x~b', 2, 4],
+      ['a~2~^3^~x~b', 5, 6],
+      ['a~23~^x^b', 6, 7]
+    ] as const) {
+      const edit = scriptEdit(raw, start, end, 'sub', undefined, true)
+      const result = raw.slice(0, edit.from) + edit.text + raw.slice(edit.to)
+      expect(result).toBe('a~23x~b')
+      expect(result.slice(edit.start, edit.end)).toBe(raw.slice(start, end))
+    }
+    const old = 'a~23~^xy^b'
+    const change = scriptEdit(old, 3, 7, 'sup', undefined, true)
+    expect(old.slice(0, change.from) + change.text + old.slice(change.to)).toBe('a~2~^3xy^b')
+  })
+  it('不把删除线、公式、代码或转义符号误作上下标', () => {
+    for (const text of ['~~abc~~', '`^abc^`', '$a^2+b^2$', '\\^abc\\^', '[[word:~abc~]]']) {
+      for (let n = 0; n <= text.length; n++) expect(scriptAt(text, n, n, true)).toBeNull()
+    }
+    expect(scriptAt('^abc^', 1, 4, false)).toBeNull()
+  })
+})

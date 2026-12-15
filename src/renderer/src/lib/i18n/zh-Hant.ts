@@ -2792,7 +2792,7 @@ export default {
     defaultFormat: '新建文件的預設格式',
     defaultFormatHint:
       '只影響本裝置在「文件」頁新建的頁面，不轉換既有、匯入或範例文件；每篇文件可單獨設定。',
-    htmlPlaceholder: '<h2>標題</h2><p>正文與 [[例句:原文]] 連結。</p>',
+    htmlPlaceholder: '<h2>標題</h2><p>這裡是<strong>正文</strong>。</p>',
     htmlSyntax: 'HTML 支援安全的正文格式、專案引用與本頁 CSS。指令碼及遠端資源不會自動載入。',
     references: '提到這條例句的文件',
     linkReference: '專案連結',

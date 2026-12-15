@@ -244,7 +244,8 @@ function insertRow(
 export function editDocumentTable(
   table: HTMLTableElement,
   cells: readonly Cell[],
-  action: TableAction
+  action: TableAction,
+  markdown = false
 ): Cell | null {
   const rows = Array.from(table.rows)
   const grid = tableGrid(rows)
@@ -263,9 +264,20 @@ export function editDocumentTable(
   switch (action) {
     case 'alignLeft':
     case 'alignCenter':
-    case 'alignRight':
-      for (const item of selected) item.style.textAlign = action.slice(5).toLowerCase()
+    case 'alignRight': {
+      // Markdown 分隔行按列记录对齐。HTML 继续只改选中的单元格。
+      const targets = new Set(selected)
+      if (markdown) {
+        const columns = new Set<number>()
+        for (const item of selected) {
+          const pos = layout.get(item)!
+          for (let c = pos.column; c < pos.column + pos.width; c++) columns.add(c)
+        }
+        for (const line of grid) for (const c of columns) targets.add(line[c])
+      }
+      for (const item of targets) item.style.textAlign = action.slice(5).toLowerCase()
       return cell
+    }
     case 'border': {
       const hide = cell.style.borderStyle !== 'none'
       for (const item of layout.keys()) {
@@ -353,6 +365,23 @@ export function editDocumentTable(
       }
       focus = grid[row][at]
       break
+    }
+  }
+  // Markdown 仅首行是标题。向标题上方插行时将旧行移入正文，格子内容与引用一并保留。
+  if (markdown && table.tHead && table.tHead.rows.length > 1) {
+    const body = table.tBodies[0] ?? table.createTBody()
+    while (table.tHead.rows.length > 1) {
+      const row = table.tHead.rows[table.tHead.rows.length - 1]
+      const line = grid[rows.indexOf(row)]
+      body.insertBefore(row, body.firstChild)
+      for (const cell of new Set(line)) {
+        if (cell.tagName !== 'TH') continue
+        const replacement = emptyCell(cell, true)
+        replacement.replaceChildren(...cell.childNodes)
+        if (focus === cell) focus = replacement
+        for (const part of grid)
+          for (let c = 0; c < part.length; c++) if (part[c] === cell) part[c] = replacement
+      }
     }
   }
   paintGrid(rows, grid)

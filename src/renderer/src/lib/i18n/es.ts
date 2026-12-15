@@ -2971,7 +2971,7 @@ export default {
     defaultFormat: 'Formato predeterminado de documentos nuevos',
     defaultFormatHint:
       'Solo afecta a páginas creadas en Documentos en este dispositivo. No convierte documentos existentes, importados ni ejemplos; cada página puede configurarse por separado.',
-    htmlPlaceholder: '<h2>Título</h2><p>Texto y enlace [[sentence:texto original]].</p>',
+    htmlPlaceholder: '<h2>Título</h2><p>Escriba el <strong>texto</strong> aquí.</p>',
     htmlSyntax:
       'HTML admite formato seguro, referencias del proyecto y CSS local. Los scripts y recursos remotos están desactivados.',
     references: 'Documentos que mencionan esta oración',

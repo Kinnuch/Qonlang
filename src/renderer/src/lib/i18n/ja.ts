@@ -2889,7 +2889,7 @@ export default {
     defaultFormat: '新しい文書の既定形式',
     defaultFormatHint:
       'この端末で「文書」から作成するページだけに適用します。既存・読込・サンプル文書は変換しません。各ページでも変更できます。',
-    htmlPlaceholder: '<h2>見出し</h2><p>本文と [[sentence:原文]] リンク。</p>',
+    htmlPlaceholder: '<h2>見出し</h2><p>ここに<strong>本文</strong>を入力します。</p>',
     htmlSyntax:
       'HTML は安全な書式、プロジェクト内の参照、ページの CSS に対応します。スクリプトや外部リソースは読み込みません。',
     references: 'この例文に言及する文書',

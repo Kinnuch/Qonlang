@@ -2937,7 +2937,7 @@ const en: Dict = {
     defaultFormat: 'Default format for new documents',
     defaultFormatHint:
       'Applies only to pages created in Documents on this device. Existing, imported and example documents keep their format; each page can be set separately.',
-    htmlPlaceholder: '<h2>Heading</h2><p>Text and a [[sentence:original text]] link.</p>',
+    htmlPlaceholder: '<h2>Heading</h2><p>Write <strong>text</strong> here.</p>',
     htmlSyntax:
       'HTML supports safe formatting, project references and page CSS. Scripts and remote resources are disabled.',
     references: 'Documents mentioning this sentence',

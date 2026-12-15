@@ -60,16 +60,17 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       const project = load(name + '.laim.json')
       const intro = project.docs.find((doc) => doc.title === '关于这个示例')!
       expect(intro.markdown).toContain(`[[qon:sentence:${project.sentences[0].id}]]`)
-      expect(intro.markdown).toContain('x<sup>2</sup>')
-      expect(intro.markdown).toContain('a<sub>1</sub>')
+      expect(intro.markdown).toContain('x^2^')
+      expect(intro.markdown).toContain('a~1~')
       expect(intro.css).toContain(
         name === 'Aelith' ? 'Qonlang:template=book' : 'Qonlang:template=manual'
       )
       expect(intro.markdown).toContain('批量导出')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
-        expect(body).toContain('<table>')
-        expect(body).toContain('data-qon-formula="x^2 + y^2"')
+        expect(body).toContain('| --- | :---: |')
+        expect(body).not.toMatch(/<(?:table|tr|td|sup|sub)\b/i)
+        expect(body).toContain('$x^2 + y^2$')
         expect(body).toContain('background-color:')
       }
     }

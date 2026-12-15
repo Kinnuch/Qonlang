@@ -1,7 +1,10 @@
+import { formatCellSelection } from './documentCellFormat'
+import { markdownScript } from '$lib/core/documentMarkdownSyntax'
 export type ScriptPosition = 'sup' | 'sub'
 
 interface ScriptRun {
   kind: ScriptPosition
+  markdown: boolean
   start: number
   end: number
 }
@@ -14,28 +17,64 @@ export interface ScriptEdit {
   end: number
 }
 
-// 工具栏只改动当前行的简单上下标，光标落在标签源码里时仍可按普通文本编辑。
-function runAt(source: string, at: number): ScriptRun | null {
-  const start = source.lastIndexOf('\n', at - 1) + 1
-  const newline = source.indexOf('\n', at)
-  const line = source.slice(start, newline === -1 ? undefined : newline)
-  if (!line.includes('<')) return null
-  for (const m of line.matchAll(/<(sup|sub)>(.*?)<\/\1>/gi)) {
-    const left = start + m.index + 5
-    if (left > at) break
-    if (left + m[2].length >= at)
-      return { kind: m[1].toLowerCase() as ScriptPosition, start: left, end: left + m[2].length }
+// 仅识别成对的标记。Markdown 旧文档中的裸标签继续可编辑，代码、公式和删除线中的符号不参与。
+function scriptRuns(line: string, markdown: boolean): ScriptRun[] {
+  const runs: ScriptRun[] = []
+  const pattern = markdown
+    ? /`[^`]*`|\$(?:\\.|[^$\\\n])+\$|\[\[[^\]\n]+\]\]|~~[^~\n]*~~|<(sup|sub)>(.*?)<\/\1>|(?<![\\^])\^(?!\^)((?:\\.|[^^\\\n])*)\^|(?<![\\~])~(?!~)((?:\\.|[^~\\\n])*)~/gi
+    : /<(sup|sub)>(.*?)<\/\1>/gi
+  for (const m of line.matchAll(pattern)) {
+    if (!m[1] && m[3] === undefined && m[4] === undefined) continue
+    const kind = m[1] ? (m[1].toLowerCase() as ScriptPosition) : m[3] !== undefined ? 'sup' : 'sub'
+    const start = m.index + (m[1] ? 5 : 1)
+    runs.push({ kind, start, end: start + (m[2] ?? m[3] ?? m[4]).length, markdown: !m[1] })
   }
-  return null
+  return runs
 }
 
-export function scriptAt(source: string, start: number, end = start): ScriptPosition | null {
-  const run = runAt(source, start)
+function runAt(source: string, at: number, markdown: boolean): ScriptRun | null {
+  const start = at === 0 ? 0 : source.lastIndexOf('\n', at - 1) + 1
+  const newline = source.indexOf('\n', at)
+  const line = source.slice(start, newline === -1 ? undefined : newline)
+  const run = scriptRuns(line, markdown).find(
+    (item) => item.start <= at - start && item.end >= at - start
+  )
+  return run ? { ...run, start: run.start + start, end: run.end + start } : null
+}
+
+export function scriptAt(
+  source: string,
+  start: number,
+  end = start,
+  markdown = false
+): ScriptPosition | null {
+  const run = runAt(source, start, markdown)
   return run && end <= run.end ? run.kind : null
 }
 
-function wrap(body: string, kind: ScriptPosition | null): string {
-  return kind && body ? '<' + kind + '>' + body + '</' + kind + '>' : body
+function wrap(
+  body: string,
+  kind: ScriptPosition | null,
+  markdown: boolean,
+  preserve = false
+): string {
+  if (!kind || !body) return body
+  if (!markdown) return '<' + kind + '>' + body + '</' + kind + '>'
+  if (!preserve) return markdownScript(body, kind)
+  const mark = kind === 'sup' ? '^' : '~'
+  return mark + body + mark
+}
+
+// 只剥掉完整且属于选区的上下标。不要全局删除正文里的波浪线或数学符号。
+function unwrap(body: string, markdown: boolean): string {
+  if (!markdown) return body.replace(/<\/?(?:sup|sub)>/gi, '')
+  let out = '',
+    at = 0
+  for (const run of scriptRuns(body, true)) {
+    out += body.slice(at, run.start - (run.markdown ? 1 : 5)) + body.slice(run.start, run.end)
+    at = run.end + (run.markdown ? 1 : 6)
+  }
+  return out + body.slice(at)
 }
 
 /** 只替换必要的范围。切换部分选区时，左右两段保留原来的上标或下标。 */
@@ -44,21 +83,68 @@ export function scriptEdit(
   start: number,
   end: number,
   kind: ScriptPosition | null,
-  inserted?: string
+  inserted?: string,
+  markdown = false
 ): ScriptEdit {
-  const left = runAt(source, start)
-  const right = start === end ? left : runAt(source, end)
-  const from = left ? left.start - 5 : start
-  const to = right ? right.end + 6 : end
-  const before = left ? wrap(source.slice(left.start, start), left.kind) : ''
-  const after = right ? wrap(source.slice(end, right.end), right.kind) : ''
-  const body = inserted ?? source.slice(start, end).replace(/<\/?(?:sup|sub)>/gi, '')
-  const formatted = body
+  if (inserted === undefined && start !== end) {
+    const edit = formatCellSelection(source, start, end, !markdown, (text) =>
+      wrap(unwrap(text, markdown), kind, markdown)
+    )
+    if (edit) return edit
+  }
+  const left = runAt(source, start, markdown)
+  const right = start === end ? left : runAt(source, end, markdown)
+  let from = left ? left.start - (left.markdown ? 1 : 5) : start
+  let to = right ? right.end + (right.markdown ? 1 : 6) : end
+  let before = left ? wrap(source.slice(left.start, start), left.kind, left.markdown, true) : ''
+  let after = right ? wrap(source.slice(end, right.end), right.kind, right.markdown, true) : ''
+  // 跨过两段标记时，选区中只包含一半的起止符也要跟着原格式去掉。
+  let body = inserted ?? source.slice(start, end)
+  if (inserted === undefined && markdown && start !== end) {
+    const begin = left && end > left.end ? left.end + (left.markdown ? 1 : 6) : start
+    const finish = right && start < right.start ? right.start - (right.markdown ? 1 : 5) : end
+    if (begin <= finish)
+      body =
+        (left && begin > start ? source.slice(start, left.end) : '') +
+        source.slice(begin, finish) +
+        (right && finish < end ? source.slice(right.start, end) : '')
+  }
+  let formatted = body
     .split('\n')
-    .map((line) => wrap(line, kind))
+    .map((line) => wrap(inserted === undefined ? unwrap(line, markdown) : line, kind, markdown))
     .join('\n')
-  const opening = kind && formatted.startsWith('<' + kind + '>') ? 5 : 0
-  const closing = kind && formatted.endsWith('</' + kind + '>') ? 6 : 0
+  const mark = kind === 'sup' ? '^' : '~'
+  const open = markdown ? mark : '<' + kind + '>',
+    close = markdown ? mark : '</' + kind + '>'
+  let opening = kind && formatted.startsWith(open) ? open.length : 0
+  let closing = kind && formatted.endsWith(close) ? close.length : 0
+  // 紧挨的同类标记应复用已有起止符，尤其不要把两个下标的交界写成删除线。
+  if (markdown && kind && opening && before && left?.markdown && left.kind === kind) {
+    before = before.slice(0, -1)
+    formatted = formatted.slice(1)
+    opening = 0
+  }
+  if (markdown && kind && closing && after && right?.markdown && right.kind === kind) {
+    after = after.slice(1)
+    formatted = formatted.slice(0, -1)
+    closing = 0
+  }
+  if (markdown && kind && opening && !before && source[from - 1] === mark) {
+    const previous = runAt(source, from - 1, true)
+    if (previous?.markdown && previous.kind === kind && previous.end === from - 1) {
+      from--
+      formatted = formatted.slice(1)
+      opening = 0
+    }
+  }
+  if (markdown && kind && closing && !after && source[to] === mark) {
+    const next = runAt(source, to + 1, true)
+    if (next?.markdown && next.kind === kind && next.start === to + 1) {
+      to++
+      formatted = formatted.slice(0, -1)
+      closing = 0
+    }
+  }
   const contentEnd = from + before.length + formatted.length - closing
   return {
     from,
@@ -98,22 +184,26 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
   let field: HTMLTextAreaElement | null = null
   let pending: { at: number; source: string; kind: ScriptPosition } | null = null
   let composing = false
+  const markdown = (): boolean => field?.dataset.documentSource === 'markdown'
   function refresh(): void {
     if (!field || composing) return
     const { selectionStart: start, selectionEnd: end, value } = field
     if (pending && (pending.at !== start || start !== end || value !== pending.source))
       pending = null
-    show(pending?.kind ?? scriptAt(value, start, end))
+    show(pending?.kind ?? scriptAt(value, start, end, markdown()))
   }
   function toggle(kind: ScriptPosition): void {
     if (!field || field.readOnly || field.disabled || composing) return
     field.focus({ preventScroll: true })
     refresh()
     const { selectionStart: start, selectionEnd: end, value } = field
-    const current = scriptAt(value, start, end)
+    const current = scriptAt(value, start, end, markdown())
     if (start !== end) {
       pending = null
-      applyEdit(field, scriptEdit(value, start, end, current === kind ? null : kind))
+      applyEdit(
+        field,
+        scriptEdit(value, start, end, current === kind ? null : kind, undefined, markdown())
+      )
     } else if (pending?.kind === kind) {
       pending = null
     } else if (current === kind) {
@@ -124,12 +214,12 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
   }
   function exitRun(node: HTMLTextAreaElement): void {
     const at = node.selectionStart
-    const run = runAt(node.value, at)
+    const run = runAt(node.value, at, markdown())
     if (!run) return
     if (run.start === run.end || (at > run.start && at < run.end))
-      applyEdit(node, scriptEdit(node.value, at, at, null, ''))
+      applyEdit(node, scriptEdit(node.value, at, at, null, '', markdown()))
     else {
-      const outside = at === run.start ? at - 5 : at + 6
+      const outside = at === run.start ? at - (run.markdown ? 1 : 5) : at + (run.markdown ? 1 : 6)
       node.setSelectionRange(outside, outside)
     }
   }
@@ -141,7 +231,7 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
     const { source, at, kind } = pending
     pending = null
     event.preventDefault()
-    applyEdit(field, scriptEdit(source, at, at, kind, input.data))
+    applyEdit(field, scriptEdit(source, at, at, kind, input.data, markdown()))
     refresh()
   }
   function onKey(event: KeyboardEvent): void {
@@ -165,7 +255,7 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
     }
     if (field.selectionStart !== field.selectionEnd) return
     const at = field.selectionStart,
-      run = runAt(field.value, at)
+      run = runAt(field.value, at, markdown())
     if (!run) return
     const backward = event.key === 'ArrowLeft' || event.key === 'Backspace'
     const forward = event.key === 'ArrowRight' || event.key === 'Delete'
@@ -202,7 +292,7 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
         value.slice(end) === source.slice(at)
       ) {
         pending = null
-        applyEdit(node, scriptEdit(value, at, end, kind, value.slice(at, end)))
+        applyEdit(node, scriptEdit(value, at, end, kind, value.slice(at, end), markdown()))
       }
       refresh()
     })

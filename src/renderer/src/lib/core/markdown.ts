@@ -1,3 +1,11 @@
+import {
+  markdownFence,
+  closesMarkdownFence,
+  markdownHtmlTableEnd,
+  markdownTableAt,
+  markdownCellSpan,
+  type MarkdownTable
+} from './markdownTable'
 /**
  * 极简 Markdown → HTML：标题、段落、无序 / 有序列表、引用、代码块、行内代码 / 粗体 / 斜体 / 链接、表格。
  * `[[目标]]` 视为项目内链接，交给 resolve 回调决定链到哪一条、找没找到。
@@ -44,24 +52,6 @@ const attr = (s: string): string => esc(s).replace(/"/g, '&quot;')
 /** esc 的反操作：传给 resolve 的是用户原样写的字 */
 const unesc = (s: string): string =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
-
-/** 表格一行拆成格子：写成 \\| 的竖线是格子里的内容，不当分隔 */
-function splitRow(row: string): string[] {
-  const out: string[] = []
-  let cur = ''
-  for (let i = 0; i < row.length; i++) {
-    const c = row[i]
-    if (c === '\\' && row[i + 1] === '|') {
-      cur += '|'
-      i++
-    } else if (c === '|') {
-      out.push(cur.trim())
-      cur = ''
-    } else cur += c
-  }
-  out.push(cur.trim())
-  return out
-}
 
 /** 只取当前工程已经解析过的目标，保留原 HTML 元素的文字和排版。 */
 export function embedAttributes(reference: string, opts: MdOptions): string {
@@ -148,48 +138,166 @@ function renderScriptTags(html: string): string {
   return chunks.join('') + html.slice(at)
 }
 
+// 方括号内允许嵌套样式、链接或已保护的代码和引用。属性本身不能再被强调语法解释。
+function bracketed(
+  text: string,
+  rich: (raw: string) => string,
+  protect: (html: string) => string
+): string {
+  const chunks: string[] = [],
+    opens: number[] = []
+  let pos = 0
+  for (const match of text.matchAll(
+    /\[|\](?:\{style="([^"\n]*)"\}|\((https?:\/\/[^)\s\0]+)\))?/gi
+  )) {
+    chunks.push(text.slice(pos, match.index))
+    pos = match.index + match[0].length
+    if (match[0] === '[') {
+      opens.push(chunks.length)
+      chunks.push('[')
+      continue
+    }
+    const index = opens.pop()
+    if (index === undefined || (!match[1] && !match[2])) {
+      chunks.push(match[0])
+      continue
+    }
+    if (match[1]) {
+      const span = rich('<span style="' + attr(match[1]) + '"></span>')
+      if (!span.endsWith('</span>')) {
+        chunks.push(match[0])
+        continue
+      }
+      chunks[index] = protect(span.slice(0, -7))
+      chunks.push(protect('</span>'))
+    } else {
+      chunks[index] = protect(
+        '<a href="' + attr(match[2]) + '" target="_blank" rel="noopener noreferrer">'
+      )
+      chunks.push(protect('</a>'))
+    }
+  }
+  return chunks.join('') + text.slice(pos)
+}
+
+// 成对匹配强调符，先记录打开位置，只有闭合时才替换。部分选区叠加粗斜体不应留下孤立的星号。
+function emphasis(source: string, documentMode: boolean): string {
+  const chunks: string[] = []
+  const stack: { mark: string; tag: string; at: number }[] = []
+  let at = 0
+  for (const match of source.matchAll(/\*+|_+|~+|\^+/g)) {
+    const token = match[0],
+      char = token[0]
+    const prev = source[match.index - 1] ?? '',
+      next = source[match.index + token.length] ?? ''
+    chunks.push(source.slice(at, match.index))
+    at = match.index + token.length
+    if (
+      (!documentMode && char !== '*' && token !== '~~') ||
+      token.length > 3 ||
+      (char === '_' && /[\p{L}\p{N}]/u.test(prev) && /[\p{L}\p{N}]/u.test(next) && !stack.length) ||
+      ((char === '^' || char === '~') && token.length > 2)
+    ) {
+      chunks.push(token)
+      continue
+    }
+    let left = token.length
+    const canClose = prev && !/\s/.test(prev)
+    const canOpen = next && !/\s/.test(next)
+    while (left && canClose) {
+      const open = stack.at(-1)
+      if (!open || open.mark[0] !== char || open.mark.length > left) break
+      if (char === '*' && left === 2 && open.mark.length === 1 && canOpen) break
+      stack.pop()
+      chunks[open.at] = '<' + open.tag + '>'
+      chunks.push('</' + open.tag + '>')
+      left -= open.mark.length
+    }
+    if (!canOpen || !left) {
+      chunks.push(char.repeat(left))
+      continue
+    }
+    while (left > 0) {
+      const width = char === '^' ? 1 : Math.min(left, 2)
+      const mark = char.repeat(width)
+      const tag =
+        mark === '~~'
+          ? 'del'
+          : char === '~'
+            ? 'sub'
+            : char === '^'
+              ? 'sup'
+              : width === 2
+                ? 'strong'
+                : 'em'
+      stack.push({ mark, tag, at: chunks.length })
+      chunks.push(mark)
+      left -= width
+    }
+  }
+  return chunks.join('') + source.slice(at)
+}
+
 function inline(text: string, opts: MdOptions): string {
-  // 先保护代码和已转义的项目内容，避免其 *、~、方括号被后续格式规则二次解释。
-  const protectedParts: string[] = []
-  const protect = (html: string): string => '\0' + (protectedParts.push(html) - 1) + '\0'
+  const parts: string[] = []
+  const protect = (html: string): string => '\0' + (parts.push(html) - 1) + '\0'
   let s = text.replaceAll('\0', '�')
-  // 代码、图片和公式的属性里可能有 Markdown 符号。富文本只识别工具栏使用的格式。
   if (opts.rich) {
     const rich = opts.rich
+    // 优先匹配整段原子内容。Markdown 图片、公式和字体样式走与 HTML 相同的净化入口。
     s = s.replace(
-      /`[^`]+`|<a\s[^>\n]*>.*?<\/a>|<img\s[^>\n]*>|<span data-qon-formula="[^"\n]*"><\/span>|<span style="[^"\n]*">|<\/?span>|<br\s*\/?>|<\/?(?:b|i|em|strong|u|s|del)>/gi,
-      (part) => {
+      /`[^`]+`|!\[((?:\\.|[^\]\\\n])*)\]\((data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/]+=*)\)|(?<![\\$])\$(?![\s$])((?:\\.|[^$\\\n])+?)\$(?!\$)|<a\s[^>\n]*>.*?<\/a>|<img\s[^>\n]*>|<span data-qon-formula="[^"\n]*"><\/span>|<span style="[^"\n]*">|<\/?span>|<br\s*\/?>|<\/?(?:b|i|em|strong|u|s|del)>|\[\[(?!\[)([^\]\n]+)\]\]|\\[[\]*~^$_\\]/gi,
+      (
+        part,
+        alt: string | undefined,
+        url: string | undefined,
+        tex: string | undefined,
+        ref: string | undefined
+      ) => {
         if (part.startsWith('`')) return protect('<code>' + esc(part.slice(1, -1)) + '</code>')
+        if (part.startsWith('\\')) return protect(esc(part.slice(1)))
+        if (url && alt !== undefined)
+          return protect(
+            rich(
+              '<img src="' + attr(url) + '" alt="' + attr(alt.replace(/\\([\\[\]])/g, '$1')) + '">'
+            ) || esc(alt)
+          )
+        if (tex !== undefined)
+          return protect(rich('<span data-qon-formula="' + attr(tex) + '"></span>'))
+        if (ref !== undefined) return protect(projectLink(ref, opts))
         if (/^<span style=/i.test(part))
           return protect(rich(part + '</span>').replace(/<\/span>$/, ''))
         if (/^<a\s|^<img|^<span data-/i.test(part)) return protect(rich(part))
         return protect(part.toLowerCase())
       }
     )
+    s = esc(bracketed(s, rich, protect))
+  } else {
+    s = esc(s).replace(
+      /`([^`]+)`|\[\[([^\]\n]+)\]\]/g,
+      (_m, code: string | undefined, inner: string) =>
+        protect(code === undefined ? projectLink(unesc(inner), opts) : '<code>' + code + '</code>')
+    )
+    s = s.replace(
+      /\[([^\]\0]+)\]\((https?:\/\/[^)\s\0]+)\)/g,
+      (_m, label: string, url: string) =>
+        protect(
+          '<a href="' + url.replace(/"/g, '&quot;') + '" target="_blank" rel="noopener noreferrer">'
+        ) +
+        label +
+        protect('</a>')
+    )
   }
-  s = esc(s).replace(
-    /`([^`]+)`|\[\[([^\]\n]+)\]\]/g,
-    (_m, code: string | undefined, inner: string) =>
-      protect(code === undefined ? projectLink(unesc(inner), opts) : '<code>' + code + '</code>')
-  )
-  s = s.replace(
-    /\[([^\]\0]+)\]\((https?:\/\/[^)\s\0]+)\)/g,
-    (_match, label: string, url: string) =>
-      `<a href="${url.replace(/"/g, '&quot;')}" target="_blank" rel="noopener noreferrer">${label}</a>`
-  )
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-  s = s.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-  s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>')
-  return renderScriptTags(s).replace(/\0(\d+)\0/g, (_m, i: string) => protectedParts[Number(i)])
+  s = emphasis(s, !!opts.rich)
+  return renderScriptTags(s).replace(/\0(\d+)\0/g, (_m, i: string) => parts[Number(i)])
 }
 
 export function mdToHtml(md: string, opts: MdOptions = {}): string {
   const lines = md.split(/\r?\n/)
   const out: string[] = []
   let list: 'ul' | 'ol' | null = null
-  let inCode = false
+  let fence: string | null = null
   let codeBuf: string[] = []
-  let table: string[][] | null = null
   let quote: string[] = []
 
   const closeList = (): void => {
@@ -198,23 +306,44 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
       list = null
     }
   }
-  const flushTable = (): void => {
-    if (!table) return
-    const [head, ...body] = table
+  const renderTable = (table: MarkdownTable): void => {
     out.push('<table>')
-    out.push(
-      '<thead><tr>' + head.map((c) => `<th>${inline(c, opts)}</th>`).join('') + '</tr></thead>'
-    )
-    if (body.length)
-      out.push(
-        '<tbody>' +
-          body
-            .map((r) => '<tr>' + r.map((c) => `<td>${inline(c, opts)}</td>`).join('') + '</tr>')
-            .join('') +
-          '</tbody>'
-      )
+    for (const [r, row] of table.rows.entries()) {
+      const heading = table.header && r === 0
+      const tag = heading ? 'th' : 'td'
+      if (heading) out.push('<thead>')
+      else if (r === Number(table.header)) out.push('<tbody>')
+      out.push('<tr>')
+      for (const [c, cell] of row.entries()) {
+        const span = markdownCellSpan(table, r, c)
+        if (span?.colspan === 0) continue
+        const styles: string[] = []
+        if (!table.border) styles.push('border-style:none')
+        if (table.align[c]) styles.push('text-align:' + table.align[c])
+        const style = styles.length ? ' style="' + styles.join(';') + '"' : ''
+        const colspan = span && span.colspan > 1 ? ' colspan="' + span.colspan + '"' : ''
+        const rowspan = span && span.rowspan > 1 ? ' rowspan="' + span.rowspan + '"' : ''
+        out.push(
+          '<' +
+            tag +
+            style +
+            colspan +
+            rowspan +
+            '>' +
+            cell
+              .split('\n')
+              .map((part) => inline(part, opts))
+              .join('<br>') +
+            '</' +
+            tag +
+            '>'
+        )
+      }
+      out.push('</tr>')
+      if (heading) out.push('</thead>')
+      else if (r === table.rows.length - 1) out.push('</tbody>')
+    }
     out.push('</table>')
-    table = null
   }
   const flushQuote = (): void => {
     if (quote.length) {
@@ -223,34 +352,39 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
     }
   }
 
-  for (const raw of lines) {
+  for (let i = 0; i < lines.length; i++) {
+    const raw = lines[i]
     const line = raw.trimEnd()
-    if (inCode) {
-      if (/^```/.test(line)) {
-        out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`)
+    if (fence) {
+      if (closesMarkdownFence(line, fence)) {
+        out.push('<pre><code>' + esc(codeBuf.join('\n')) + '</code></pre>')
         codeBuf = []
-        inCode = false
+        fence = null
       } else codeBuf.push(raw)
       continue
     }
-    if (/^```/.test(line)) {
-      closeList()
-      flushTable()
-      flushQuote()
-      inCode = true
-      continue
-    }
-    // 表格：以 | 开头
-    if (/^\s*\|.*\|\s*$/.test(line)) {
+    fence = markdownFence(line)
+    if (fence) {
       closeList()
       flushQuote()
-      const cells = splitRow(line.trim().slice(1, -1))
-      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue // 分隔行
-      if (!table) table = []
-      table.push(cells)
       continue
     }
-    flushTable()
+    const htmlEnd = opts.rich && markdownHtmlTableEnd(lines, i)
+    if (opts.rich && htmlEnd) {
+      closeList()
+      flushQuote()
+      out.push(opts.rich(lines.slice(i, htmlEnd).join('\n')))
+      i = htmlEnd - 1
+      continue
+    }
+    const table = markdownTableAt(lines, i)
+    if (table) {
+      closeList()
+      flushQuote()
+      renderTable(table)
+      i = table.end - 1
+      continue
+    }
     if (
       opts.rich &&
       /^\s*<(?:table|pre|div|blockquote|ul|ol|p|h[1-6])\b[^>]*>.*<\/(?:table|pre|div|blockquote|ul|ol|p|h[1-6])>\s*$/i.test(
@@ -301,9 +435,8 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
     closeList()
     if (line.trim()) out.push(`<p>${inline(line, opts)}</p>`)
   }
-  if (inCode) out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`)
+  if (fence) out.push(`<pre><code>${esc(codeBuf.join('\n'))}</code></pre>`)
   closeList()
-  flushTable()
   flushQuote()
   return out.join('')
 }
