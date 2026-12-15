@@ -8,6 +8,7 @@
  * 运行：npm run examples。瑟乌丝林语见 scripts/make-theusrin.ts。
  */
 import { mkdirSync, writeFileSync } from 'fs'
+import { applyDocumentTemplate } from '../src/renderer/src/lib/core/documentTemplates'
 import { rectContour } from '../src/renderer/src/lib/script/glyphGeometry'
 import { addEditorExamples } from './exampleDrawingTools'
 import { addSharedWorkspaceExample } from './exampleSharedWorkspace'
@@ -1327,8 +1328,11 @@ function makeAelith(): void {
 
   // ── 文档 ──
   const about = createDoc(null, '关于这个示例')
+  about.css = applyDocumentTemplate(undefined, 'book')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在检视器打开「排版模板」，可预览六种版式。切到「文件夹」，按住 Ctrl 或 ⌘ 点击几项，或从空白处拖动框选，再点击「批量导出」。',
     '',
     '在「可视化」模式选中表格中的一个单元格，再点击工具栏的「表格」图标。试着居中或合并单元格，切换到「源代码」查看对应写法。',
     '',
@@ -1962,8 +1966,11 @@ function makeTsahun(): void {
 
   // ── 文档、缩写、导出模板 ──
   const about = createDoc(null, '关于这个示例')
+  about.css = applyDocumentTemplate(undefined, 'manual')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '在检视器打开「排版模板」，可预览六种版式。切到「文件夹」，按住 Ctrl 或 ⌘ 点击几项，或从空白处拖动框选，再点击「批量导出」。',
     '',
     '在「可视化」模式选中表格中的一个单元格，再点击工具栏的「表格」图标。试着居中或合并单元格，切换到「源代码」查看对应写法。',
     '',

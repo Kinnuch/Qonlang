@@ -27,6 +27,7 @@ export interface MdOptions {
   visual?: boolean
   sourceTags?: string[]
   keepSource?: boolean
+  exportLinks?: boolean
 
   /** 渲染带 {#id} 后缀的手册标题时，为锚点指定前缀。 */
   headingPrefix?: string
@@ -78,7 +79,7 @@ function targetAttributes(target: NonNullable<MdLink['target']>, embedded = fals
 }
 
 /** 嵌入可位于段落或表格单元里，采用行内元素，避免浏览器重组外层段落。 */
-function projectLink(inner: string, opts: MdOptions): string {
+export function projectLink(inner: string, opts: MdOptions): string {
   if (opts.visual) {
     const body = projectLink(inner, { ...opts, visual: false })
     return (
@@ -95,8 +96,9 @@ function projectLink(inner: string, opts: MdOptions): string {
   const txt = esc(label || link.text)
   const cls = 'wl' + (link.data ? ' data' : '')
   const title = link.title ? ` title="${attr(link.title)}"` : ''
-  if (!link.target) return `<span class="${cls} missing"${title}>${txt}</span>`
-  const attrs = targetAttributes(link.target, name.startsWith('qon:'))
+  const ref = opts.exportLinks ? ' data-qon-inline="' + attr(inner) + '"' : ''
+  if (!link.target) return '<span class="' + cls + ' missing"' + title + ref + '>' + txt + '</span>'
+  const attrs = targetAttributes(link.target, name.startsWith('qon:')) + ref
   const embed = !label && link.embed
   if (!embed) return `<a class="${cls}"${attrs}${title} href="#">${txt}</a>`
   const caption = embed.caption ? `<span class="qe-caption">${esc(embed.caption)}</span>` : ''

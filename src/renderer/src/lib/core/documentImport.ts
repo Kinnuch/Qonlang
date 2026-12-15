@@ -1,6 +1,12 @@
 import { parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import { createDoc } from './factory'
-import type { DocPage, Id } from './model'
+import type { DocPage, DocFont, Id } from './model'
+import {
+  exportedDocumentFonts,
+  fontIdentity,
+  legacyPageStyles,
+  editablePageStyles
+} from './documentStyles'
 
 type HtmlNode = DefaultTreeAdapterTypes.Node
 type Element = DefaultTreeAdapterTypes.Element
@@ -9,16 +15,68 @@ function textOf(node: HtmlNode): string {
   return 'childNodes' in node ? node.childNodes.map(textOf).join('') : ''
 }
 
+function attrOf(el: Element, key: string): string {
+  return el.attrs.find((attr) => attr.name === key)?.value ?? ''
+}
+
+const presentationAttributes = new Set([
+  'data-kind',
+  'data-id',
+  'data-sub',
+  'data-doc-class',
+  'data-doc-anchor',
+  'data-doc-link',
+  'data-doc-word',
+  'role',
+  'tabindex',
+  'target',
+  'rel',
+  'class',
+  'id',
+  'href'
+])
+
+// 只还原原页面的样式钩子和相对链接。应用内跳转必须交给当前工程的解析器重新核对。
+function restorePresentation(el: Element, legacy: boolean): void {
+  const read = (key: string): string => attrOf(el, key)
+  const ref = read('data-qon-ref'),
+    kind = read('data-kind'),
+    id = read('data-id'),
+    sub = read('data-sub')
+  const hooks = [
+    ['class', read('data-doc-class') || read('class')],
+    ['id', read('data-doc-anchor') || read('id')],
+    ['href', read('data-doc-link') || (kind ? '' : read('href'))]
+  ]
+  el.attrs = el.attrs.filter((a) => !presentationAttributes.has(a.name))
+  for (const [name, value] of hooks) {
+    if (value) el.attrs.push({ name, value })
+  }
+  if (legacy && !ref && id && /^[a-z]+$/i.test(kind)) {
+    const token =
+      'qon:' +
+      kind +
+      ':' +
+      encodeURIComponent(id) +
+      (sub ? ':' + encodeURIComponent(JSON.stringify({ sub })) : '')
+    const inline = el.tagName === 'a' && /(?:^|\s)(?:wl|qe)(?:\s|$)/.test(read('class'))
+    el.attrs.push({ name: inline ? 'data-qon-inline' : 'data-qon-ref', value: token })
+  }
+}
+
 function bodyOf(
   source: string,
-  styles: ReadonlyMap<string, string>
-): { title: string; markdown: string; css: string } {
+  styles: ReadonlyMap<string, string>,
+  acceptedFonts: DocFont[]
+): { title: string; markdown: string; css: string; origin?: string } {
   const html = parse(source)
   let title = '',
     heading = '',
     redirect = ''
   let body: Element | undefined
   const css: string[] = []
+  let authored: string | undefined
+  let restricted = false
   function visit(node: HtmlNode, depth: number): void {
     if (depth > 128 || !('childNodes' in node)) return
     if ('tagName' in node) {
@@ -26,7 +84,16 @@ function bodyOf(
       if (node.tagName === 'title') title ||= textOf(node).trim()
       if (node.tagName === 'h1') heading ||= textOf(node).trim()
       if (node.tagName === 'body') body = node
-      if (node.tagName === 'style') css.push(textOf(node))
+      if (node.tagName === 'style') {
+        css.push(textOf(node))
+        if (node.attrs.some((a) => a.name === 'data-qon-css')) authored = attr('data-qon-css')
+      }
+      if (
+        node.tagName === 'meta' &&
+        attr('http-equiv').toLowerCase() === 'content-security-policy' &&
+        attr('content').includes("default-src 'none'")
+      )
+        restricted = true
       if (
         node.tagName === 'link' &&
         attr('rel').toLowerCase().split(/\s+/).includes('stylesheet')
@@ -48,6 +115,40 @@ function bodyOf(
     }) as typeof node.childNodes
   }
   visit(html, 0)
+  const elements = body?.childNodes.filter((el): el is Element => 'tagName' in el) ?? []
+  const wrapper = elements[0]
+  if (
+    restricted &&
+    elements.length === 1 &&
+    wrapper.tagName === 'div' &&
+    wrapper.attrs.some((a) => a.name === 'data-doc-content')
+  ) {
+    const modern = attrOf(wrapper, 'data-qon-document') === '1'
+    const legacy =
+      !modern &&
+      css.some((s) => s.startsWith('@page{size:A4;margin:20mm}') && s.includes('.qe-primary'))
+    if (modern || legacy) {
+      const stack = wrapper.childNodes.slice()
+      while (stack.length) {
+        const child = stack.pop()!
+        if (!('tagName' in child)) continue
+        restorePresentation(child, legacy)
+        for (const node of child.childNodes) stack.push(node)
+      }
+      for (const sheet of css) acceptedFonts.push(...exportedDocumentFonts(sheet))
+      const origin = attrOf(wrapper, 'data-qon-origin')
+      const stylesheet =
+        modern && authored !== undefined
+          ? editablePageStyles(authored)
+          : legacyPageStyles(css.join('\n'))
+      return {
+        title: title || heading,
+        markdown: serialize(wrapper).trim(),
+        css: stylesheet,
+        origin: /^https?:\/\/[^/\s@?#]+(?:\/[^\s?#]*)?$/i.test(origin) ? origin : undefined
+      }
+    }
+  }
   let markdown = body ? serialize(body).trim() : ''
   // 跳转页面保留为可以手动打开的静态链接。
   if (!markdown && redirect) {
@@ -61,7 +162,8 @@ export function importDocumentSource(
   filename: string,
   source: string,
   languageId: Id | null,
-  styles: ReadonlyMap<string, string> = new Map()
+  styles: ReadonlyMap<string, string> = new Map(),
+  acceptedFonts: DocFont[] = []
 ): DocPage {
   const name = filename.split(/[\\/]/).at(-1) ?? filename
   if (!/\.(?:md|markdown|html?)$/i.test(name)) throw new Error('Unsupported document extension')
@@ -69,7 +171,8 @@ export function importDocumentSource(
   const doc = createDoc(languageId, name.replace(/\.[^.]+$/, '') || name)
   doc.sourcePath = filename
   if (/\.html?$/i.test(name)) {
-    const parsed = bodyOf(text, styles)
+    const parsed = bodyOf(text, styles, acceptedFonts)
+    if (parsed.origin) doc.sourcePath = parsed.origin
     doc.format = 'html'
     doc.title = parsed.title || doc.title
     doc.markdown = parsed.markdown
@@ -82,27 +185,73 @@ export function importDocumentSource(
   return doc
 }
 
+export interface DocumentBatch {
+  docs: DocPage[]
+  errors: string[]
+  fontsByPage: Map<Id, DocFont[]>
+}
+
+export function selectedDocumentFonts(
+  pages: DocPage[],
+  fontsByPage: Map<Id, DocFont[]>,
+  existing: DocFont[] = []
+): DocFont[] {
+  const fonts = new Map(existing.map((f) => [fontIdentity(f), f]))
+  for (const page of pages)
+    for (const face of fontsByPage.get(page.id) ?? []) {
+      const key = fontIdentity(face)
+      if (!fonts.has(key)) fonts.set(key, face)
+    }
+  return [...fonts.values()]
+}
+
 export async function readDocumentFiles(
   files: File[],
-  language: Id | null
-): Promise<{ docs: DocPage[]; errors: string[] }> {
+  language: Id | null,
+  report?: (done: number) => void,
+  signal?: AbortSignal
+): Promise<DocumentBatch> {
   const docs: DocPage[] = [],
     errors: string[] = []
   const styles = new Map<string, string>()
+  const fontsByPage = new Map<Id, DocFont[]>(),
+    pool = new Map<string, DocFont>()
   const decoder = new TextDecoder('utf-8', { fatal: true })
+  let done = 0
   for (const file of [...files].sort(
     (a, b) => Number(/\.css$/i.test(b.name)) - Number(/\.css$/i.test(a.name))
   )) {
+    signal?.throwIfAborted()
     try {
-      const text = decoder.decode(await file.arrayBuffer())
+      const buffer = await file.arrayBuffer()
+      signal?.throwIfAborted()
+      const text = decoder.decode(buffer)
       if (/\.css$/i.test(file.name)) styles.set(file.name, text)
-      else docs.push(importDocumentSource(file.name, text, language, styles))
+      else {
+        const faces: DocFont[] = []
+        const doc = importDocumentSource(file.name, text, language, styles, faces)
+        if (faces.length)
+          fontsByPage.set(
+            doc.id,
+            faces.map((face) => {
+              const key = fontIdentity(face)
+              const known = pool.get(key)
+              if (known && known.source === face.source) return known
+              pool.set(key, face)
+              return face
+            })
+          )
+        docs.push(doc)
+      }
     } catch {
+      signal?.throwIfAborted()
       errors.push(file.name)
     }
+    report?.(++done)
   }
+  signal?.throwIfAborted()
   if (!docs.length && !errors.length) errors.push(...styles.keys())
-  return { docs, errors }
+  return { docs, errors, fontsByPage }
 }
 
 export function documentDestination(

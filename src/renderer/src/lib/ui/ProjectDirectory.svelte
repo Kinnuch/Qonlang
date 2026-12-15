@@ -1,3 +1,18 @@
+<script module lang="ts">
+  import type { Project } from '$lib/core/model'
+  import type { ProjectClipboardRef } from '$lib/core/projectFolders'
+  const bulkMime = 'text/x-qonlang-directory-batch'
+  // 拖动可能跨过检视器和左侧目录树。只接受当前窗口自己发起的批量拖动。
+  let batchDrag: {
+    owner: Project
+    token: string
+    refs: ProjectClipboardRef[]
+    currentId: string
+    rootView: boolean
+    finish: () => void
+  } | null = null
+</script>
+
 <script lang="ts">
   import {
     Folder,
@@ -18,6 +33,19 @@
   import { tick, untrack } from 'svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
+  import DirectoryBatchBar, { type DirectoryAction } from './DirectoryBatchBar.svelte'
+  import { directoryMarquee } from './directoryMarquee'
+  import {
+    directoryKey,
+    selectDirectoryItem,
+    type DirectorySelection
+  } from '$lib/core/directorySelection'
+  import {
+    exportDirectorySelection,
+    moveDirectorySelection,
+    removeDirectorySelection
+  } from '$lib/state/directoryBatch'
+  import { Check } from '@lucide/svelte'
   import ProjectDirectoryMenus from './ProjectDirectoryMenus.svelte'
   import { t } from '$lib/i18n/index.svelte'
   import { matchesShortcut, defaultShortcut, shortcutCapture } from '$lib/state/shortcuts.svelte'
@@ -207,7 +235,138 @@
     treeMemo.directoryCollapsed = [...next]
     ui.saveWorkingStateSoon()
   }
-  let clipboardRef = $state<import('$lib/core/projectFolders').ProjectClipboardRef | null>(null)
+  let clipboardRef = $state<ProjectClipboardRef | null>(null)
+  let batchMenu = $state<{ x: number; y: number } | null>(null)
+  let batchBusy = $state(false)
+  const selectable = $derived(!compact && !navigationOnly)
+  const order = $derived.by(() => {
+    if (!selectable) return []
+    const refs: ProjectClipboardRef[] = []
+    for (const row of shown) if (row.id) refs.push({ kind: 'folder', id: row.id })
+    for (const file of files) refs.push({ kind: file.kind, id: file.id })
+    return refs
+  })
+  const orderedKeys = $derived(order.map(directoryKey))
+  const scope = $derived(JSON.stringify([project.meta.id, currentId, rootView, filter]))
+  let selection = $state.raw<DirectorySelection>({ keys: new Set(), anchor: null })
+  const selected = $derived(
+    selection.keys.size ? order.filter((ref) => selection.keys.has(directoryKey(ref))) : []
+  )
+  function setSelection(next: DirectorySelection): void {
+    batchMenu = null
+    clipboardRef = null
+    selection = next
+  }
+  function clearSelection(): void {
+    setSelection({ keys: new Set(), anchor: null })
+  }
+  function selectAll(): void {
+    setSelection({ keys: new Set(orderedKeys), anchor: orderedKeys[0] ?? null })
+  }
+  // 只让这一层仍存在的条目参与后续命令。切换图标/详情时保留选择。
+  $effect(() => {
+    const ordered = orderedKeys
+    untrack(() => {
+      if (!selection.keys.size) return
+      const remaining = new Set(ordered.filter((key) => selection.keys.has(key)))
+      if (remaining.size !== selection.keys.size)
+        setSelection({
+          keys: remaining,
+          anchor: selection.anchor && remaining.has(selection.anchor) ? selection.anchor : null
+        })
+    })
+  })
+  function selectRow(e: MouseEvent | KeyboardEvent, key: string, check = false): boolean {
+    if (!selectable || !key) return false
+    if (!check && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+      clearSelection()
+      return false
+    }
+    e.preventDefault()
+    e.stopPropagation()
+    if (!batchBusy)
+      setSelection(
+        selectDirectoryItem(orderedKeys, selection, key, {
+          ctrlKey: e.ctrlKey || (check && !e.shiftKey),
+          metaKey: e.metaKey,
+          shiftKey: e.shiftKey
+        })
+      )
+    return true
+  }
+  function showBatch(e: MouseEvent, key?: string): boolean {
+    if (!selectable || !selected.length) return false
+    if (key !== undefined && !selection.keys.has(key)) {
+      clearSelection()
+      return false
+    }
+    if (!key && !(e.target instanceof Element && e.target.closest('.folder-grid'))) return false
+    e.preventDefault()
+    e.stopPropagation()
+    fileMenu = null
+    menu = null
+    batchMenu = { x: e.clientX, y: e.clientY }
+    return true
+  }
+  function refsForClipboard(): ProjectClipboardRef[] {
+    return selected.length ? selected : clipboardRef ? [clipboardRef] : []
+  }
+  async function batchAction(action: DirectoryAction): Promise<void> {
+    if (batchBusy) return
+    if (action === 'clear') {
+      clearSelection()
+      return
+    }
+    if (action === 'all') {
+      selectAll()
+      return
+    }
+    if (projectState.readOnly) return
+    const refs = selected
+    if (action !== 'paste' && !refs.length) return
+    const before = selection
+    batchBusy = true
+    try {
+      if (action === 'paste') {
+        await paste(currentId, rootView)
+        return
+      }
+      if (action === 'copy' || action === 'cut') {
+        await copyProjectRecords(project, refs, action)
+        return
+      }
+      if (action === 'export') {
+        await exportDirectorySelection(project, refs)
+        return
+      }
+      const changed =
+        action === 'move'
+          ? await moveDirectorySelection(project, refs, currentId, rootView)
+          : await removeDirectorySelection(project, refs)
+      if (changed && before === selection) clearSelection()
+    } finally {
+      batchBusy = false
+    }
+  }
+  function batchStart(e: DragEvent, key: string): boolean {
+    if (!selectable || selected.length < 2 || !selection.keys.has(key) || !e.dataTransfer)
+      return false
+    const token = newId(),
+      before = selection
+    batchDrag = {
+      owner: project,
+      token,
+      refs: selected,
+      currentId,
+      rootView,
+      finish: () => {
+        if (before === selection) clearSelection()
+      }
+    }
+    e.dataTransfer.setData(bulkMime, token)
+    e.dataTransfer.effectAllowed = 'move'
+    return true
+  }
   function clipboardEvent(event: ClipboardEvent, operation: 'copy' | 'cut' | 'paste'): void {
     if (
       compact ||
@@ -219,7 +378,10 @@
       return
     if (operation === 'paste') {
       void paste(currentId, rootView, event)
-    } else if (clipboardRef) void copyProjectRecords(project, [clipboardRef], operation, event)
+    } else {
+      const refs = refsForClipboard()
+      if (refs.length) void copyProjectRecords(project, refs, operation, event)
+    }
   }
   $effect(() => {
     void currentId
@@ -227,10 +389,11 @@
     void project.meta.id
     void filter
     lz.reset()
-    clipboardRef = null
+    clearSelection()
   })
   let fileMenu = $state<{ ref: ProjectRecordRef; x: number; y: number } | null>(null)
   function fileContext(event: MouseEvent, ref: ProjectRecordRef): void {
+    if (showBatch(event, directoryKey(ref))) return
     event.preventDefault()
     event.stopPropagation()
     menu = null
@@ -318,6 +481,7 @@
       event.preventDefault()
       return
     }
+    if (batchStart(event, directoryKey(ref))) return
     const mime =
       ref.kind === 'sentence'
         ? 'text/x-qonlang-sentence'
@@ -357,6 +521,7 @@
     }
   })
   function context(event: MouseEvent, id: string | null, root?: boolean): void {
+    if (showBatch(event, id === null ? undefined : 'folder:' + id)) return
     event.preventDefault()
     event.stopPropagation()
     menu = {
@@ -501,6 +666,7 @@
       event.preventDefault()
       return
     }
+    if (batchStart(event, 'folder:' + id)) return
     event.dataTransfer.effectAllowed = 'move'
     event.dataTransfer.setData(
       'text/x-qonlang-project-folder',
@@ -512,6 +678,13 @@
       projectState.readOnly ||
       !event.dataTransfer ||
       ![...event.dataTransfer.types].some((type) => type.startsWith('text/x-qonlang-'))
+    )
+      return
+    if (
+      event.dataTransfer.types.includes(bulkMime) &&
+      (!batchDrag ||
+        batchDrag.owner !== project ||
+        (!id && !rootTarget && batchDrag.refs.some((r) => r.kind === 'folder')))
     )
       return
     if (!id && !rootTarget && event.dataTransfer.types.includes('text/x-qonlang-project-folder'))
@@ -527,6 +700,24 @@
     if (projectState.readOnly || !event.dataTransfer) return
     event.preventDefault()
     event.stopPropagation()
+    if (event.dataTransfer.types.includes(bulkMime)) {
+      const drag = batchDrag
+      batchDrag = null
+      if (!drag || drag.owner !== project || event.dataTransfer.getData(bulkMime) !== drag.token)
+        return
+      if (!id && !rootTarget && drag.refs.some((r) => r.kind === 'folder')) return
+      void moveDirectorySelection(
+        project,
+        drag.refs,
+        drag.currentId,
+        drag.rootView,
+        id,
+        rootTarget
+      ).then((changed) => {
+        if (changed) drag.finish()
+      })
+      return
+    }
     for (const [mime, recordKind] of [
       ['text/x-qonlang-project-folder', null],
       ['text/x-qonlang-sentence', 'sentence'],
@@ -574,7 +765,9 @@
   async function paste(id: string, rootTarget = false, event?: ClipboardEvent): Promise<void> {
     const owner = project,
       at = currentId,
-      wasRoot = rootView
+      wasRoot = rootView,
+      before = selection,
+      beforeScope = scope
     const result = await pasteProjectRecords(
       owner,
       id,
@@ -582,7 +775,19 @@
       () => projectState.project === owner && currentId === at && rootView === wasRoot,
       { allowFolders: !!id || rootTarget }
     )
-    if (result?.ok && rootTarget && result.refs.length && projectState.project === owner) {
+    if (!result?.ok || projectState.project !== owner) return
+    // 粘贴后不能让后续删除仍指向原件。仅选中当前层、当前筛选中真正新增的副本。
+    // 目录内的子记录不在本层，剪切移动也不会留下旧的多选。
+    if (selectable && selection === before && scope === beforeScope) {
+      if (result.mode === 'copy' && id === currentId && rootTarget === rootView) {
+        const pasted = new Set(result.refs.map(directoryKey))
+        for (const folderId of result.folderIds)
+          pasted.add(directoryKey({ kind: 'folder', id: folderId }))
+        const keys = new Set(orderedKeys.filter((key) => pasted.has(key)))
+        setSelection({ keys, anchor: keys.values().next().value ?? null })
+      } else clearSelection()
+    }
+    if (rootTarget && result.refs.length) {
       const wanted = new Map<ProjectRecordKind, Set<string>>()
       for (const ref of result.refs) {
         if (!wanted.has(ref.kind)) wanted.set(ref.kind, new Set())
@@ -630,8 +835,26 @@
   }
 </script>
 
+{#snippet check(key: string, picked: boolean, name: string)}
+  <button
+    type="button"
+    class="check"
+    role="checkbox"
+    aria-checked={picked}
+    aria-label={t('sharedFolders.pickItem', { name })}
+    title={t('sharedFolders.pickItem', { name })}
+    data-directory-check={key}
+    onclick={(e) => selectRow(e, key, true)}
+  >
+    <span
+      >{#if picked}<Check size={12} strokeWidth={3} />{/if}</span
+    >
+  </button>
+{/snippet}
+
 <svelte:window
   ondragend={() => {
+    batchDrag = null
     over = null
     overRoot = false
   }}
@@ -643,10 +866,43 @@
       navigationOnly ||
       (inInspector && !directoryClipboardTarget(event)) ||
       shortcutCapture.active ||
-      !clipboardRecordEventAllowed(event) ||
-      projectState.readOnly
+      !clipboardRecordEventAllowed(event)
     )
       return
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.altKey &&
+      !event.shiftKey &&
+      event.key.toLowerCase() === 'a'
+    ) {
+      event.preventDefault()
+      event.stopPropagation()
+      selectAll()
+      return
+    }
+    if (event.key === 'Escape' && selected.length) {
+      event.preventDefault()
+      event.stopPropagation()
+      clearSelection()
+      return
+    }
+    if (
+      event.key === ' ' &&
+      !event.repeat &&
+      event.target instanceof Element &&
+      event.target.closest('.folder-open')
+    ) {
+      const key = event.target.closest<HTMLElement>('[data-directory-key]')?.dataset.directoryKey
+      if (key) selectRow(event, key, true)
+      return
+    }
+    if (projectState.readOnly || batchBusy) return
+    if (matchesShortcut('recordDelete', event) && selected.length) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (!event.repeat) void batchAction('delete')
+      return
+    }
     const copyKey = matchesShortcut('recordCopy', event),
       cutKey = matchesShortcut('recordCut', event),
       pasteKey = matchesShortcut('recordPaste', event)
@@ -663,8 +919,10 @@
     event.stopPropagation()
     if (event.repeat) return
     if (pasteKey) void paste(currentId, rootView)
-    else if (clipboardRef)
-      void copyProjectRecords(project, [clipboardRef], copyKey ? 'copy' : 'cut')
+    else {
+      const refs = refsForClipboard()
+      if (refs.length) void copyProjectRecords(project, refs, copyKey ? 'copy' : 'cut')
+    }
   }}
   oncopy={(event) => clipboardEvent(event, 'copy')}
   oncut={(event) => clipboardEvent(event, 'cut')}
@@ -873,7 +1131,22 @@
       </nav>{/if}
   {/if}
   {#if !navigationOnly}
+    {#if !compact}
+      <DirectoryBatchBar
+        count={selected.length}
+        total={order.length}
+        bind:menu={batchMenu}
+        run={batchAction}
+        busy={batchBusy}
+      />
+    {/if}
     <div
+      use:directoryMarquee={{
+        enabled: selectable && !batchBusy,
+        scope: scope + mode,
+        get: () => selection,
+        set: setSelection
+      }}
       class="folder-grid"
       class:details={mode === 'details' && !compact}
       role="list"
@@ -887,8 +1160,12 @@
             >{/each}<span></span>
         </div>{/if}
       {#each shown as folder (folder.id)}
+        {@const key = 'folder:' + folder.id}
+        {@const picked = !!folder.id && selection.keys.has(key)}
         <div
           class="folder-row"
+          class:picked
+          data-directory-key={selectable && folder.id ? key : undefined}
           role="listitem"
           class:over={!overRoot && over === folder.id}
           data-project-folder={folder.id}
@@ -903,6 +1180,7 @@
           ondrop={(event) => drop(event, folder.id)}
           oncontextmenu={(event) => context(event, folder.id)}
         >
+          {#if selectable && folder.id}{@render check(key, picked, folder.name)}{/if}
           {#if compact}{#if folder.children}<button
                 class="tree-fold"
                 data-folder-branch={folder.id}
@@ -921,7 +1199,8 @@
             class="folder-open"
             data-project-folder-open={folder.id}
             class:active={!rootView && currentId === folder.id}
-            onclick={() => {
+            onclick={(e) => {
+              if (selectRow(e, key)) return
               retainDirectoryFocus()
               onbrowse(folder.id)
             }}
@@ -949,8 +1228,12 @@
         </div>
       {/each}
       {#if !compact}{#each files.slice(0, lz.shown) as file (JSON.stringify([file.kind, file.id]))}
+          {@const key = directoryKey(file)}
+          {@const picked = selection.keys.has(key)}
           <div
             class="folder-row file-row"
+            class:picked
+            data-directory-key={key}
             role="listitem"
             data-directory-file={file.id}
             data-directory-kind={file.kind}
@@ -959,7 +1242,12 @@
             ondragstart={(event) => fileStart(event, file)}
             oncontextmenu={(event) => fileContext(event, file)}
           >
-            <button class="folder-open" onclick={() => openFile(file)}
+            {@render check(key, picked, file.name)}
+            <button
+              class="folder-open"
+              onclick={(e) => {
+                if (!selectRow(e, key)) openFile(file)
+              }}
               >{#if file.kind === 'sentence'}<Quote
                   size={mode === 'details' ? 21 : 32}
                 />{:else if file.kind === 'phrase'}<MessageCircle
@@ -1027,6 +1315,62 @@
 />
 
 <style>
+  .directory:not(.compact) .folder-grid {
+    user-select: none;
+    align-content: start;
+    padding-block-end: 18px;
+    min-block-size: 64px;
+  }
+  .folder-row.picked,
+  .folder-row.picked:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+  }
+  .folder-row.picked:hover {
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .check {
+    position: absolute;
+    inset-block-start: 2px;
+    inset-inline-start: 2px;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: grid;
+    place-items: center;
+    opacity: 0;
+    color: var(--accent-text);
+    cursor: pointer;
+  }
+  .check span {
+    display: grid;
+    place-items: center;
+    border-radius: 4px;
+    width: 15px;
+    height: 15px;
+    border: 1px solid var(--border-strong);
+    background: var(--bg-elev);
+  }
+  .check:hover span,
+  .check:focus-visible span {
+    border-color: var(--accent);
+  }
+  .folder-row:hover .check,
+  .folder-row.picked .check,
+  .check:focus-visible,
+  .folder-grid:has(.picked) .check {
+    opacity: 1;
+  }
+  .picked .check span {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--on-accent, #fff);
+  }
+  .in-inspector .details .folder-row[data-directory-key] .folder-open {
+    padding-inline-start: 31px;
+  }
   .file-tags {
     max-width: 100%;
     overflow: hidden;

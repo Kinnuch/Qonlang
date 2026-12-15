@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.1-beta.1 · Local test build
+
+- Multi-file document import shows progress while processing documents and CSS in the background. Cancel at any time before confirmation without changing the project.
+- Use Ctrl / ⌘, Shift or a selection rectangle in the folder inspectors for Corpus, Phrasebook and Docs. The toolbar and context menu support copying, cutting, pasting, moving and deleting multiple items. Moves and deletions can be undone in one step.
+- Export a selection as one JSON file or as separate files. Selected folders include their subfolders and contents, with documents, sentences and phrases grouped by directory.
+- Preview six page styles in the document inspector. Apply, remove or edit the CSS for Classic book, Research paper, Ruled notebook, Technical manual, Modern magazine and Night reading.
+- Reimported HTML now retains styling hooks, anchors, relative links and project references. Embedded fonts are stored as needed and print styles stay separate. HTML previously exported by 1.3.0 is supported.
+
 ## 1.3.0 · 2026-12-15
 
 ### New features

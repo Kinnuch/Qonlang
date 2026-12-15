@@ -1,18 +1,21 @@
 <script lang="ts">
-  import type { DocPage } from '$lib/core/model'
+  import type { DocPage, DocFont } from '$lib/core/model'
+  import { EMBED_STYLES } from '$lib/core/markdown'
   import { renderDocument } from '$lib/core/documentFormat'
-  import { pageStyles } from '$lib/core/documentStyles'
+  import { pageStyles, documentFontStyles } from '$lib/core/documentStyles'
   import { t } from '$lib/i18n/index.svelte'
   import { flashOn } from './flash'
 
   let {
     docs,
     errors,
+    fontsByPage,
     onconfirm,
     oncancel
   }: {
     docs: DocPage[]
     errors: string[]
+    fontsByPage: Map<string, DocFont[]>
     onconfirm: (pages: DocPage[]) => void
     oncancel: () => void
   } = $props()
@@ -23,14 +26,16 @@
   const preview = $derived(doc && renderDocument(doc))
   function sample(
     node: HTMLElement,
-    value: { html: string; css: string }
+    value: { html: string; css: string; fonts?: DocFont[] }
   ): { update: (v: typeof value) => void } {
     const update = (v: typeof value): void => {
       const style = document.createElement('style')
-      style.textContent = pageStyles(v.css).css.replace(
-        '@scope ([data-doc-content])',
-        '@scope ([data-doc-sample])'
-      )
+      style.textContent =
+        documentFontStyles(v.fonts) +
+        '@scope ([data-doc-sample]) {' +
+        EMBED_STYLES +
+        '}' +
+        pageStyles(v.css).css.replace('@scope ([data-doc-content])', '@scope ([data-doc-sample])')
       node.innerHTML = v.html
       node.prepend(style)
       node.scrollTop = 0
@@ -68,7 +73,7 @@
     <div
       class="sample md-body"
       data-doc-sample
-      use:sample={{ html: preview, css: doc.css ?? '' }}
+      use:sample={{ html: preview, css: doc.css ?? '', fonts: fontsByPage.get(doc.id) }}
       use:flashOn={doc.id}
     ></div>
   {/if}

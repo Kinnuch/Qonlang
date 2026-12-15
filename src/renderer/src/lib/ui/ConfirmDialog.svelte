@@ -47,7 +47,13 @@
   </div>
 {:else if ui.chooseReq}
   <div class="backdrop" role="presentation" onclick={() => chosen(null)}></div>
-  <div class="dlg card" role="alertdialog" aria-modal="true" aria-label={ui.chooseReq.title}>
+  <div
+    class="dlg card choices"
+    class:many={ui.chooseReq.options.length > 6}
+    role="alertdialog"
+    aria-modal="true"
+    aria-label={ui.chooseReq.title}
+  >
     <strong>{ui.chooseReq.title}</strong>
     {#if ui.chooseReq.body}<p class="small muted body">{ui.chooseReq.body}</p>{/if}
     <div class="row foot">
@@ -88,6 +94,25 @@
     margin-top: 4px;
     flex-wrap: wrap;
     justify-content: flex-end;
+  }
+  /* 目录较多或路径较长时只滚动选项，标题和说明仍在可视范围内。 */
+  .choices.many {
+    top: 50%;
+    max-block-size: calc(100dvh - 48px);
+  }
+  .choices .foot {
+    min-block-size: 0;
+    max-block-size: 46dvh;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  .choices.many .foot {
+    max-block-size: 65dvh;
+  }
+  .choices .foot button {
+    max-inline-size: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .body {
     white-space: pre-line;

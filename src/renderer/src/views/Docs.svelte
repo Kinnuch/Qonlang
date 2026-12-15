@@ -1,11 +1,19 @@
 <script lang="ts">
   import { Download } from '@lucide/svelte'
-  import { readDocumentFiles, documentDestination } from '$lib/core/documentImport'
+  import {
+    readDocumentFiles,
+    documentDestination,
+    selectedDocumentFonts,
+    type DocumentBatch
+  } from '$lib/core/documentImport'
+  import { importDocumentBatch } from '$lib/core/documentImportBackground'
+  import { prepareDocumentFonts } from '$lib/core/documentFontImport'
   import { pageStyles, documentFontStyles } from '$lib/core/documentStyles'
   import DocumentImportPreview from '$lib/ui/DocumentImportPreview.svelte'
   import { CodeXml, TextCursorInput } from '@lucide/svelte'
   import { applyEdit, type ScriptEdit } from '$lib/ui/documentScriptTyping'
   import DocumentToolbar from '$lib/ui/DocumentToolbar.svelte'
+  import DocumentCssField from '$lib/ui/DocumentCssField.svelte'
   import { VisualEditor, type VisualOptions, type VisualPosition } from '$lib/ui/documentVisual'
   import { sourceEdit, sourceTable, type InsertCommand } from '$lib/ui/documentSource'
   import { readDocumentImage, MAX_DOCUMENT_IMAGE } from '$lib/core/documentMedia'
@@ -31,7 +39,7 @@
     documentHtmlPage,
     documentMarkdown
   } from '$lib/core/documentFormat'
-  import { tick } from 'svelte'
+  import { tick, onDestroy } from 'svelte'
   import { documentSelectionLookup } from '$lib/ui/documentSelectionLookup'
   import { restoreDocumentPosition } from '$lib/ui/documentPosition'
   import { flashOn } from '$lib/ui/flash'
@@ -399,14 +407,17 @@
     projectState.touch()
   }
   let fileInput: HTMLInputElement
-  let importBatch = $state.raw<{
-    docs: DocPage[]
-    errors: string[]
-    owner: Project
-    folder: Id
-  } | null>(null)
+  let importBatch = $state.raw<
+    | (DocumentBatch & {
+        owner: Project
+        folder: Id
+      })
+    | null
+  >(null)
   const showDirectory = $derived(!importBatch && (folderView || !selected))
   let reading = $state(false)
+  const importLifetime = new AbortController()
+  onDestroy(() => importLifetime.abort())
   const customStyle = $derived(pageStyles(selected?.css))
   const fontSheet = $derived(documentFontStyles(project.settings.documentFonts))
   $effect(() => {
@@ -434,10 +445,25 @@
       folder = folderId
     reading = true
     try {
-      const result = await readDocumentFiles(files, langId)
-      if (project === owner && !projectState.readOnly) {
-        importBatch = { ...result, owner, folder }
+      const language = langId
+      const result =
+        files.length > 1
+          ? await ui.withProgress(
+              t('docs.importPages'),
+              files.length,
+              (signal, report) => importDocumentBatch(files, language, signal, report),
+              importLifetime.signal
+            )
+          : await readDocumentFiles(files, language)
+      if (result && !importLifetime.signal.aborted && project === owner && !projectState.readOnly) {
+        importBatch = {
+          ...prepareDocumentFonts(result, owner.settings.documentFonts),
+          owner,
+          folder
+        }
+        ui.syntaxOpen = false
         ui.inspectorOpen = true
+        resetInspectorScroll()
       }
     } finally {
       reading = false
@@ -448,6 +474,9 @@
       return
     const folder = importBatch.folder
     if (folder && validDocFolder(project, folder)) for (const page of pages) page.folderId = folder
+    const existing = project.settings.documentFonts ?? []
+    const fonts = selectedDocumentFonts(pages, importBatch.fontsByPage, existing)
+    if (fonts.length > existing.length) project.settings.documentFonts = fonts
     project.docs.unshift(...pages)
     importBatch = null
     ui.search = ''
@@ -1149,6 +1178,7 @@
       <DocumentImportPreview
         docs={importBatch.docs}
         errors={importBatch.errors}
+        fontsByPage={importBatch.fontsByPage}
         oncancel={() => (importBatch = null)}
         onconfirm={commitImport}
       />
@@ -1235,25 +1265,20 @@
         <option value="markdown">Markdown</option><option value="html">HTML</option>
       </select>
     </div>
-    <div class="field doc-css">
-      <label for="doc-css">{t('docs.pageCss')}<HelpDot tip={t('docs.pageCssHint')} /></label>
-      <textarea
-        id="doc-css"
-        data-doc-css
-        class="textarea mono"
-        rows="4"
-        spellcheck="false"
-        aria-label={t('docs.pageCss')}
-        readonly={projectState.readOnly}
-        value={d.css ?? ''}
-        placeholder={'body { line-height: 1.6; }'}
-        oninput={(e) => {
-          d.css = e.currentTarget.value
+    {#key d.id}
+      <DocumentCssField
+        css={d.css}
+        invalid={customStyle.invalid}
+        readOnly={projectState.readOnly}
+        title={d.sourcePath ? '' : d.title}
+        body={() => html}
+        onchange={(value) => {
+          if (projectState.readOnly || selected !== d || (d.css ?? '') === value) return
+          d.css = value
           touch(d)
         }}
-      ></textarea>
-      {#if customStyle.invalid}<p class="small warn">{t('docs.cssError')}</p>{/if}
-    </div>
+      />
+    {/key}
     <div class="row wrap">
       <button class="btn sm" onclick={() => exportMd(d)}><Upload size={14} />Markdown</button>
       <button class="btn sm" data-document-export-html onclick={() => exportHtml(d)}
@@ -1430,9 +1455,6 @@
   .visual-editor :global(th:empty) {
     min-inline-size: 2em;
   }
-  .mono {
-    font-family: var(--font-mono);
-  }
   .md {
     flex: 1;
     min-height: 0;
@@ -1551,10 +1573,6 @@
     min-inline-size: 0;
     contain: paint;
     overflow-wrap: anywhere;
-  }
-  .doc-css textarea {
-    width: 100%;
-    resize: vertical;
   }
   .preview-body :global([data-kind][role='link']) {
     cursor: pointer;

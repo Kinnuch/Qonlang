@@ -62,6 +62,10 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(intro.markdown).toContain(`[[qon:sentence:${project.sentences[0].id}]]`)
       expect(intro.markdown).toContain('x<sup>2</sup>')
       expect(intro.markdown).toContain('a<sub>1</sub>')
+      expect(intro.css).toContain(
+        name === 'Aelith' ? 'Qonlang:template=book' : 'Qonlang:template=manual'
+      )
+      expect(intro.markdown).toContain('批量导出')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
         expect(body).toContain('<table>')

@@ -480,6 +480,13 @@ function snapshotSelection(
     })
   }
 }
+// 批量导出复用目录快照，不签发新的剪贴板凭证，保留此前的复制/剪切。
+export function directorySnapshot(
+  project: Project,
+  refs: readonly ProjectClipboardRef[]
+): Pick<ProjectClipboard, 'folderIds' | 'refs' | 'folders' | 'records'> | null {
+  return snapshotSelection(project, refs)
+}
 export function createProjectClipboard(
   project: Project,
   refs: readonly ProjectClipboardRef[],

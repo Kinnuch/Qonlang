@@ -3,12 +3,18 @@ import { projectReadingHeight } from '../script/spacing'
 /** 项目文档的格式与安全预览。parse5 只生成普通数据树，不创建 DOM、执行脚本或加载资源。 */
 import { parseFragment, serializeOuter, type DefaultTreeAdapterTypes } from 'parse5'
 import type { DocPage, DocFont } from './model'
-import { documentFontStyles, pageStyles, safeInlineStyle } from './documentStyles'
-import { mdToHtml, embedAttributes, EMBED_STYLES, type MdOptions } from './markdown'
+import {
+  documentFontStyles,
+  pageStyles,
+  safeInlineStyle,
+  editablePageStyles,
+  usedDocumentFonts
+} from './documentStyles'
+import { mdToHtml, projectLink, embedAttributes, EMBED_STYLES, type MdOptions } from './markdown'
 
 type Node = DefaultTreeAdapterTypes.ChildNode
 const tags = new Set(
-  'p div section article main nav aside header footer details summary figure figcaption ruby rt rp cite time address h1 h2 h3 h4 h5 h6 span strong b em i u s del sub sup small mark abbr br hr pre code kbd samp var q blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption a'.split(
+  'p div section article main nav aside header footer details summary figure figcaption ruby rt rp cite time address h1 h2 h3 h4 h5 h6 span strong b bdi em i u s del sub sup small mark abbr br hr pre code kbd samp var q blockquote ul ol li dl dt dd table thead tbody tfoot tr td th caption a'.split(
     ' '
   )
 )
@@ -47,7 +53,7 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
         '-->'
       : ''
   const preserve = (node: Node): string => preservePart(node.sourceCodeLocation)
-  const walk = (node: Node, links = true, depth = 0): string => {
+  const walk = (node: Node, links = true, depth = 0, snapshot = false): string => {
     if (depth > 128) return preserve(node)
     if (node.nodeName === '#text')
       return links && !opts.keepSource
@@ -58,6 +64,14 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
     const tag = node.tagName
     const value = (name: string): string =>
       node.attrs.find((attr) => attr.name === name)?.value ?? ''
+    // 在其他工程中暂时找不到原引用时，保留静态的卡片和标记，但不启用跳转。
+    const token = value('data-qon-inline')
+    const inline = (tag === 'a' || tag === 'span') && token && !/[\]\r\n]/.test(token) ? token : ''
+    if (inline) {
+      const link = opts.resolve?.(inline)
+      if (link?.target) return projectLink(inline, { ...opts, resolve: () => link })
+      snapshot = true
+    }
     if (tag === 'img' && documentImage(value('src'))) {
       return '<img src="' + value('src') + '" alt="' + escapeDocumentText(value('alt')) + '">'
     }
@@ -83,7 +97,12 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
     }
     const children = node.childNodes
       .map((child) =>
-        walk(child, links && tag !== 'code' && tag !== 'pre' && tag !== 'a', depth + 1)
+        walk(
+          child,
+          links && tag !== 'code' && tag !== 'pre' && tag !== 'a' && !snapshot,
+          depth + 1,
+          snapshot
+        )
       )
       .join('')
     if (!tags.has(tag))
@@ -94,13 +113,24 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
       )
     const embed = embedAttributes(value('data-qon-ref'), opts)
     let attrs = embed
+    if (opts.exportLinks && /^qon:[a-z]+:[^\]\r\n]+$/i.test(value('data-qon-ref')))
+      attrs += ' data-qon-ref="' + escapeDocumentText(value('data-qon-ref')) + '"'
+    if (opts.exportLinks && inline) attrs += ' data-qon-inline="' + escapeDocumentText(inline) + '"'
+    if (snapshot) {
+      const names = value('class')
+        .split(/\s+/)
+        .filter((name) =>
+          /^(?:qe(?:-primary|-word|-line|-caption|-analysis)?|wl|missing|data)$/.test(name)
+        )
+      if (names.length) attrs += ' class="' + names.join(' ') + '"'
+    }
     const loc = node.sourceCodeLocation?.startTag
     if (opts.sourceTags && loc)
       attrs +=
         ' data-doc-node="' +
         (opts.sourceTags.push(source.slice(loc.startOffset, loc.endOffset)) - 1) +
         '"'
-    if (tag === 'a' && !embed) {
+    if (tag === 'a' && !embed && !snapshot) {
       const href = value('href')
       try {
         const url = new URL(href)
@@ -168,7 +198,19 @@ export function documentHtmlPage(
   fonts?: DocFont[]
 ): string {
   const leading = projectReadingHeight(lineHeight) ?? 1.6
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${doc.css ? documentFontStyles(fonts) : ''}${pageStyles(doc.css).css}</style></head><body><div data-doc-content>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${renderDocument(doc, opts)}</div></body></html>`
+  const css = editablePageStyles(doc.css)
+  // 正文保留净化后的展示内容，编辑用属性不进入活动样式表。只带上本页实际用到的字体。
+  const rendered = renderDocument(doc, { ...opts, exportLinks: true })
+  const faceStyles = documentFontStyles(
+    usedDocumentFonts([{ markdown: rendered, css, format: 'html' }], fonts)
+  )
+  const origin =
+    doc.sourcePath &&
+    /^https?:\/\//i.test(doc.sourcePath) &&
+    !/^https?:\/\/[^/]*@/i.test(doc.sourcePath)
+      ? ' data-qon-origin="' + escapeDocumentText(doc.sourcePath.split(/[?#]/)[0]) + '"'
+      : ''
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${faceStyles}</style><style data-qon-css="${escapeDocumentText(css)}">${pageStyles(doc.css).css}</style></head><body><div data-doc-content data-qon-document="1"${origin}>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${rendered}</div></body></html>`
 }
 
 /** HTML 页导出 Markdown：按安全正文的结构转换，项目链接原样留下；不执行用户HTML。 */
