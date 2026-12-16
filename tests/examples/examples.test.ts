@@ -68,6 +68,19 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(intro.markdown).toContain('批量导出')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
+        expect(body).toContain('[]{#demo-table}')
+        expect(body).toContain('Alt')
+        expect(body).toMatch(/预览全文|Hover over a footnote/)
+        for (const id of ['1', 'side-1']) {
+          expect(body.split('[^' + id + ']')).toHaveLength(3)
+          expect(body).toContain('\n[^' + id + ']: ')
+        }
+        expect(body).toContain('](#demo-table)')
+        const grammar = project.docs.find((d) => d.title === name + ' 语法概要')!
+        const section = name === 'Aelith' ? 'nouns' : 'tones'
+        expect(body).toContain('](qon-doc:' + grammar.id + '#' + section + ')')
+        expect(grammar.markdown).toContain('{#' + section + '}')
+        expect(en[name.toLowerCase()][grammar.title].markdown).toContain('{#' + section + '}')
         expect(body).toContain('| --- | :---: |')
         expect(body).not.toMatch(/<(?:table|tr|td|sup|sub)\b/i)
         expect(body).toContain('$x^2 + y^2$')
@@ -703,17 +716,28 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect.arrayContaining([
         'kaso',
         '语素:-lAr',
-        'morpheme:-(U)m',
+        'morpheme:-dA',
         '音变:Proto → Aelith#现代语',
         '构形:名词#单数.位格|名词 · 单数位格'
       ])
     )
-    for (const raw of links) {
-      const hit = docLink(p, raw).hit
-      expect(hit, raw).not.toBeNull()
-      expect(hit!.subMissing, raw).toBe(false)
-    }
-    const kinds = new Set(links.map((raw) => docLink(p, raw).hit!.kind))
+    const acc = p.morphemes.find((m) => m.form === '-(U)m' && m.gloss === 'ACC')!
+    expect(links).toContain('qon:morpheme:' + acc.id)
+    const resolve = createDocEmbedResolver(p, doc.languageId)
+    const kinds = new Set(
+      links.map((raw) => {
+        const embed = parseDocEmbed(raw)
+        if (embed) {
+          const target = resolve(embed)?.target
+          expect(target?.id, raw).toBe(acc.id)
+          return target!.kind
+        }
+        const hit = docLink(p, raw, doc.languageId).hit
+        expect(hit, raw).not.toBeNull()
+        expect(hit!.subMissing, raw).toBe(false)
+        return hit!.kind
+      })
+    )
     expect([...kinds].sort()).toEqual([
       'language',
       'lexeme',

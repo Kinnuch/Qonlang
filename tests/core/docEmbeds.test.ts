@@ -26,6 +26,25 @@ function options(project: Project) {
   }
 }
 describe('document embeds', () => {
+  it('keeps ID-based sentence and phrase links inline without losing backlinks', () => {
+    const p = sample()
+    for (const kind of ['sentence', 'phrase'] as const) {
+      const item = (kind === 'sentence' ? p.sentences : p.phrasebook)[0]
+      const markdown = formatDocEmbed(kind, item.id, { linkOnly: true })
+      const html = renderDocument({ markdown }, options(p))
+      expect(html).toContain('data-id="' + item.id + '"')
+      expect(html).not.toContain('qe-primary')
+      expect(parseDocEmbed(markdown.slice(2, -2))?.linkOnly).toBe(true)
+      const doc = p.docs[0]
+      doc.markdown = markdown
+      if (kind === 'sentence')
+        expect(
+          buildSentenceDocReferences(p)
+            .get(item.id)
+            ?.some((r) => r.docId === doc.id)
+        ).toBe(true)
+    }
+  })
   it('opens every module using the stable record id after a save and rename', () => {
     const p = sample()
     const tags = EMBED_KINDS.map((kind) => {

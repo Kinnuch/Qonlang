@@ -1017,4 +1017,13 @@
     overflow: auto;
     padding: 16px;
   }
+  /* 顶部留白随内容滚走，让文件夹操作栏贴到检视器标题下沿。 */
+  .inspector-body:has(:global([data-directory-bulk])) {
+    padding-block-start: 0;
+  }
+  .inspector-body:has(:global([data-directory-bulk]))::before {
+    content: '';
+    display: block;
+    block-size: 16px;
+  }
 </style>

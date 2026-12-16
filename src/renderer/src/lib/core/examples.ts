@@ -6,6 +6,7 @@
  * 命中的同时把它在原文里的位置也算出来（界面标出来用）；位置定不下来时宁可不给，也不瞎标。
  */
 import type { Analysis, Id, LocalizedText, Lexeme, Project, Sentence } from './model'
+import { createDocEmbedResolver, parseDocEmbed } from './docEmbeds'
 import { documentExcerpts, highlightedExcerpt } from './documentExcerpts'
 import { canonicalG } from '$lib/ipa/equivalence'
 
@@ -37,6 +38,7 @@ export interface ExampleHit {
   spans: ExampleSpan[]
   /** 已处理过标记和高亮的安全文档摘录。 */
   excerptHtml?: string
+  excerptLocation?: string
 }
 
 const PUNCT =
@@ -206,9 +208,14 @@ export function findExamples(
     })
     if (done()) return out
   }
+  const lookup = createDocEmbedResolver(project, lexeme.languageId)
+  const label = (inner: string): string => {
+    const ref = parseDocEmbed(inner)
+    return ref ? (lookup(ref, true)?.text ?? '') : ''
+  }
   for (const d of project.docs) {
     if (d.languageId && d.languageId !== lexeme.languageId) continue
-    for (const block of documentExcerpts(d)) {
+    for (const block of documentExcerpts(d, label)) {
       const line = block.text
       const spans = textSpans(line, forms)
       if (!spans) continue
@@ -219,7 +226,8 @@ export function findExamples(
         translation: '',
         where: d.title,
         spans,
-        excerptHtml: highlightedExcerpt(block, spans)
+        excerptHtml: highlightedExcerpt(block, spans),
+        excerptLocation: block.location
       })
       if (done()) return out
     }

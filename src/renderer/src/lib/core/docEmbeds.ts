@@ -9,6 +9,7 @@ import { stressForWord } from './stressInfo'
 
 export type DocEmbedKind = DocLinkKind | 'phoneme' | 'orthography'
 export interface EmbedOption {
+  linkOnly?: boolean
   sub?: string
   rule?: string
   occurrence?: number
@@ -46,12 +47,14 @@ export function parseDocEmbed(inner: string): EmbedRef | null {
     for (const key of ['sub', 'rule', 'word'])
       if (o[key] !== undefined && (typeof o[key] !== 'string' || o[key].length > 4096)) return null
     if (o.word && o.word.length > 256) return null
+    if (o.linkOnly !== undefined && typeof o.linkOnly !== 'boolean') return null
     if (o.occurrence !== undefined && (!Number.isSafeInteger(o.occurrence) || o.occurrence < 0))
       return null
     if (o.copies !== undefined && (!Number.isSafeInteger(o.copies) || o.copies < 1)) return null
     return {
       kind: kind as DocEmbedKind,
       id,
+      ...(o.linkOnly ? { linkOnly: true } : {}),
       sub: o.sub,
       rule: o.rule,
       word: o.word,
@@ -166,6 +169,7 @@ export function createDocEmbedResolver(
     langs.map((key) => value[key]).find(Boolean) ?? Object.values(value).find(Boolean) ?? ''
   return (ref, existingBody = false) => {
     const { kind, id, sub } = ref
+    existingBody ||= !!ref.linkOnly
     const target = { kind, id, sub }
     switch (kind) {
       case 'lexeme': {

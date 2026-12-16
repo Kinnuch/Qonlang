@@ -1,3 +1,4 @@
+import { revealDocumentSource } from './documentScripts'
 import { escapeDocumentText as escape } from '$lib/core/documentFormat'
 import type { DocPage } from '$lib/core/model'
 import type { MdOptions } from '$lib/core/markdown'
@@ -38,8 +39,11 @@ export interface VisualOptions {
   markdown: string
   format: string
   resolve: MdOptions['resolve']
+  noteLabels?: MdOptions['noteLabels']
   change: (text: string) => void
   selection: (active: DocumentTool[], table: boolean) => void
+  noteClick?: (e: MouseEvent) => boolean
+  open?: (a: HTMLElement) => void
   key: (e: KeyboardEvent) => void
 }
 
@@ -184,7 +188,10 @@ export class VisualEditor {
     this.pane = root.parentElement!
     this.options = options
     this.last = options.markdown
-    this.source = new VisualSource(root, options.page, { resolve: options.resolve })
+    this.source = new VisualSource(root, options.page, {
+      resolve: options.resolve,
+      noteLabels: options.noteLabels
+    })
     this.restore(options)
     this.resize.observe(this.pane)
     this.pane.addEventListener('scroll', this.recordPosition)
@@ -192,6 +199,8 @@ export class VisualEditor {
     root.addEventListener('paste', this.paste)
     root.addEventListener('drop', this.prevent)
     root.addEventListener('dragstart', this.prevent)
+    root.addEventListener('pointerdown', this.pointerDown)
+    root.addEventListener('pointermove', this.pointerMove)
     root.addEventListener('click', this.click)
     root.addEventListener('keydown', this.key)
     document.addEventListener('selectionchange', this.remember)
@@ -200,6 +209,8 @@ export class VisualEditor {
     if (
       this.last !== options.markdown ||
       this.options.format !== options.format ||
+      this.options.noteLabels?.footnote !== options.noteLabels?.footnote ||
+      this.options.noteLabels?.sidenote !== options.noteLabels?.sidenote ||
       this.options.page.id !== options.page.id
     ) {
       const same = options.page.id === this.options.page.id
@@ -208,7 +219,10 @@ export class VisualEditor {
       const top = same ? pane.scrollTop : 0
       this.saved = null
       this.last = options.markdown
-      this.source = new VisualSource(this.root, options.page, { resolve: options.resolve })
+      this.source = new VisualSource(this.root, options.page, {
+        resolve: options.resolve,
+        noteLabels: options.noteLabels
+      })
       pane.scrollTop = top
       options.selection([], false)
       if (!same) this.restore(options)
@@ -224,13 +238,53 @@ export class VisualEditor {
     root.removeEventListener('paste', this.paste)
     root.removeEventListener('drop', this.prevent)
     root.removeEventListener('dragstart', this.prevent)
+    root.removeEventListener('pointerdown', this.pointerDown)
+    root.removeEventListener('pointermove', this.pointerMove)
     root.removeEventListener('click', this.click)
     root.removeEventListener('keydown', this.key)
     document.removeEventListener('selectionchange', this.remember)
   }
   private prevent = (event: Event): void => event.preventDefault()
+  // 受保护的项目引用设置了 user-select: all。单击也会选中整块，不能仅凭选区判断用户在拖选。
+  private press: { x: number; y: number; dragged: boolean } | null = null
+  private pointerDown = (e: PointerEvent): void => {
+    this.press = e.button === 0 ? { x: e.clientX, y: e.clientY, dragged: false } : null
+  }
+  private pointerMove = (e: PointerEvent): void => {
+    if (
+      this.press &&
+      e.buttons & 1 &&
+      Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) > 4
+    )
+      this.press.dragged = true
+  }
   private click = (event: MouseEvent): void => {
-    if (event.target instanceof Element && event.target.closest('a')) event.preventDefault()
+    const press = this.press
+    this.press = null
+    if (
+      event.detail &&
+      press &&
+      (press.dragged || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4)
+    ) {
+      event.preventDefault()
+      return
+    }
+    if (!(event.target instanceof Element) || event.defaultPrevented) return
+    if (this.options.noteClick?.(event)) return
+    const a = event.target.closest<HTMLElement>('[data-kind][data-id],a[href]')
+    if (!a) return
+    event.preventDefault()
+    const selection = this.root.ownerDocument.getSelection()
+    if (event.button !== 0 || event.shiftKey || event.altKey || event.detail > 1) return
+    if (
+      event.detail &&
+      !a.closest('[data-doc-token]') &&
+      selection?.rangeCount &&
+      !selection.isCollapsed &&
+      selection.getRangeAt(0).intersectsNode(a)
+    )
+      return
+    this.options.open?.(a)
   }
   private paste = (event: ClipboardEvent): void => {
     event.preventDefault()
@@ -239,6 +293,16 @@ export class VisualEditor {
   }
   private key = (e: KeyboardEvent): void => {
     if (e.isComposing) return
+    if (
+      (e.key === 'Enter' || e.key === ' ') &&
+      e.target instanceof HTMLElement &&
+      e.target.matches('[data-note-kind]')
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+      if (!e.repeat) e.target.click()
+      return
+    }
     if (e.key === 'Tab' && this.saved) {
       const cell = selectedCells(this.saved)[0]
       if (cell) {
@@ -291,11 +355,14 @@ export class VisualEditor {
     const pane = root.parentElement!
     const top = pane.scrollTop,
       left = pane.scrollLeft
+    revealDocumentSource(root, this.saved)
     const saved = this.saved?.cloneRange()
     root.focus({ preventScroll: true })
     if (saved && root.contains(saved.commonAncestorContainer)) select(saved)
     else caret(root)
     const range = document.getSelection()!.getRangeAt(0)
+    if (command.kind === 'insert' && command.beforeSelection) range.collapse(true)
+    if (command.kind === 'insert' && command.afterSelection) range.collapse(false)
     const style = inlineStyle(command)
     const previous = root.innerHTML
     const exec = (cmd: string, value = ''): boolean => document.execCommand(cmd, false, value)
@@ -375,14 +442,44 @@ export class VisualEditor {
           case 'insert':
           case 'formula': {
             const raw = command.kind === 'formula' ? formulaSource(command.value) : command.value
-            const rendered = this.source.fragment(raw, { resolve: this.options.resolve })
+            const rendered = this.source.fragment(raw, {
+              resolve: this.options.resolve,
+              noteLabels: this.options.noteLabels
+            })
             if (!rendered) return false
+            // 浏览器有时把位于段首的不可编辑标记抬到段落外。留在同一行才能准确返回，且不多出空段。
+            const block = elementOf(range.startContainer)?.closest(
+              'p,li,h1,h2,h3,h4,h5,h6,td,th,blockquote'
+            )
+            const marker =
+              command.kind === 'insert' &&
+              command.beforeSelection &&
+              rendered.includes('data-qon-bookmark')
             exec('insertHTML', rendered)
+            if (marker && block?.isConnected) {
+              const previous = block.previousElementSibling
+              if (
+                previous?.hasAttribute('data-qon-bookmark') &&
+                rendered.includes(
+                  'data-doc-anchor="' + previous.getAttribute('data-doc-anchor') + '"'
+                )
+              ) {
+                block.prepend(previous)
+                const after = new Range()
+                after.setStartAfter(previous)
+                after.collapse(true)
+                select(after)
+              }
+            }
             break
           }
         }
       if (previous !== root.innerHTML) this.input()
       this.remember()
+      if (command.kind === 'font')
+        root.dispatchEvent(
+          new CustomEvent('document-font-applied', { bubbles: true, detail: this.saved })
+        )
       return true
     } finally {
       pane.scrollTop = top

@@ -1,4 +1,10 @@
 import {
+  htmlNote,
+  appendDefinition,
+  markdownNotes,
+  type DocumentNote
+} from '$lib/core/documentNotes'
+import {
   documentFormat,
   renderDocument,
   escapeDocumentText as escape
@@ -6,6 +12,7 @@ import {
 import type { DocPage } from '$lib/core/model'
 import type { MdOptions } from '$lib/core/markdown'
 import { formulaSource } from './documentSource'
+import { formatBookmark, formatAnchorLink } from '$lib/core/documentAnchors'
 import { markdownFromTable } from './documentTableSource'
 import {
   markdownFence,
@@ -171,6 +178,21 @@ export class VisualSource {
         : value.replace(/\u00a0/g, ' ')
     }
     if (!(node instanceof HTMLElement)) return ''
+    if (node.hasAttribute('data-qon-script-source'))
+      return html
+        ? escape(node.dataset.qonScriptSource ?? '')
+        : (node.dataset.qonScriptSource ?? '')
+    if (node.hasAttribute('data-note-definition')) return node.textContent ?? ''
+    if (node.dataset.noteKind && node.dataset.noteId) {
+      const note: DocumentNote = {
+        kind: node.dataset.noteKind === 'footnote' ? 'footnote' : 'sidenote',
+        id: node.dataset.noteId,
+        text: node.dataset.noteText ?? ''
+      }
+      return html ? htmlNote(note) : '[^' + note.id + ']'
+    }
+    if (node.hasAttribute('data-qon-bookmark') && node.dataset.docAnchor)
+      return formatBookmark(node.dataset.docAnchor, html)
     if (node.dataset.docToken) {
       if (!html) return node.dataset.docToken
       const label = node.querySelector('.qe-primary,.wl')?.textContent ?? node.textContent ?? ''
@@ -236,12 +258,18 @@ export class VisualSource {
         return [...node.childNodes].map((c) => '> ' + this.serialize(c, false)).join('\n')
       const inner = contents(false)
       if (tag === 'a') {
-        const href = node.getAttribute('href')
+        const href = node.dataset.docLink || node.getAttribute('href')
         return href ? markdownUrl(inner, href, node.childElementCount > 0) : inner
       }
       if (tag === 'span') return styled(inner, node.style.cssText)
       if (tag === 'sup' || tag === 'sub') return inner ? markdownScript(inner, tag) : ''
-      if (/^h[1-6]$/.test(tag)) return '#'.repeat(Number(tag[1])) + ' ' + inner
+      if (/^h[1-6]$/.test(tag))
+        return (
+          '#'.repeat(Number(tag[1])) +
+          ' ' +
+          inner +
+          (node.dataset.docAnchor ? ' {#' + node.dataset.docAnchor + '}' : '')
+        )
       if (tag === 'b' || tag === 'strong') return inner ? '**' + inner + '**' : ''
       if (tag === 'i' || tag === 'em') {
         const mark = node.closest('strong,b') || node.querySelector('strong,b') ? '_' : '*'
@@ -253,6 +281,8 @@ export class VisualSource {
         return this.serialize(node, true).replace(/\r?\n/g, '&#10;')
       return inner
     }
+    if (tag === 'a' && node.dataset.docLink && !node.hasAttribute('data-doc-node'))
+      return formatAnchorLink(node.dataset.docLink, node.textContent ?? '', true)
     const start = opening(node, tag, this.tags, this.attributes)
     // Chromium 的列表命令有时把列表塞进旧段落，浏览器重新解析时会多出两个空段落。
     if (tag === 'p' && node.querySelector(':scope > :is(ol,ul,table,pre,div)')) {
@@ -287,6 +317,22 @@ export class VisualSource {
       previousTable = isTable && !block
       previousBlock = isBlock
     }
-    return out + this.suffix
+    out += this.suffix
+    const buttons = root.querySelectorAll<HTMLElement>('[data-note-kind][data-note-id]')
+    if (buttons.length) {
+      const existing = markdownNotes(out)
+      for (const el of buttons) {
+        const id = el.dataset.noteId!
+        if (existing.has(id)) continue
+        const note: DocumentNote = {
+          id,
+          text: el.dataset.noteText ?? '',
+          kind: el.dataset.noteKind === 'footnote' ? 'footnote' : 'sidenote'
+        }
+        out = appendDefinition(out, note)
+        existing.set(id, note)
+      }
+    }
+    return out
   }
 }

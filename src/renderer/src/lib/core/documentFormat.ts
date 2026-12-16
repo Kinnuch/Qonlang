@@ -1,3 +1,13 @@
+import { exportScriptText } from '../ui/documentScripts'
+import {
+  NoteRenderer,
+  NOTE_CSS,
+  readNote,
+  appendDefinition,
+  type DocumentNote
+} from './documentNotes'
+import { exportDocumentAnchors, validBookmark } from './documentAnchorIndex'
+import { markdownUrl } from './documentMarkdownSyntax'
 import { documentImage, renderFormula } from './documentMedia'
 import { projectReadingHeight } from '../script/spacing'
 /** 项目文档的格式与安全预览。parse5 只生成普通数据树，不创建 DOM、执行脚本或加载资源。 */
@@ -62,6 +72,10 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
     if (!('tagName' in node) || node.namespaceURI !== 'http://www.w3.org/1999/xhtml')
       return preserve(node)
     const tag = node.tagName
+    if (links && opts.notes && tag === 'span') {
+      const note = readNote(node)
+      if (note) return opts.notes.render(note)
+    }
     const value = (name: string): string =>
       node.attrs.find((attr) => attr.name === name)?.value ?? ''
     // 在其他工程中暂时找不到原引用时，保留静态的卡片和标记，但不启用跳转。
@@ -95,7 +109,7 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
         '</span>'
       )
     }
-    const children = node.childNodes
+    let children = node.childNodes
       .map((child) =>
         walk(
           child,
@@ -132,19 +146,49 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
         '"'
     if (tag === 'a' && !embed && !snapshot) {
       const href = value('href')
-      try {
-        const url = new URL(href)
-        if (
-          (url.protocol === 'https:' || url.protocol === 'http:') &&
-          !url.username &&
-          !url.password
-        )
-          attrs += ` href="${escapeDocumentText(url.href)}" target="_blank" rel="noopener noreferrer"`
-      } catch {
-        if (styled && href && !/^[a-z][a-z0-9+.-]*:/i.test(href.trim()) && !/\p{Cc}/u.test(href)) {
-          attrs += ' href="#" data-doc-link="' + escapeDocumentText(href) + '"'
+      if (href.startsWith('#') && !/\p{Cc}/u.test(href)) {
+        attrs +=
+          ' href="' +
+          escapeDocumentText(href) +
+          '" data-doc-link="' +
+          escapeDocumentText(href) +
+          '"'
+      } else if (/^qon-doc:[^#\s/?]+(?:#[^\s]*)?$/i.test(href)) {
+        attrs += ' href="#" data-doc-link="' + escapeDocumentText(href) + '"'
+      } else
+        try {
+          const url = new URL(href)
+          if (
+            (url.protocol === 'https:' || url.protocol === 'http:') &&
+            !url.username &&
+            !url.password
+          )
+            attrs += ` href="${escapeDocumentText(url.href)}" target="_blank" rel="noopener noreferrer"`
+        } catch {
+          if (
+            (styled || opts.addressable) &&
+            href &&
+            !/^[a-z][a-z0-9+.-]*:/i.test(href.trim()) &&
+            !/\p{Cc}/u.test(href)
+          ) {
+            attrs += ' href="#" data-doc-link="' + escapeDocumentText(href) + '"'
+          }
         }
-      }
+    }
+    if (!styled && opts.addressable && value('id'))
+      attrs += ' data-doc-anchor="' + escapeDocumentText(value('id')) + '"'
+    if (tag === 'a' && value('name') && !value('id'))
+      attrs += ' data-doc-anchor="' + escapeDocumentText(value('name')) + '"'
+    if (
+      tag === 'span' &&
+      validBookmark(value('id')) &&
+      !children &&
+      node.attrs.some((a) => a.name === 'data-qon-bookmark')
+    ) {
+      // Chromium 会丢弃用 insertHTML 插入的空行内节点。占位字符仅供编辑，不写入源码。
+      if (opts.visual && !children) children = '&#8288;'
+      attrs += ' data-qon-bookmark="" contenteditable="false"'
+      if (!styled || !value('title')) attrs += ' title="' + escapeDocumentText(value('id')) + '"'
     }
     if (styled) {
       for (const [name, target] of [
@@ -185,9 +229,22 @@ export function renderDocument(
   doc: Pick<DocPage, 'format' | 'markdown' | 'css' | 'sourcePath'>,
   opts: MdOptions = {}
 ): string {
-  return documentFormat(doc) === 'html'
-    ? safeDocumentHtml(doc.markdown, opts, !!(doc.css || doc.sourcePath))
-    : mdToHtml(doc.markdown, { ...opts, rich: (raw) => safeDocumentHtml(raw, opts) })
+  const html = documentFormat(doc) === 'html'
+  const notes = new NoteRenderer(
+    html ? '' : doc.markdown,
+    !!opts.visual,
+    !!opts.exportLinks,
+    opts.noteLabels
+  )
+  const options = { ...opts, notes }
+  const body = html
+    ? safeDocumentHtml(
+        doc.markdown,
+        { ...options, addressable: true },
+        !!(doc.css || doc.sourcePath)
+      )
+    : mdToHtml(doc.markdown, { ...options, rich: (raw) => safeDocumentHtml(raw, options) })
+  return body + notes.footer()
 }
 
 /** HTML 导出只含净化过的正文；标题也转义，不让文档标题进入HTML语法。 */
@@ -200,7 +257,10 @@ export function documentHtmlPage(
   const leading = projectReadingHeight(lineHeight) ?? 1.6
   const css = editablePageStyles(doc.css)
   // 正文保留净化后的展示内容，编辑用属性不进入活动样式表。只带上本页实际用到的字体。
-  const rendered = renderDocument(doc, { ...opts, exportLinks: true })
+  const content = exportDocumentAnchors(renderDocument(doc, { ...opts, exportLinks: true }))
+  const { html: rendered, fonts: scriptFonts } = opts.scripts
+    ? exportScriptText(content, pageStyles(doc.css).css, opts.scripts)
+    : { html: content, fonts: '' }
   const faceStyles = documentFontStyles(
     usedDocumentFonts([{ markdown: rendered, css, format: 'html' }], fonts)
   )
@@ -210,12 +270,13 @@ export function documentHtmlPage(
     !/^https?:\/\/[^/]*@/i.test(doc.sourcePath)
       ? ' data-qon-origin="' + escapeDocumentText(doc.sourcePath.split(/[?#]/)[0]) + '"'
       : ''
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${faceStyles}</style><style data-qon-css="${escapeDocumentText(css)}">${pageStyles(doc.css).css}</style></head><body><div data-doc-content data-qon-document="1"${origin}>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${rendered}</div></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${NOTE_CSS}${scriptFonts}${faceStyles}</style><style data-qon-css="${escapeDocumentText(css)}">${pageStyles(doc.css).css}</style></head><body><div data-doc-content data-qon-document="1"${origin}>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${rendered}</div></body></html>`
 }
 
 /** HTML 页导出 Markdown：按安全正文的结构转换，项目链接原样留下；不执行用户HTML。 */
 export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): string {
   if (documentFormat(doc) === 'markdown') return doc.markdown
+  const notes = new Map<string, DocumentNote>()
   const walk = (node: Node, depth = 0): string => {
     if (depth > 128) return ''
     if (node.nodeName === '#text') return (node as DefaultTreeAdapterTypes.TextNode).value
@@ -235,8 +296,32 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
       dropped.has(node.tagName)
     )
       return ''
+    const note = readNote(node)
+    if (note) {
+      notes.set(note.id, note)
+      return '[^' + note.id + ']'
+    }
     const body = node.childNodes.map((child) => walk(child, depth + 1)).join('')
-    if (/^h[1-6]$/.test(node.tagName)) return `\n${'#'.repeat(Number(node.tagName[1]))} ${body}\n`
+    const attr = (name: string): string => node.attrs.find((a) => a.name === name)?.value ?? ''
+    const id = attr('id') || (node.tagName === 'a' ? attr('name') : '')
+    const anchor = validBookmark(id) ? '{#' + id + '}' : ''
+    if (/^h[1-6]$/.test(node.tagName))
+      return (
+        '\n' +
+        '#'.repeat(Number(node.tagName[1])) +
+        ' ' +
+        body +
+        (anchor ? ' ' + anchor : '') +
+        '\n'
+      )
+    if (anchor && node.tagName === 'span' && node.attrs.some((a) => a.name === 'data-qon-bookmark'))
+      return '[]' + anchor + body
+    if (
+      node.tagName === 'a' &&
+      attr('data-qon-inline') &&
+      !/[\]\r\n]/.test(attr('data-qon-inline'))
+    )
+      return '[[' + attr('data-qon-inline') + ']]'
     if (node.tagName === 'sup' || node.tagName === 'sub')
       return '<' + node.tagName + '>' + body + '</' + node.tagName + '>'
     if (node.tagName === 'strong' || node.tagName === 'b') return `**${body}**`
@@ -252,8 +337,14 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
       )
     if (node.tagName === 'a') {
       const href = node.attrs.find((a) => a.name === 'href')?.value
-      if (href && /^https?:\/\/[^\s]+$/i.test(href))
-        return '[' + body + '](' + href.replaceAll(')', '%29') + ')'
+      if (
+        href &&
+        /^(?:(?:https?:\/\/|qon-doc:|#)\S+|[^:\s]+?\.(?:html?|md|markdown)(?:#[^\s]*)?)$/i.test(
+          href
+        )
+      )
+        return markdownUrl(body, href, true)
+      if (anchor) return '[]' + anchor + body
     }
     if (node.tagName === 'br') return '\n'
     if (['p', 'div', 'blockquote', 'tr', 'section', 'article'].includes(node.tagName))
@@ -261,10 +352,12 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
     if (node.tagName === 'td' || node.tagName === 'th') return `${body} | `
     return body
   }
-  return parseFragment(doc.markdown)
+  let result = parseFragment(doc.markdown)
     .childNodes.map((node) => walk(node))
     .join('')
     .trim()
+  for (const note of notes.values()) result = appendDefinition(result, note)
+  return result
 }
 
 /** 词条例句检索只读HTML可见文字，不把标签或属性误当作造语正文。 */

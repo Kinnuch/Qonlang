@@ -1103,6 +1103,8 @@ export interface Abbreviation {
 }
 
 export interface DocPage {
+  /** 同一批导入的页面优先彼此解析相对链接。 */
+  importGroup?: Id
   /** 导入时的相对文件名或站点地址，用于解析页内和页面间的相对链接。 */
   sourcePath?: string
   css?: string

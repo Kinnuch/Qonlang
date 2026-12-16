@@ -552,7 +552,21 @@ class UiState {
     const last = this.navHistory[this.navHistory.length - 1]
     if (entry.section === 'docs' && entry.view?.id)
       entry.reading = captureDocumentPosition(entry.view.id)
-    if (last && last.section === entry.section && sameView(last.view, entry.view)) {
+    // 同一篇文章连续跳到两个小节时，页面 ID 没变，但返回栈必须保留两个出发位置。
+    const moved =
+      entry.section === 'docs' &&
+      last?.reading &&
+      entry.reading &&
+      (['visual', 'preview', 'source'] as const).some((side) => {
+        const before = last.reading?.[side],
+          after = entry.reading?.[side]
+        return (
+          before &&
+          after &&
+          (Math.abs(before.top - after.top) > 1 || Math.abs(before.left - after.left) > 1)
+        )
+      })
+    if (!moved && last && last.section === entry.section && sameView(last.view, entry.view)) {
       if (entry.reading) last.reading = entry.reading
       return
     }
@@ -824,8 +838,9 @@ class UiState {
     if (languageId !== undefined && this.navAccess && languageId !== this.navAccess.getLanguage())
       this.navAccess.setLanguage(languageId)
     this.pendingSub = sub || null
-    if (kind === 'lexeme') this.pendingLexemeId = id
-    else this.pendingSelect = { kind, id }
+    // 快速连续点击时只保留最近的目标，避免以后切回另一个模块时消费过期的跳转。
+    this.pendingLexemeId = kind === 'lexeme' ? id : null
+    this.pendingSelect = kind === 'lexeme' ? null : { kind, id }
     if (this.section !== section) {
       this.searchText = ''
       this.previousSection = this.section

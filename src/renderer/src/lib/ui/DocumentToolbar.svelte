@@ -5,6 +5,7 @@
   import { ui } from '$lib/state/ui.svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { fontLibrary } from '$lib/state/fonts.svelte'
+  import { documentScriptFamily } from '$lib/core/documentScripts'
   import { COMMON_SYSTEM_FONTS } from '$lib/skin/presets'
   import {
     documentTools,
@@ -33,6 +34,11 @@
   } = $props()
 
   const tools = $derived(documentTools(ui.prefs.documentToolbar))
+  const scripts = $derived(
+    (projectState.project?.languages ?? []).flatMap((l) =>
+      l.scripts.map((script) => ({ script, language: l.name }))
+    )
+  )
   const fonts = $derived(
     [
       ...new Set([
@@ -116,6 +122,10 @@
       case 'ul':
       case 'ol':
       case 'code':
+      case 'anchor':
+      case 'bookmark':
+      case 'footnote':
+      case 'sidenote':
       case 'embed':
         apply({ kind: tool })
         break
@@ -205,7 +215,10 @@
           : ['bold', 'italic', 'ul', 'ol', 'code'].includes(tool)
             ? active.includes(tool)
             : undefined}
-        aria-haspopup={hasMenu ? 'dialog' : undefined}
+        aria-haspopup={hasMenu ||
+        ['anchor', 'bookmark', 'footnote', 'sidenote', 'embed'].includes(tool)
+          ? 'dialog'
+          : undefined}
         aria-expanded={hasMenu ? menu === tool : undefined}
         aria-controls={menu === tool ? uid : undefined}
         disabled={projectState.readOnly}
@@ -292,6 +305,16 @@
           >
         </div>
         <div class="choices fonts">
+          {#each scripts as entry (entry.script.id)}
+            <button
+              type="button"
+              class="btn ghost sm"
+              data-doc-script-font={entry.script.id}
+              onclick={() => apply({ kind: 'font', value: documentScriptFamily(entry.script) })}
+            >
+              {entry.script.name} <span class="small muted">{entry.language}</span>
+            </button>
+          {/each}
           {#each fonts as family (family)}
             <button
               type="button"

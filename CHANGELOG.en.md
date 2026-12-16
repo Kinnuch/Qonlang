@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.3.3 · 2026-12-16
+
+### New features
+
+- Use **Link to a heading or bookmark** to search this document or another project document. Use **Insert bookmark** to mark a place inside a paragraph. You can also choose the link text.
+- Add footnotes and sidenotes to Markdown and HTML documents. In Visual mode, hover over a marker or focus it with the keyboard to preview the note. Click to edit or delete it. In Preview, follow a footnote number to the end of the document and use the return arrow to go back.
+- Click link text in Visual or Source mode to follow it. Hold Alt (Option on Mac) and click to place the caret, or drag to select text. Addresses and tag attributes remain editable in Source mode.
+- Choose a project script directly from the **Font** list. The introductions to Aelith and Tsahun now demonstrate heading links, bookmarks and notes.
+
+### Fixes
+
+- Switching between Edit, Split and Preview could take you to the top or a different passage. You can now retrace successive jumps and keep a separate reading position for each document. Links from the lexicon and corpus locate the relevant paragraph or table row.
+- Links could open the wrong record when names or titles matched, or after importing the same book twice. Links created with the picker now track the selected record across renames. Ambiguous older links prompt you to choose a record again.
+- Documents now apply the same additional script mapping rules as the lexicon. Saving and copying preserve the original spelling, which can also be recovered from exported HTML.
+- Fixed a gap above the pinned batch toolbar when scrolling folders in Docs, Corpus and Phrasebook.
+- Aligned part-of-speech color controls, usage counts and row actions, along with inspector module titles and selectors. Controls wrap in narrow windows.
+
 ## 1.3.2 · 2026-12-16
 
 - Fixed tables shrinking to zero height in Preview and Split views of long documents. Tables with intact source are visible again without re-entry.

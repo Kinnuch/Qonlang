@@ -85,7 +85,20 @@
     showAll = false
     if (h.kind === 'sentence') ui.jump('corpus', 'sentence', h.id)
     else if (h.kind === 'phrase') ui.jump('phrasebook', 'phrase', h.id)
-    else ui.jump('docs', 'doc', h.id)
+    else {
+      const doc = project.docs.find((d) => d.id === h.id)
+      if (doc)
+        ui.jump(
+          'docs',
+          'doc',
+          h.id,
+          doc.languageId ?? undefined,
+          'excerpt:' +
+            (h.excerptLocation ?? '') +
+            '\n' +
+            h.text.trim().replace(/\s+/g, ' ').slice(0, 1024)
+        )
+    }
   }
 </script>
 

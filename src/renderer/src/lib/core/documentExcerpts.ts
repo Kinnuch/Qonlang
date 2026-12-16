@@ -1,4 +1,6 @@
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from 'parse5'
+import { parseDocEmbed } from './docEmbeds'
+import { parseDocLink } from './docLinks'
 import type { DocPage } from './model'
 import { renderDocument, escapeDocumentText } from './documentFormat'
 
@@ -13,10 +15,16 @@ export interface DocumentExcerpt {
   text: string
   runs: Run[]
   table: boolean
+  location?: string
 }
 const cache = new WeakMap<
   DocPage,
-  { source: string; format: DocPage['format']; blocks: DocumentExcerpt[] }
+  {
+    source: string
+    format: DocPage['format']
+    blocks: DocumentExcerpt[]
+    labels: Map<string, string>
+  }
 >()
 const inlineTags = new Set([
   'strong',
@@ -60,9 +68,19 @@ const blockTags = new Set([
 ])
 
 /** 缓存安全预览的一段正文或一行表格，所有高亮下标都按可见文字计算。 */
-export function documentExcerpts(doc: DocPage): DocumentExcerpt[] {
+export function documentExcerpts(
+  doc: DocPage,
+  resolve?: (inner: string) => string
+): DocumentExcerpt[] {
   const cached = cache.get(doc)
-  if (cached?.source === doc.markdown && cached.format === doc.format) return cached.blocks
+  if (
+    cached?.source === doc.markdown &&
+    cached.format === doc.format &&
+    [...cached.labels].every(([key, label]) => resolve?.(key) === label)
+  )
+    return cached.blocks
+  const labels = new Map<string, string>()
+  const counters = new Map<string, number>()
   const blocks: DocumentExcerpt[] = []
   let block: DocumentExcerpt = { text: '', runs: [], table: false }
   let pendingBreak = false
@@ -91,12 +109,15 @@ export function documentExcerpts(doc: DocPage): DocumentExcerpt[] {
     }
     if (!('tagName' in node)) return
     const tag = node.tagName
+    const index = counters.get(tag) ?? 0
+    if (blockTags.has(tag)) counters.set(tag, index + 1)
     if (tag === 'br') {
       append('\n', tags)
       return
     }
     if (tag === 'tr' && !inRow) {
       flush()
+      block.location = tag + ':' + index
       block.table = true
       for (const cell of node.childNodes)
         if ('tagName' in cell && (cell.tagName === 'td' || cell.tagName === 'th')) {
@@ -115,7 +136,10 @@ export function documentExcerpts(doc: DocPage): DocumentExcerpt[] {
     const boundary = !inRow && blockTags.has(tag)
     const cellBlock = inRow && (blockTags.has(tag) || tag === 'td' || tag === 'th')
     if (cellBlock) pendingBreak = true
-    if (boundary) flush()
+    if (boundary) {
+      flush()
+      block.location = tag + ':' + index
+    }
     const style = inlineTags.has(tag)
       ? tag
       : /^h[1-6]$/.test(tag)
@@ -128,9 +152,21 @@ export function documentExcerpts(doc: DocPage): DocumentExcerpt[] {
     if (boundary) flush()
     if (cellBlock) pendingBreak = true
   }
-  for (const n of parseFragment(renderDocument(doc)).childNodes) walk(n, [], false, 0)
+  // 新链接按 ID 保存。摘录里只显示可读名称，不能让记录 ID 参与整词检索。
+  const html = renderDocument(doc, {
+    resolve: (inner) => {
+      if (!parseDocEmbed(inner)) {
+        const ref = parseDocLink(inner)
+        return { text: ref.label || ref.name }
+      }
+      const text = resolve?.(inner) ?? ''
+      labels.set(inner, text)
+      return { text }
+    }
+  })
+  for (const n of parseFragment(html).childNodes) walk(n, [], false, 0)
   flush()
-  cache.set(doc, { source: doc.markdown, format: doc.format, blocks })
+  cache.set(doc, { source: doc.markdown, format: doc.format, blocks, labels })
   return blocks
 }
 

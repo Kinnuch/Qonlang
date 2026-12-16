@@ -145,7 +145,9 @@
   .bulk {
     position: sticky;
     z-index: 3;
-    top: 0;
+    inset-block-start: 0;
+    /* 非整数显示缩放时也遮住吸顶边界的亚像素。 */
+    box-shadow: 0 -1px 0 var(--bg-elev);
     padding-block: 5px;
     margin-block-end: 6px;
     border-block-end: 1px solid var(--border);

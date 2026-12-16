@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Download } from '@lucide/svelte'
+  import { sourceLinkAt } from '$lib/core/documentSourceLink'
   import { markdownImage } from '$lib/core/documentMarkdownSyntax'
   import {
     readDocumentFiles,
@@ -40,8 +41,11 @@
     documentHtmlPage,
     documentMarkdown
   } from '$lib/core/documentFormat'
+  import { transferReading } from '$lib/ui/documentReading'
   import { tick, onDestroy } from 'svelte'
-  import { documentSelectionLookup } from '$lib/ui/documentSelectionLookup'
+  import { documentScripts, originalDocumentText } from '$lib/ui/documentScripts'
+  import { documentSelectionLookup, sourceCharacterAt } from '$lib/ui/documentSelectionLookup'
+  import { restoreListViewPosition } from '$lib/ui/listViewPosition'
   import { restoreDocumentPosition } from '$lib/ui/documentPosition'
   import { flashOn } from '$lib/ui/flash'
   import { hasSentenceTextMention } from '$lib/core/docReferences'
@@ -60,6 +64,16 @@
   import TagInput from '$lib/ui/TagInput.svelte'
   import Hint from '$lib/ui/Hint.svelte'
   import HelpDot from '$lib/ui/HelpDot.svelte'
+  import DocumentNotePreview from '$lib/ui/DocumentNotePreview.svelte'
+  import DocumentNoteDialog from '$lib/ui/DocumentNoteDialog.svelte'
+  import { applyDocumentNote, noteClick } from '$lib/ui/documentNotes'
+  import DocumentAnchorDialog from '$lib/ui/DocumentAnchorDialog.svelte'
+  import {
+    anchorNode,
+    linkedAnchor,
+    formatAnchorLink,
+    formatBookmark
+  } from '$lib/core/documentAnchors'
   import DocLinkPicker from '$lib/ui/DocLinkPicker.svelte'
   import { Plus, Trash2, Upload, Eye, Pencil, Columns2, FileText } from '@lucide/svelte'
   import GuideLink from '$lib/ui/GuideLink.svelte'
@@ -79,6 +93,7 @@
     sidebarOpen: boolean
     recentDocs: Id[]
     editorMode: 'visual' | 'source'
+    previewPositions: Map<Id, { top: number; left: number }>
     visualPositions: Map<Id, VisualPosition>
     editorPositions: Map<
       string,
@@ -211,7 +226,17 @@
     if (selected && langId && selected.languageId && selected.languageId !== langId)
       selectedId = null
   })
+  let positionRun = 0
+  let stopRestoring: (() => void) | undefined
+  function cancelDocumentRestore(): void {
+    positionRun++
+    stopRestoring?.()
+    stopRestoring = undefined
+  }
+  onDestroy(cancelDocumentRestore)
   function pick(d: DocPage): void {
+    cancelDocumentRestore()
+    reference = null
     folderId = folderOf(d)
     selectedId = d.id
     folderView = false
@@ -256,12 +281,14 @@
           title: t('docs.embedMissing')
         }
       )
-    const { ref, hit } = docLink(project, inner, selected?.languageId ?? null)
+    const { ref, hit, ambiguous } = docLink(project, inner, selected?.languageId ?? langId)
     const shown = ref.name + (ref.sub ? ` › ${ref.sub}` : '')
     if (!hit)
       return {
         text: shown,
-        title: t('docs.linkMissing', { kind: t(`docs.kinds.${ref.kind}`), name: ref.name })
+        title: ambiguous
+          ? t('docs.navigation.ambiguous')
+          : t('docs.linkMissing', { kind: t(`docs.kinds.${ref.kind}`), name: ref.name })
       }
     return {
       target: { kind: hit.kind, id: hit.id, sub: hit.sub },
@@ -272,27 +299,46 @@
     }
   }
   const html = $derived(selected ? renderDocument(selected, { resolve: resolveLink }) : '')
-  let reference = $state<string | null>(null)
+  let reference = $state.raw<{ page: Id; value: string } | null>(null)
 
-  // 在同一篇文档内替换渲染后的正文时，保留右栏自己的阅读位置。
+  // 从侧栏切换文章也记录各自的位置，明确的链接目标和返回记录在渲染后覆盖这个默认值。
+  const previewPositions =
+    memo.previewPositions instanceof Map
+      ? memo.previewPositions
+      : new Map<Id, { top: number; left: number }>()
+  memo.previewPositions = previewPositions
   function previewBody(
     node: HTMLElement,
     value: { id: Id; html: string }
   ): {
     update: (next: { id: Id; html: string }) => void
+    destroy: () => void
   } {
-    let docId = value.id
+    const pane = node.parentElement!
+    let docId: Id | null = null
+    const remember = (): void => {
+      if (!docId || !pane.isConnected) return
+      previewPositions.set(docId, { top: pane.scrollTop, left: pane.scrollLeft })
+      if (previewPositions.size > 256)
+        previewPositions.delete(previewPositions.keys().next().value!)
+    }
     const update = (next: { id: Id; html: string }): void => {
-      const pane = node.parentElement!
-      const top = docId === next.id ? pane.scrollTop : 0
-      const left = docId === next.id ? pane.scrollLeft : 0
+      remember()
+      const saved = previewPositions.get(next.id)
       node.innerHTML = next.html
-      pane.scrollTop = top
-      pane.scrollLeft = left
+      pane.scrollTop = saved?.top ?? 0
+      pane.scrollLeft = saved?.left ?? 0
       docId = next.id
     }
     update(value)
-    return { update }
+    pane.addEventListener('scroll', remember, { passive: true })
+    return {
+      update,
+      destroy: () => {
+        remember()
+        pane.removeEventListener('scroll', remember)
+      }
+    }
   }
 
   $effect(() => {
@@ -304,48 +350,112 @@
   })
   $effect(() => {
     const id = ui.takePending('doc')
-    if (id) {
-      const target = project.docs.find((doc) => doc.id === id)
-      if (!target) return
-      if (target.languageId && langId && target.languageId !== langId)
-        projectState.currentLanguageId = target.languageId
-      ui.search = ''
-      pick(target)
-      ui.cancelScrollRestore('docs')
-      reference = ui.takePendingSub()
-      if (reference) view = 'preview'
+    if (!id) return
+    const sub = ui.takePendingSub()
+    const target = project.docs.find((doc) => doc.id === id)
+    if (!target) {
+      ui.toast(t('docs.navigation.missing'))
+      return
     }
+    if (target.languageId && langId && target.languageId !== langId)
+      projectState.currentLanguageId = target.languageId
+    ui.search = ''
+    pick(target)
+    ui.cancelScrollRestore('docs')
+    cancelDocumentRestore()
+    reference = { page: id, value: sub || 'anchor:' }
+    view = 'preview'
   })
-  $effect(() => {
-    const ref = reference
-    if (!ref || !selected || view === 'edit') return
-    const id = ref.slice(ref.indexOf(':') + 1)
-    const text = project.sentences
-      .find((s) => s.id === id)
-      ?.text.trim()
+  // 返回正文中的例句时，优先选中最里层的段落或表格行，避免把整篇文章当成命中位置。
+  function passage(root: HTMLElement, ref: string, id: string): HTMLElement | undefined {
+    if (ref.startsWith('link:'))
+      return [...root.querySelectorAll<HTMLElement>('[data-kind="sentence"]')].find(
+        (n) => n.dataset.id === id
+      )
+    const excerpt = ref.startsWith('excerpt:')
+    if (excerpt && id.includes('\n')) {
+      const [address, ...rest] = id.split('\n')
+      const hit =
+        /^(p|div|section|article|header|footer|li|dt|dd|pre|blockquote|h[1-6]|tr|caption):(\d+)$/.exec(
+          address
+        )
+      const located = hit ? root.querySelectorAll<HTMLElement>(hit[1])[Number(hit[2])] : undefined
+      if (located?.getClientRects().length) return located
+      id = rest.join(' ')
+    }
+    const text = (excerpt ? id : project.sentences.find((s) => s.id === id)?.text)
+      ?.trim()
       .replace(/\s+/g, ' ')
-    void html
-    void tick().then(() => {
-      const preview = document.querySelector('[data-tour="docs-preview"]')
-      const plain = (node: Node): string =>
-        node.nodeType === Node.TEXT_NODE
-          ? (node.textContent ?? '')
-          : node instanceof Element && ['PRE', 'CODE'].includes(node.tagName)
-            ? '\0'
-            : [...node.childNodes].map(plain).join('')
-      const target = ref.startsWith('text:')
-        ? [...(preview?.querySelectorAll('q,p,li,blockquote,div') ?? [])].find((e) =>
-            hasSentenceTextMention(plain(e), text ?? '')
-          )
-        : [...(preview?.querySelectorAll('[data-kind="sentence"]') ?? [])].find(
-            (e) => (e as HTMLElement).dataset.id === id
-          )
-      if (target) {
-        target.scrollIntoView({ block: 'center' })
-        flashOn(target as HTMLElement, false).update(true)
+    if (!text) return
+    const plain = (n: Node): string => {
+      if (n instanceof Text) return n.data
+      if (n instanceof HTMLElement && n.hasAttribute('data-qon-script-source'))
+        return originalDocumentText(n)
+      if (n instanceof Element) {
+        if (!excerpt && n.matches('pre,code')) return '\0'
+        if (n.matches('br')) return ' '
+        return [...n.childNodes].map(plain).join(n.matches('tr') ? ' ' : '')
       }
+      return ''
+    }
+    let best: HTMLElement | undefined
+    for (const n of root.querySelectorAll<HTMLElement>(
+      'p,q,li,blockquote,h1,h2,h3,h4,h5,h6,tr,caption,dt,dd,div,section,article,pre'
+    )) {
+      if (!n.getClientRects().length) continue
+      if (best && !best.contains(n)) break
+      const candidate = plain(n).trim().replace(/\s+/g, ' ')
+      if (excerpt ? candidate.includes(text) : hasSentenceTextMention(candidate, text)) best = n
+    }
+    return best
+  }
+  $effect(() => {
+    const pending = reference,
+      page = selected
+    if (!pending || !page || view === 'edit' || page.id !== pending.page) return
+    void html
+    let cancelled = false
+    void tick().then(() => {
+      if (cancelled || ui.section !== 'docs' || reference !== pending || selectedId !== page.id)
+        return
+      const pane = document.querySelector<HTMLElement>('[data-tour="docs-preview"]')
+      const root = pane?.querySelector<HTMLElement>('[data-doc-content]')
+      if (!pane || !root || pane.dataset.readerId !== page.id) return
+      cancelDocumentRestore()
       reference = null
+      const ref = pending.value,
+        id = ref.slice(ref.indexOf(':') + 1)
+      if (ref === 'anchor:') {
+        pane.scrollTo(0, 0)
+        return
+      }
+      const section = ref.startsWith('anchor:')
+      const target = section ? anchorNode(root, page, id) : passage(root, ref, id)
+      if (!target) {
+        ui.toast(t('docs.navigation.missing'))
+        return
+      }
+      for (
+        let details = target.closest('details');
+        details;
+        details = details.parentElement?.closest('details') ?? null
+      )
+        details.open = true
+      const offset = target.getBoundingClientRect().top - pane.getBoundingClientRect().top
+      const gap = section ? 12 : Math.max(12, (pane.clientHeight - target.offsetHeight) / 2)
+      pane.scrollTop += offset - gap
+      // 图片与工程字体可能稍后才撑开前面的段落。短暂校准，滚轮和下一次点击会立即接管。
+      stopRestoring = restoreListViewPosition(
+        pane,
+        { top: pane.scrollTop, left: pane.scrollLeft, anchor: { id, offset: gap } },
+        () => selectedId === page.id && target.isConnected && ui.section === 'docs',
+        () => target
+      )
+      flashOn(target, false).update(true)
     })
+    return () => {
+      cancelled = true
+    }
   })
   // 「返回」用：报上当前位置，返回时原样恢复
   $effect(() =>
@@ -363,6 +473,9 @@
   $effect(() => {
     const r = ui.takeRestore('docs')
     if (!r) return
+    reference = null
+    cancelDocumentRestore()
+    const run = positionRun
     const v: PageView = r.view ?? {}
     selectedId = v.id ?? null
     directoryRoot = v.root === '1'
@@ -374,7 +487,8 @@
     if (reading && v.id) {
       const id = v.id
       void tick().then(() => {
-        if (selectedId === id && ui.section === 'docs') restoreDocumentPosition(id, reading)
+        if (positionRun === run && selectedId === id && ui.section === 'docs')
+          stopRestoring = restoreDocumentPosition(id, reading)
       })
     }
   })
@@ -485,33 +599,35 @@
     view = 'preview'
     touch()
   }
-  function followImportedLink(event: MouseEvent): void {
-    if (!selected || !(event.target instanceof Element)) return
-    const a = event.target.closest<HTMLAnchorElement>('a[href]')
-    if (!a || a.closest('[data-kind]') || !selected.sourcePath) return
-    const selection = a.ownerDocument.getSelection()
-    if (
-      event.detail &&
-      selection?.rangeCount &&
-      !selection.isCollapsed &&
-      selection.getRangeAt(0).intersectsNode(a)
-    )
-      return
+  // 预览、可视化和源码的快捷键共用同一个分派器。项目链接不按名称或网页路径二次猜测。
+  function openLink(a: HTMLElement, external = false): boolean {
+    if (!selected) return false
+    if (a.dataset.kind && a.dataset.id) {
+      followReference(a.dataset.kind, a.dataset.id, a.dataset.sub)
+      return true
+    }
     const href = a.dataset.docLink || a.getAttribute('href')
-    if (!href) return
+    if (!href) return false
     const match = documentDestination(project.docs, selected, href)
-    if (a.dataset.docLink || match) event.preventDefault()
-    if (!match || (langId && match.page.languageId && match.page.languageId !== langId)) return
-    pick(match.page)
-    void tick().then(() => {
-      if (selected?.id !== match.page.id) return
-      const pane = document.querySelector<HTMLElement>('[data-tour="docs-preview"]')
-      const target = pane?.querySelector<HTMLElement>(
-        '[data-doc-anchor="' + CSS.escape(match.anchor) + '"]'
-      )
-      if (target) target.scrollIntoView({ block: 'start' })
-      else if (pane) pane.scrollTop = 0
-    })
+    if (!match && !a.dataset.docLink && /^https?:\/\//i.test(href)) {
+      if (external) void platform.openExternal(href)
+      return external
+    }
+    const target = match?.anchor
+      ? linkedAnchor(match.page, match.anchor, a.textContent ?? '')
+      : undefined
+    if (!match || (match.anchor && !target)) {
+      ui.toast(t('docs.navigation.missing'))
+      return true
+    }
+    ui.jump(
+      'docs',
+      'doc',
+      match.page.id,
+      match.page.languageId ?? undefined,
+      'anchor:' + (target?.key ?? '')
+    )
+    return true
   }
   function add(): void {
     if (projectState.readOnly) return
@@ -596,7 +712,14 @@
       `${d.title || 'doc'}.html`,
       documentHtmlPage(
         d,
-        { resolve: resolveLink },
+        {
+          resolve: resolveLink,
+          scripts: {
+            project,
+            languageId: d.languageId ?? langId,
+            overrides: ui.prefs.skin?.scriptFonts
+          }
+        },
         project.settings.readingLineHeight,
         project.settings.documentFonts
       )
@@ -606,7 +729,14 @@
     // 链接照样解析：导出的纸面上不该留着 `语素:` 这样的前缀
     const page = documentHtmlPage(
       d,
-      { resolve: resolveLink },
+      {
+        resolve: resolveLink,
+        scripts: {
+          project,
+          languageId: d.languageId ?? langId,
+          overrides: ui.prefs.skin?.scriptFonts
+        }
+      },
       project.settings.readingLineHeight,
       project.settings.documentFonts
     )
@@ -614,6 +744,10 @@
   }
   /** 点链接：跳到对应模块并定位、高亮那一条（各页面自己认 pendingSelect） */
   function onPreviewClick(e: MouseEvent): void {
+    if (noteClick(e)) {
+      cancelDocumentRestore()
+      return
+    }
     const a = (e.target as HTMLElement).closest<HTMLElement>('[data-kind][data-id], a')
     if (!a) return
     const selection = a.ownerDocument.getSelection()
@@ -627,9 +761,7 @@
       e.preventDefault()
       return
     }
-    if (!a.dataset.kind) return
-    e.preventDefault()
-    followReference(a.dataset.kind as DocLinkKind, a.dataset.id!, a.dataset.sub)
+    if (openLink(a)) e.preventDefault()
   }
   function onPreviewKey(e: KeyboardEvent): void {
     if (
@@ -681,9 +813,52 @@
   const { toggle: toggleScript, attach: scriptInput } = scriptTyping(
     (kind) => (scriptPosition = kind)
   )
+  type NoteKind = 'footnote' | 'sidenote'
+  let noteDialog = $state.raw<{ page: DocPage; kind: NoteKind; noteId?: string } | null>(null)
+  function editNote(kind: NoteKind, noteId?: string): void {
+    if (!selected || projectState.readOnly) return
+    noteDialog = { page: selected, kind, noteId }
+  }
+  async function submitNote(value: string | null): Promise<void> {
+    const state = noteDialog
+    noteDialog = null
+    await tick()
+    if (!state || state.page !== selected || projectState.readOnly) return
+    const { page, kind, noteId } = state
+    applyDocumentNote({
+      page,
+      kind,
+      noteId,
+      value,
+      visual,
+      field,
+      change: (markdown: string) => {
+        if (selected === page && !projectState.readOnly && markdown !== page.markdown) {
+          page.markdown = markdown
+          touch(page)
+        }
+      }
+    })
+    bookmark = null
+  }
+  let anchorDialog = $state.raw<{ page: DocPage; marker: boolean; initial: string } | null>(null)
+  async function applyAnchor(href: string, label: string): Promise<void> {
+    const state = anchorDialog
+    anchorDialog = null
+    // 等模态对话框解除正文的 inert 状态，再把焦点还给原选区。
+    await tick()
+    if (!state || state.page !== selected) return
+    const html = editorMode === 'visual' || documentFormat(state.page) === 'html'
+    void command({
+      kind: 'insert',
+      value: state.marker ? formatBookmark(label, html) : formatAnchorLink(href, label, html),
+      beforeSelection: state.marker
+    })
+  }
   let pickerOpen = $state(false)
   let embedding = $state(false)
   const visualPositions = (memo.visualPositions ??= new Map<Id, VisualPosition>())
+  let visualRoot = $state<HTMLElement>()
   let visual: VisualEditor | undefined
   let active = $state<DocumentTool[]>([])
   let inTable = $state(false)
@@ -714,7 +889,19 @@
     }
   }
   function visualKey(event: KeyboardEvent): void {
-    if (projectState.readOnly || event.defaultPrevented) return
+    if (event.defaultPrevented) return
+    if (matchesShortcut('docOpenLink', event)) {
+      const node = document.getSelection()?.anchorNode
+      const a = (node instanceof Element ? node : node?.parentElement)?.closest<HTMLElement>(
+        '[data-kind][data-id],a[href]'
+      )
+      if (a && openLink(a, true)) {
+        event.preventDefault()
+        event.stopPropagation()
+      }
+      return
+    }
+    if (projectState.readOnly) return
     if (
       matchesShortcut('docInsertInternalLink', event) ||
       matchesShortcut('docInsertLink', event)
@@ -768,6 +955,26 @@
     const doc = selected,
       mode = editorMode
     if (!doc || projectState.readOnly || view === 'preview') return
+    if (item.kind === 'footnote' || item.kind === 'sidenote') {
+      editNote(item.kind)
+      return
+    }
+    if (item.kind === 'anchor' || item.kind === 'bookmark') {
+      const selection = document.getSelection()
+      const initial =
+        mode === 'source' && field
+          ? field.value.slice(field.selectionStart, field.selectionEnd)
+          : selection?.anchorNode &&
+              document.querySelector('[data-doc-visual]')?.contains(selection.anchorNode)
+            ? selection.toString()
+            : ''
+      anchorDialog = {
+        page: doc,
+        marker: item.kind === 'bookmark',
+        initial: initial.trim().replace(/\s+/g, ' ').slice(0, 512)
+      }
+      return
+    }
     if (item.kind === 'link' || item.kind === 'embed') {
       embedding = item.kind === 'embed'
       pickerOpen = true
@@ -815,7 +1022,9 @@
       const edit = sourceEdit(
         field.value,
         pos?.start ?? field.selectionStart,
-        pos?.end ?? field.selectionEnd,
+        item.kind === 'insert' && item.beforeSelection
+          ? (pos?.start ?? field.selectionStart)
+          : (pos?.end ?? field.selectionEnd),
         documentFormat(doc) === 'html',
         item
       )
@@ -823,32 +1032,78 @@
       sourceCommand(edit)
     }
   }
+  function changeMode(next: 'edit' | 'split' | 'preview', mode = editorMode): void {
+    const page = selected
+    if (!page || (next === view && mode === editorMode)) return
+    cancelDocumentRestore()
+    reference = null
+    const run = positionRun
+    const restore = transferReading(page.id, page.markdown, view, editorMode, next, mode)
+    view = next
+    editorMode = mode
+    const apply = (): void => {
+      if (
+        run === positionRun &&
+        selected === page &&
+        view === next &&
+        editorMode === mode &&
+        ui.section === 'docs'
+      )
+        restore()
+    }
+    void tick().then(() => {
+      apply()
+      requestAnimationFrame(apply)
+    })
+  }
   function editMode(mode: 'visual' | 'source'): void {
     if (editorMode !== mode) {
       active = []
       inTable = false
       bookmark = null
     }
-    editorMode = mode
-    if (view === 'preview') view = 'edit'
+    changeMode(view === 'preview' ? 'edit' : view, mode)
+  }
+  function followSourceLink(start: number, end: number, labelOnly = false): boolean {
+    if (!selected) return false
+    const hit = sourceLinkAt(selected, start, end, labelOnly)
+    if (!hit) return false
+    const rendered = renderDocument({ ...selected, markdown: hit }, { resolve: resolveLink })
+    const anchor = new DOMParser()
+      .parseFromString(rendered, 'text/html')
+      .querySelector<HTMLElement>('[data-kind][data-id],a[href]')
+    return !!anchor && openLink(anchor, true)
+  }
+  function onSourceClick(e: MouseEvent & { currentTarget: HTMLTextAreaElement }): void {
+    if (
+      e.defaultPrevented ||
+      e.button !== 0 ||
+      e.detail !== 1 ||
+      e.shiftKey ||
+      e.altKey ||
+      !selected ||
+      pickerOpen
+    )
+      return
+    const field = e.currentTarget
+    if (field.selectionStart !== field.selectionEnd) return
+    const pos = field.selectionStart
+    if (documentFormat(selected) === 'markdown') {
+      const lineEnd = field.value.indexOf('\n', pos)
+      const line = field.value.slice(
+        field.value.lastIndexOf('\n', pos - 1) + 1,
+        lineEnd < 0 ? undefined : lineEnd
+      )
+      if (!/\[|<a\b/i.test(line)) return
+    }
+    const at = sourceCharacterAt(field, e)
+    if (at !== undefined && followSourceLink(at, at + 1, true)) e.preventDefault()
   }
   function onSourceKey(event: KeyboardEvent & { currentTarget: HTMLTextAreaElement }): void {
     if (!selected || event.defaultPrevented || event.isComposing || pickerOpen) return
     const field = event.currentTarget
     if (matchesShortcut('docOpenLink', event)) {
-      const links = /\[\[[^\]\n]+\]\]|\[[^\]\n]+\]\(https?:\/\/[^)\s]+\)|<a\b[^>]*>[\s\S]*?<\/a>/gi
-      const hit = [...field.value.matchAll(links)].find(
-        (match) =>
-          match.index <= field.selectionStart && field.selectionEnd <= match.index + match[0].length
-      )
-      if (!hit) return
-      const rendered = renderDocument({ ...selected, markdown: hit[0] }, { resolve: resolveLink })
-      const anchor = new DOMParser().parseFromString(rendered, 'text/html').querySelector('a')
-      if (!anchor) return
-      if (anchor.dataset.kind && anchor.dataset.id)
-        followReference(anchor.dataset.kind as DocLinkKind, anchor.dataset.id, anchor.dataset.sub)
-      else if (/^https?:\/\//i.test(anchor.href)) void platform.openExternal(anchor.href)
-      else return
+      if (!followSourceLink(field.selectionStart, field.selectionEnd)) return
     } else if (!projectState.readOnly && matchesShortcut('docInsertInternalLink', event)) {
       rememberSelection()
       pickerOpen = true
@@ -897,13 +1152,13 @@
         >
       </div>
       <div class="seg" data-tour="docs-views">
-        <button class:active={view === 'edit'} onclick={() => (view = 'edit')}
+        <button class:active={view === 'edit'} onclick={() => changeMode('edit')}
           ><Pencil size={14} />{t('docs.edit')}</button
         >
-        <button class:active={view === 'split'} onclick={() => (view = 'split')}
+        <button class:active={view === 'split'} onclick={() => changeMode('split')}
           ><Columns2 size={14} />{t('docs.split')}</button
         >
-        <button class:active={view === 'preview'} onclick={() => (view = 'preview')}
+        <button class:active={view === 'preview'} onclick={() => changeMode('preview')}
           ><Eye size={14} />{t('docs.preview')}</button
         >
       </div>
@@ -950,7 +1205,7 @@
     kind="doc"
     ids={selectedId ? [selectedId] : []}
     {folderId}
-    enabled={!pickerOpen}
+    enabled={!pickerOpen && !anchorDialog && !noteDialog}
     onpasted={(ids) => {
       selectedId = ids[0] ?? null
     }}
@@ -1034,6 +1289,18 @@
       <div
         class="editor"
         class:split={view === 'split'}
+        use:documentScripts={{
+          project,
+          languageId:
+            d.languageId ??
+            langId ??
+            project.settings.defaultLanguageId ??
+            project.languages[0]?.id ??
+            null,
+          revision: projectState.calculationRevision,
+          css: d.css,
+          overrides: ui.prefs.skin?.scriptFonts
+        }}
         use:documentSelectionLookup={{
           project,
           languageId:
@@ -1067,6 +1334,7 @@
                   class="visual-editor"
                   data-doc-content
                   data-doc-visual
+                  bind:this={visualRoot}
                   contenteditable={!projectState.readOnly}
                   role="textbox"
                   tabindex="0"
@@ -1089,6 +1357,12 @@
                       active = tools
                       inTable = table
                     },
+                    noteLabels: {
+                      footnote: t('docs.tools.footnote'),
+                      sidenote: t('docs.tools.sidenote')
+                    },
+                    noteClick: (e) => noteClick(e, projectState.readOnly ? undefined : editNote),
+                    open: (a) => openLink(a, true),
                     key: visualKey
                   }}
                 ></div>
@@ -1096,6 +1370,8 @@
             {:else}
               <textarea
                 id="doc-md"
+                data-working-scroll="docs-source"
+                data-reader-id={d.id}
                 bind:this={field}
                 onselect={checkTable}
                 onkeyup={checkTable}
@@ -1107,6 +1383,7 @@
                 readonly={projectState.readOnly}
                 oninput={() => touch(d)}
                 onkeydown={onSourceKey}
+                onclick={onSourceClick}
                 data-document-source={documentFormat(d)}
                 placeholder={t(
                   documentFormat(d) === 'html' ? 'docs.htmlPlaceholder' : 'docs.placeholder'
@@ -1122,10 +1399,7 @@
             data-reader-id={d.id}
             data-tour="docs-preview"
             role="presentation"
-            onclick={(e) => {
-              followImportedLink(e)
-              if (!e.defaultPrevented) onPreviewClick(e)
-            }}
+            onclick={onPreviewClick}
             onkeydown={onPreviewKey}
           >
             {#if !d.sourcePath}<h1>{d.title}</h1>{/if}
@@ -1169,6 +1443,30 @@
       </div>
     </div>
   </div>{/if}
+
+{#if visualRoot && !noteDialog && selected}
+  {#key selected.id}<DocumentNotePreview root={visualRoot} />{/key}
+{/if}
+
+{#if noteDialog && selected === noteDialog.page}
+  <DocumentNoteDialog
+    page={noteDialog.page}
+    kind={noteDialog.kind}
+    noteId={noteDialog.noteId}
+    onapply={submitNote}
+    onclose={() => (noteDialog = null)}
+  />
+{/if}
+{#if anchorDialog && selected === anchorDialog.page}
+  <DocumentAnchorDialog
+    {project}
+    page={anchorDialog.page}
+    marker={anchorDialog.marker}
+    initial={anchorDialog.initial}
+    onapply={applyAnchor}
+    oncancel={() => (anchorDialog = null)}
+  />
+{/if}
 
 {#if pickerOpen && selected}
   <DocLinkPicker
@@ -1442,13 +1740,100 @@
     flex: none;
     white-space: normal;
   }
+  [data-doc-content] :global(.qon-note-ref) {
+    color: var(--accent-text);
+    display: inline;
+    cursor: pointer;
+    vertical-align: super;
+    font-size: 0.78em;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  [data-doc-content] :global(.qon-sidenote) {
+    display: inline-block;
+    background: var(--accent-soft);
+    border-inline-start: 2px solid var(--accent);
+    font-size: 0.88em;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    margin-inline: 0.45em;
+    padding: 0.3em 0.65em;
+    border-radius: var(--radius-sm);
+  }
+  @container doc-editor (width > 530px) {
+    .editor:not(.split) .preview-body :global(.qon-sidenote) {
+      float: inline-end;
+      clear: inline-end;
+      inline-size: 26%;
+      margin-block-end: 0.5em;
+    }
+  }
+  [data-doc-content] :global(.qon-footnotes) {
+    border-block-start: 1px solid var(--border-strong);
+    clear: both;
+    font-size: 0.9em;
+    margin-block-start: 1.8em;
+    padding-block-start: 0.7em;
+    overflow-wrap: anywhere;
+  }
+  [data-doc-content] :global(.qon-footnotes > div) {
+    padding-block: 0.35em;
+  }
+  [data-doc-content] :global(.qon-footnotes a) {
+    margin-inline-start: 0.45em;
+  }
+  [data-doc-content] :global([data-note-definition]) {
+    display: none !important;
+  }
+  [data-doc-content] :global([data-qon-bookmark]) {
+    display: inline-block;
+    inline-size: 0.65em;
+    block-size: 1em;
+    margin-inline: 0.1em;
+    background: var(--accent);
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 72%, 0 100%);
+    vertical-align: -0.08em;
+  }
   .visual-editor :global([data-doc-token]),
   .visual-editor :global([data-qon-formula]) {
     white-space: normal;
     user-select: all;
   }
-  .visual-editor :global([data-kind]) {
-    cursor: text;
+  .visual-editor :global([data-kind][data-id]),
+  .visual-editor :global(a[href]) {
+    cursor: pointer;
+  }
+  .visual-editor :global(a[href]:hover),
+  .visual-editor :global([data-kind][data-id]:hover) {
+    text-decoration: underline;
+    text-underline-offset: 0.16em;
+  }
+  .visual-editor :global(.qon-note-ref[data-note-kind]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25em;
+    font: 600 0.77em/1.45 var(--font-ui);
+    padding-inline: 0.4em;
+    margin-inline: 0.14em;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--accent-text);
+    background: var(--bg-elev);
+    font-variant-numeric: tabular-nums;
+    vertical-align: super;
+    user-select: none;
+  }
+  .visual-editor :global(.qon-note-ref[data-note-kind='sidenote']) {
+    vertical-align: baseline;
+    border-color: transparent;
+    border-inline-start: 2px solid var(--accent);
+    background: var(--accent-soft);
+    border-start-start-radius: 0;
+    border-end-start-radius: 0;
+  }
+  .visual-editor :global(.qon-note-ref[data-note-kind]:is(:hover, :focus-visible)) {
+    outline: 1px solid var(--accent);
+    outline-offset: 1px;
   }
   .visual-pane:focus-within {
     border-color: var(--accent);

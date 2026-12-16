@@ -10,12 +10,14 @@
   let {
     value = $bindable<Record<string, string>>({}),
     languages,
+    inputId,
     multiline = false,
     placeholder = '',
     onchange
   }: {
     value?: Record<string, string>
     languages?: string[]
+    inputId?: string
     multiline?: boolean
     placeholder?: string
     onchange?: () => void
@@ -28,7 +30,7 @@
 </script>
 
 <div class="loc">
-  {#each [...langs, ...extra] as lang (lang)}
+  {#each [...langs, ...extra] as lang, i (lang)}
     <div class="row" data-localized-language={lang}>
       <span class="lang">{lang}</span>
       {#if multiline}
@@ -40,7 +42,13 @@
           oninput={() => onchange?.()}
         ></textarea>
       {:else}
-        <input class="input" bind:value={value[lang]} {placeholder} oninput={() => onchange?.()} />
+        <input
+          id={i === 0 ? inputId : undefined}
+          class="input"
+          bind:value={value[lang]}
+          {placeholder}
+          oninput={() => onchange?.()}
+        />
       {/if}
     </div>
   {/each}

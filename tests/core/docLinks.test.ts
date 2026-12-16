@@ -211,3 +211,25 @@ describe('doc links keep resolving', () => {
     expect(resolveDocLink(p, r)?.sub).toBe('')
   })
 })
+
+describe('duplicate names in project links', () => {
+  it('does not jump to an unrelated document when two words have the same name', () => {
+    const p = fixture(),
+      word = p.lexemes[0]
+    const p2 = createLexeme('other', word.lemma)
+    p.lexemes.unshift(p2)
+    p.docs.push(createDoc(word.languageId, word.lemma))
+    expect(docLink(p, word.lemma, word.languageId).hit?.id).toBe(word.id)
+    expect(docLink(p, word.lemma)).toMatchObject({ ambiguous: true, hit: null })
+    p.lexemes.unshift({ ...word, id: 'homograph' })
+    expect(docLink(p, word.lemma, word.languageId)).toMatchObject({ ambiguous: true, hit: null })
+    expect(docLink(p, 'doc:' + word.lemma, word.languageId).hit?.kind).toBe('doc')
+  })
+  it('rejects indistinguishable titles and keeps choices distinguishable in the picker', () => {
+    const p = fixture(),
+      one = p.docs[0]
+    p.docs.push({ ...one, id: 'other-page' })
+    expect(docLink(p, '文档:' + one.title)).toMatchObject({ hit: null, ambiguous: true })
+    expect(new Set(docLinkCandidates(p, 'doc').map((c) => c.detail)).size).toBe(2)
+  })
+})

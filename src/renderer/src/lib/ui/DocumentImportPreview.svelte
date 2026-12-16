@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { documentScripts } from './documentScripts'
+  import { projectState } from '$lib/state/project.svelte'
+  import { ui } from '$lib/state/ui.svelte'
+  import { NOTE_CSS } from '$lib/core/documentNotes'
   import type { DocPage, DocFont } from '$lib/core/model'
   import { EMBED_STYLES } from '$lib/core/markdown'
   import { renderDocument } from '$lib/core/documentFormat'
@@ -34,6 +38,7 @@
         documentFontStyles(v.fonts) +
         '@scope ([data-doc-sample]) {' +
         EMBED_STYLES +
+        NOTE_CSS +
         '}' +
         pageStyles(v.css).css.replace('@scope ([data-doc-content])', '@scope ([data-doc-sample])')
       node.innerHTML = v.html
@@ -73,6 +78,13 @@
     <div
       class="sample md-body"
       data-doc-sample
+      use:documentScripts={{
+        project: projectState.project!,
+        languageId: doc.languageId ?? projectState.currentLanguageId,
+        revision: projectState.calculationRevision,
+        css: doc.css,
+        overrides: ui.prefs.skin?.scriptFonts
+      }}
       use:sample={{ html: preview, css: doc.css ?? '', fonts: fontsByPage.get(doc.id) }}
       use:flashOn={doc.id}
     ></div>

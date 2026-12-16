@@ -137,10 +137,11 @@ export function directoryFiles(
       files[prefix + base + '.html'] = documentHtmlPage(
         doc,
         {
+          scripts: { project, languageId: doc.languageId ?? languageId ?? null },
           resolve: (inner, existingBody) => {
             const token = parseDocEmbed(inner)
             if (token) return embed(token, existingBody) ?? { text: missing }
-            const { ref, hit } = docLink(project, inner, doc.languageId)
+            const { ref, hit } = docLink(project, inner, doc.languageId ?? languageId)
             return {
               text: ref.name + (ref.sub ? ' › ' + ref.sub : ''),
               target: hit ? { kind: hit.kind, id: hit.id, sub: hit.sub } : undefined

@@ -16,6 +16,10 @@ import {
   Sigma,
   Link,
   PanelsTopLeft,
+  Link2,
+  Bookmark,
+  ListEnd,
+  MessageSquareText,
   TextAlignStart,
   TextAlignCenter,
   TextAlignEnd,
@@ -52,7 +56,11 @@ export const toolIcon = {
   image: ImagePlus,
   formula: Sigma,
   link: Link,
-  embed: PanelsTopLeft
+  embed: PanelsTopLeft,
+  anchor: Link2,
+  bookmark: Bookmark,
+  footnote: ListEnd,
+  sidenote: MessageSquareText
 } satisfies Record<DocumentTool, typeof Bold>
 
 export const tableIcon = {

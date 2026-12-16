@@ -1,5 +1,5 @@
 import { parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
-import { createDoc } from './factory'
+import { createDoc, newId } from './factory'
 import type { DocPage, DocFont, Id } from './model'
 import {
   exportedDocumentFonts,
@@ -38,6 +38,20 @@ const presentationAttributes = new Set([
 
 // 只还原原页面的样式钩子和相对链接。应用内跳转必须交给当前工程的解析器重新核对。
 function restorePresentation(el: Element, legacy: boolean): void {
+  if (el.attrs.some((a) => a.name === 'data-qon-note-out')) {
+    const kind = attrOf(el, 'data-note-kind'),
+      id = attrOf(el, 'data-note-id'),
+      text = attrOf(el, 'data-note-text')
+    if (id && (kind === 'footnote' || kind === 'sidenote')) {
+      el.tagName = el.nodeName = 'span'
+      el.attrs = [
+        { name: 'data-qon-note', value: kind },
+        { name: 'data-note-id', value: id }
+      ]
+      el.childNodes = [{ nodeName: '#text', value: text, parentNode: el }]
+      return
+    }
+  }
   const read = (key: string): string => attrOf(el, key)
   const ref = read('data-qon-ref'),
     kind = read('data-kind'),
@@ -128,10 +142,26 @@ function bodyOf(
       !modern &&
       css.some((s) => s.startsWith('@page{size:A4;margin:20mm}') && s.includes('.qe-primary'))
     if (modern || legacy) {
+      wrapper.childNodes = wrapper.childNodes.filter(
+        (node) =>
+          !(
+            'tagName' in node &&
+            node.tagName === 'section' &&
+            node.attrs.some((a) => a.name === 'data-qon-footnotes')
+          )
+      )
       const stack = wrapper.childNodes.slice()
       while (stack.length) {
         const child = stack.pop()!
         if (!('tagName' in child)) continue
+        const raw = child.attrs.find((a) => a.name === 'data-qon-script-source')?.value
+        if (raw !== undefined && child.tagName === 'span' && child.parentNode) {
+          const parent = child.parentNode,
+            index = parent.childNodes.indexOf(child)
+          if (index >= 0)
+            parent.childNodes[index] = { nodeName: '#text', value: raw, parentNode: parent }
+          continue
+        }
         restorePresentation(child, legacy)
         for (const node of child.childNodes) stack.push(node)
       }
@@ -214,6 +244,7 @@ export async function readDocumentFiles(
   const docs: DocPage[] = [],
     errors: string[] = []
   const styles = new Map<string, string>()
+  const group = files.length > 1 ? newId() : undefined
   const fontsByPage = new Map<Id, DocFont[]>(),
     pool = new Map<string, DocFont>()
   const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -230,6 +261,7 @@ export async function readDocumentFiles(
       else {
         const faces: DocFont[] = []
         const doc = importDocumentSource(file.name, text, language, styles, faces)
+        if (group) doc.importGroup = group
         if (faces.length)
           fontsByPage.set(
             doc.id,
@@ -260,15 +292,41 @@ export function documentDestination(
   link: string
 ): { page: DocPage; anchor: string } | null {
   try {
+    const href = link.trim()
+    if (!href || /\p{Cc}/u.test(href)) return null
+    if (href.startsWith('#')) return { page: current, anchor: decodeURIComponent(href.slice(1)) }
+    const direct = /^qon-doc:([^#\s/?]+)(?:#([^\s]*))?$/i.exec(href)
+    if (direct) {
+      const id = decodeURIComponent(direct[1])
+      const page = docs.find((d) => d.id === id)
+      return page ? { page, anchor: decodeURIComponent(direct[2] ?? '') } : null
+    }
     const root = 'https://document.invalid/'
     const from = new URL(current.sourcePath || current.id, root)
-    const target = new URL(link, from)
+    const target = new URL(href, from)
     if (!/^https?:$/.test(target.protocol) || target.username || target.password) return null
     const anchor = decodeURIComponent(target.hash.slice(1))
-    const key = (url: URL): string => url.origin + url.pathname.replace(/\/index\.html?$/i, '/')
+    const key = (url: URL): string =>
+      url.origin + url.pathname.replace(/\/index\.html?$/i, '/') + url.search
     if (key(target) === key(from)) return { page: current, anchor }
-    const page = docs.find((d) => d.sourcePath && key(new URL(d.sourcePath, root)) === key(target))
-    return page ? { page, anchor } : null
+    // 文件名、导入路径甚至整本书都可能重复。先找同批、同语言、同目录，仍重复时拒绝猜测。
+    let candidates = docs.filter((d) => {
+      if (!d.sourcePath) return false
+      try {
+        return key(new URL(d.sourcePath, root)) === key(target)
+      } catch {
+        return false
+      }
+    })
+    for (const predicate of [
+      (d: DocPage) => !!current.importGroup && d.importGroup === current.importGroup,
+      (d: DocPage) => d.languageId === current.languageId,
+      (d: DocPage) => d.folderId === current.folderId
+    ]) {
+      const preferred = candidates.filter(predicate)
+      if (preferred.length) candidates = preferred
+    }
+    return candidates.length === 1 ? { page: candidates[0], anchor } : null
   } catch {
     return null
   }

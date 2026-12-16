@@ -18,11 +18,28 @@ export const DOCUMENT_TOOLS = [
   'image',
   'formula',
   'link',
-  'embed'
+  'embed',
+  'anchor',
+  'bookmark',
+  'footnote',
+  'sidenote'
 ] as const
 
 export type DocumentTool = (typeof DOCUMENT_TOOLS)[number]
-type Standalone = 'bold' | 'italic' | 'sup' | 'sub' | 'ul' | 'ol' | 'code' | 'link' | 'embed'
+type Standalone =
+  | 'bold'
+  | 'italic'
+  | 'sup'
+  | 'sub'
+  | 'ul'
+  | 'ol'
+  | 'code'
+  | 'link'
+  | 'embed'
+  | 'anchor'
+  | 'bookmark'
+  | 'footnote'
+  | 'sidenote'
 export type DocumentCommand =
   | { [K in Standalone]: { kind: K } }[Standalone]
   | { kind: 'heading'; level: number }

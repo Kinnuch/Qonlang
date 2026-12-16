@@ -290,8 +290,10 @@
               ></button
             >
           {:else}
-            <div class="grow">
+            <div class="field item-name">
+              <label for={`pos-name-${p.id}`}>{t('taxonomy.posName')}</label>
               <LocalizedInput
+                inputId={`pos-name-${p.id}`}
                 bind:value={p.name}
                 placeholder={t('taxonomy.posName')}
                 onchange={() => projectState.touch()}
@@ -307,35 +309,41 @@
               />
             </div>
           {/if}
-          <BadgeColorPicker
-            value={p.color}
-            label={t('badgeColors.pos')}
-            readOnly={projectState.readOnly}
-            dataKey={'pos:' + p.id}
-            onchange={(color) => {
-              if (projectState.readOnly || !project.posList.includes(p)) return
-              const value = normalizeBadgeColor(color)
-              if (value) p.color = value
-              else delete p.color
-              projectState.touch()
-            }}
-          />
-          <span class="small muted use">{t('taxonomy.inUse', { n: posUse(p) })}</span>
-          <button
-            class="btn ghost icon sm"
-            title={t('lexicon.moveUp')}
-            onclick={() => moveIn(project.posList, p, -1)}><ChevronUp size={14} /></button
-          >
-          <button
-            class="btn ghost icon sm"
-            title={t('lexicon.moveDown')}
-            onclick={() => moveIn(project.posList, p, 1)}><ChevronDown size={14} /></button
-          >
-          <button
-            class="btn ghost icon sm danger"
-            title={t('common.delete')}
-            onclick={() => removePos(p)}><Trash2 size={14} /></button
-          >
+          <div class="item-tools">
+            <BadgeColorPicker
+              value={p.color}
+              label={t('badgeColors.pos')}
+              readOnly={projectState.readOnly}
+              dataKey={'pos:' + p.id}
+              onchange={(color) => {
+                if (projectState.readOnly || !project.posList.includes(p)) return
+                const value = normalizeBadgeColor(color)
+                if (value) p.color = value
+                else delete p.color
+                projectState.touch()
+              }}
+            />
+            <span
+              class="small muted use"
+              data-count-width={t('taxonomy.inUse', { n: project.lexemes.length })}
+              ><span>{t('taxonomy.inUse', { n: posUse(p) })}</span></span
+            >
+            <button
+              class="btn ghost icon sm"
+              title={t('lexicon.moveUp')}
+              onclick={() => moveIn(project.posList, p, -1)}><ChevronUp size={14} /></button
+            >
+            <button
+              class="btn ghost icon sm"
+              title={t('lexicon.moveDown')}
+              onclick={() => moveIn(project.posList, p, 1)}><ChevronDown size={14} /></button
+            >
+            <button
+              class="btn ghost icon sm danger"
+              title={t('common.delete')}
+              onclick={() => removePos(p)}><Trash2 size={14} /></button
+            >
+          </div>
           {#if !folded}
             <div class="stems">
               <span class="small muted">{t('taxonomy.stemSlots')}</span>
@@ -591,7 +599,7 @@
       {#each project.customFields as f (f.id)}
         {@const fid = `tx.field:${f.id}`}
         {@const folded = sectionCollapsed(fid)}
-        <div class="card item" class:folded>
+        <div class="card item" class:folded data-custom-field-editor={f.id}>
           {@render foldBtn(fid, folded)}
           {#if folded}
             <button class="fold-title grow" onclick={() => toggleSection(fid)}
@@ -600,8 +608,10 @@
               ></button
             >
           {:else}
-            <div class="grow">
+            <div class="field item-name">
+              <label for={`cf-name-${f.id}`}>{t('taxonomy.customFieldName')}</label>
               <LocalizedInput
+                inputId={`cf-name-${f.id}`}
                 bind:value={f.name}
                 placeholder={t('taxonomy.customFieldName')}
                 onchange={() => projectState.touch()}
@@ -634,22 +644,28 @@
               </select>
             </div>
           {/if}
-          <span class="small muted use">{t('taxonomy.inUse', { n: customUse(f) })}</span>
-          <button
-            class="btn ghost icon sm"
-            title={t('lexicon.moveUp')}
-            onclick={() => moveIn(project.customFields, f, -1)}><ChevronUp size={14} /></button
-          >
-          <button
-            class="btn ghost icon sm"
-            title={t('lexicon.moveDown')}
-            onclick={() => moveIn(project.customFields, f, 1)}><ChevronDown size={14} /></button
-          >
-          <button
-            class="btn ghost icon sm danger"
-            title={t('common.delete')}
-            onclick={() => removeCustomField(f)}><Trash2 size={14} /></button
-          >
+          <div class="item-tools">
+            <span
+              class="small muted use"
+              data-count-width={t('taxonomy.inUse', { n: project.lexemes.length })}
+              ><span>{t('taxonomy.inUse', { n: customUse(f) })}</span></span
+            >
+            <button
+              class="btn ghost icon sm"
+              title={t('lexicon.moveUp')}
+              onclick={() => moveIn(project.customFields, f, -1)}><ChevronUp size={14} /></button
+            >
+            <button
+              class="btn ghost icon sm"
+              title={t('lexicon.moveDown')}
+              onclick={() => moveIn(project.customFields, f, 1)}><ChevronDown size={14} /></button
+            >
+            <button
+              class="btn ghost icon sm danger"
+              title={t('common.delete')}
+              onclick={() => removeCustomField(f)}><Trash2 size={14} /></button
+            >
+          </div>
           {#if !folded}
             <div class="stems">
               <span class="small muted">{t('taxonomy.customLanguages')}</span>
@@ -774,7 +790,6 @@
   .item.folded {
     align-items: center;
   }
-  .item.folded .use,
   .item.folded .fold-btn,
   .item.folded .fold-title {
     padding-top: 0;
@@ -815,22 +830,149 @@
     width: 200px;
   }
   .tax {
+    container: taxonomy / inline-size;
     display: flex;
     flex-direction: column;
     gap: 24px;
     max-width: var(--page-max, 900px);
   }
   .item {
-    flex-wrap: wrap;
-    display: flex;
-    gap: 12px;
-    align-items: flex-start;
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr) auto;
+    gap: 4px 12px;
     padding: 10px 12px;
     margin-bottom: 8px;
   }
-  .abbr {
-    width: 120px;
+  .item:not(.folded) {
+    grid-template-columns: 15px minmax(0, 1fr) 120px auto;
+  }
+  .item[data-custom-field-editor]:not(.folded) {
+    grid-template-columns: 15px minmax(0, 1fr) repeat(2, minmax(116px, 150px)) auto;
+  }
+  /* 标题共用第一行，输入框、下拉框和操作按钮从第二行开始。翻译有多行时仍对齐第一行。 */
+  .item > .field {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: 1 / 3;
+    min-inline-size: 0;
     margin: 0;
+    align-items: start;
+  }
+  .item-name label {
+    padding-inline-start: 28px;
+  }
+  .item > .fold-btn {
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .item:not(.folded) > :is(.fold-btn, .item-tools) {
+    grid-row: 2;
+    align-self: start;
+    min-block-size: calc(1lh + 14px);
+  }
+  .item > .fold-btn {
+    grid-column: 1;
+  }
+  .item-tools {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    grid-column: -2 / -1;
+    justify-self: end;
+  }
+  .item-tools .use {
+    display: grid;
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+    padding: 0;
+  }
+  /* 计数列按当前语言下可显示的最大计数留宽，调色按钮不随数字位数或重置按钮移动。 */
+  .item-tools .use::before,
+  .item-tools .use span {
+    grid-area: 1 / 1;
+  }
+  .item-tools .use::before {
+    content: attr(data-count-width);
+    visibility: hidden;
+  }
+  .tax:has([data-pos-editor] :global([data-badge-color-reset]))
+    .item-tools
+    :global([data-badge-color-picker]) {
+    inline-size: 43px;
+  }
+  .item > .stems {
+    grid-column: 1/-1;
+    margin-block-start: 8px;
+  }
+  .item :global(.input),
+  .item .select {
+    min-inline-size: 0;
+  }
+  @container taxonomy (width < 770px) {
+    .item[data-custom-field-editor]:not(.folded) {
+      grid-template-columns: 15px minmax(0, 1fr) minmax(105px, 22%) minmax(105px, 22%);
+    }
+    .item:not(.folded) {
+      grid-template-columns: 15px minmax(0, 1fr) 120px;
+    }
+    .item:not(.folded) > .item-tools {
+      grid-row: 3;
+      grid-column: 1/-1;
+    }
+    .item-tools {
+      gap: 6px;
+    }
+  }
+  @container taxonomy (width < 540px) {
+    .item[data-custom-field-editor]:not(.folded),
+    .item:not(.folded) {
+      grid-template-columns: 15px minmax(0, 1fr) minmax(0, 1fr);
+    }
+    .item:not(.folded) .item-name {
+      grid-column: 2/-1;
+    }
+    .item:not(.folded) > :is(.pick, .abbr) {
+      grid-row: 3 / 5;
+    }
+    .item:not(.folded) > .pick {
+      grid-column: 2;
+    }
+    .item:not(.folded) > .pick + .pick {
+      grid-column: 3;
+    }
+    .item:not(.folded) > .abbr {
+      grid-column: 2/-1;
+    }
+    .item:not(.folded) > :is(.abbr, .pick) {
+      margin-block-start: 4px;
+    }
+    .item:not(.folded) > .abbr,
+    .item:not(.folded) > .item-name + .pick {
+      margin-inline-start: 28px;
+    }
+    .item:not(.folded) > .item-tools {
+      grid-row: 5;
+    }
+    .item.folded {
+      grid-template-columns: 15px minmax(0, 1fr);
+    }
+    .item.folded > .item-tools {
+      grid-column: 1/-1;
+    }
+    .item-tools {
+      max-inline-size: 100%;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .item-tools .use {
+      white-space: normal;
+    }
+    .item .fold-title strong {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      flex: 0 1 auto;
+    }
   }
   .use {
     white-space: nowrap;
@@ -861,10 +1003,6 @@
   }
   .self-start {
     align-self: flex-start;
-  }
-  .pick {
-    width: 150px;
-    margin: 0;
   }
   .gap-left {
     margin-inline-start: 12px;

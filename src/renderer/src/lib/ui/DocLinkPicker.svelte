@@ -1,8 +1,8 @@
 <script lang="ts">
   /** 文档里插入链接：先挑类型，再搜名字，选中就把 `[[…]]` 写进光标处。 */
   import { projectState } from '$lib/state/project.svelte'
-  import { t, i18n } from '$lib/i18n/index.svelte'
-  import { docLinkCandidates, formatDocLink, type DocLinkKind } from '$lib/core/docLinks'
+  import { t } from '$lib/i18n/index.svelte'
+  import { docLinkCandidates, type DocLinkKind } from '$lib/core/docLinks'
   import {
     embedCandidates,
     createDocEmbedResolver,
@@ -68,7 +68,10 @@
   const all = $derived<EmbedCandidate[]>(
     embed
       ? embedCandidates(project, kind, languageId)
-      : docLinkCandidates(project, kind as DocLinkKind)
+      : docLinkCandidates(project, kind as DocLinkKind).map((row) => ({
+          ...row,
+          option: row.sub ? { sub: row.subId ?? row.sub } : undefined
+        }))
   )
   const resolveEmbed = $derived(createDocEmbedResolver(project, languageId))
   const matches = $derived.by((): EmbedCandidate[] => {
@@ -92,7 +95,11 @@
         return
       }
       onpick(formatDocEmbed(c.kind, c.id, option))
-    } else onpick(formatDocLink(c.kind as DocLinkKind, c.name, c.sub, i18n.locale))
+    } else {
+      // 记录名称和标题可以重复或修改，选择器始终保留用户点中的实际 ID。
+      const option = c.kind === 'sentence' || c.kind === 'phrase' ? { linkOnly: true } : c.option
+      onpick(formatDocEmbed(c.kind, c.id, option))
+    }
     onclose()
   }
   function onKey(e: KeyboardEvent): void {

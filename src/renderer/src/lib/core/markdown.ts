@@ -1,3 +1,5 @@
+import type { DocumentScriptOptions } from './documentScripts'
+import type { NoteRenderer, NoteKind } from './documentNotes'
 import {
   markdownFence,
   closesMarkdownFence,
@@ -30,6 +32,10 @@ export interface MdLink {
 }
 
 export interface MdOptions {
+  scripts?: DocumentScriptOptions
+  notes?: NoteRenderer
+  noteLabels?: Record<NoteKind, string>
+  addressable?: boolean
   /** 仅项目文档可解析受限的富文本，手册仍沿用原有的 Markdown 排版。 */
   rich?: (html: string) => string
   visual?: boolean
@@ -148,7 +154,7 @@ function bracketed(
     opens: number[] = []
   let pos = 0
   for (const match of text.matchAll(
-    /\[|\](?:\{style="([^"\n]*)"\}|\((https?:\/\/[^)\s\0]+)\))?/gi
+    /\[|\](?:\{style="([^"\n]*)"\}|\(((?:https?:\/\/|qon-doc:|#)[^)\s\0]+|(?:\.{0,2}\/)?[^:)\s\0]+?\.(?:html?|md|markdown)(?:#[^)\s\0]*)?)\))?/gi
   )) {
     chunks.push(text.slice(pos, match.index))
     pos = match.index + match[0].length
@@ -171,8 +177,15 @@ function bracketed(
       chunks[index] = protect(span.slice(0, -7))
       chunks.push(protect('</span>'))
     } else {
+      const href = match[2]
       chunks[index] = protect(
-        '<a href="' + attr(match[2]) + '" target="_blank" rel="noopener noreferrer">'
+        /^https?:\/\//i.test(href)
+          ? '<a href="' + attr(href) + '" target="_blank" rel="noopener noreferrer">'
+          : '<a href="' +
+              (href.startsWith('#') ? attr(href) : '#') +
+              '" data-doc-link="' +
+              attr(href) +
+              '">'
       )
       chunks.push(protect('</a>'))
     }
@@ -270,6 +283,20 @@ function inline(text: string, opts: MdOptions): string {
         if (/^<a\s|^<img|^<span data-/i.test(part)) return protect(rich(part))
         return protect(part.toLowerCase())
       }
+    )
+    if (opts.notes?.definitions.size)
+      s = s.replace(/\[\^([\p{L}\p{M}\p{N}_.:-]{1,96})\]/gu, (raw, id: string) => {
+        const note = opts.notes?.definitions.get(id)
+        return note ? protect(opts.notes!.render(note)) : raw
+      })
+    s = s.replace(/\[\]\{#([\p{L}\p{M}\p{N}_.:-]{1,96})\}/gu, (_, id: string) =>
+      protect(
+        '<span data-doc-anchor="' +
+          attr(id) +
+          '" data-qon-bookmark="" title="' +
+          attr(id) +
+          '" contenteditable="false"></span>'
+      )
     )
     s = esc(bracketed(s, rich, protect))
   } else {
@@ -369,6 +396,14 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
       flushQuote()
       continue
     }
+    if (opts.notes?.isDefinition(line)) {
+      closeList()
+      flushQuote()
+      // 每个原始定义仍对应一个源码块，编辑相邻段落时保留空行和定义所在位置。
+      if (opts.visual)
+        out.push('<p data-note-definition="" hidden contenteditable="false">' + esc(raw) + '</p>')
+      continue
+    }
     const htmlEnd = opts.rich && markdownHtmlTableEnd(lines, i)
     if (opts.rich && htmlEnd) {
       closeList()
@@ -402,8 +437,16 @@ export function mdToHtml(md: string, opts: MdOptions = {}): string {
       flushQuote()
       const lv = h[1].length + (opts.rich ? 0 : 1)
       const named =
-        opts.headingPrefix === undefined ? null : /^(.*?)\s*\{#([\w-]+)\}\s*$/.exec(h[2])
-      const anchor = named ? ' id="' + attr(opts.headingPrefix + named[2]) + '"' : ''
+        opts.headingPrefix !== undefined
+          ? /^(.*?)\s*\{#([\w-]+)\}\s*$/.exec(h[2])
+          : opts.rich
+            ? /^(.*?)\s+\{#([\p{L}\p{M}\p{N}_.:-]+)\}\s*$/u.exec(h[2])
+            : null
+      const anchor = !named
+        ? ''
+        : opts.headingPrefix !== undefined
+          ? ' id="' + attr(opts.headingPrefix + named[2]) + '"'
+          : ' data-doc-anchor="' + attr(named[2]) + '"'
       out.push('<h' + lv + anchor + '>' + inline(named?.[1] ?? h[2], opts) + '</h' + lv + '>')
       continue
     }

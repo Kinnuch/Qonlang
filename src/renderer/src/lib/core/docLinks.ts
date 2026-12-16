@@ -10,6 +10,8 @@
 import type { Id, LocalizedText, Project } from './model'
 import { paradigmSlots } from '$lib/engine/morph'
 import { canonicalG } from '$lib/ipa/equivalence'
+import { projectFolders } from './projectFolders'
+import { createFolderIndex } from './folderTree'
 
 /** 能链过去的东西 */
 export type DocLinkKind =
@@ -232,7 +234,7 @@ function findOne(
   kind: DocLinkKind,
   name: string,
   languageId?: Id | null
-): DocLinkHit | null {
+): DocLinkHit | null | undefined {
   const langs = project.settings.glossLanguages
   const base = (id: Id, label: string, languageId: Id | null): DocLinkHit => ({
     kind,
@@ -243,84 +245,115 @@ function findOne(
     languageId,
     subMissing: false
   })
+  // 优先正文所在语言，其次工程通用对象。同一层有重名时不猜，也不跳到下一类同名对象。
+  const wanted = canonicalG(name.trim().normalize('NFC'))
+  const folded = wanted.toLowerCase()
+  function match<T extends { id: Id }>(
+    rows: readonly T[],
+    language: (x: T) => Id | null,
+    names: (x: T) => string[],
+    label: (x: T) => string,
+    prefix = false
+  ): DocLinkHit | null | undefined {
+    let best = Infinity,
+      hit: DocLinkHit | null | undefined = null
+    for (const item of rows) {
+      const id = language(item)
+      const scope = !languageId || id === languageId ? 0 : id === null ? 1 : 2
+      const values = names(item)
+      for (const [index, text] of values.entries()) {
+        if (!text) continue
+        const key = canonicalG(text.trim().normalize('NFC'))
+        const quality =
+          key === wanted
+            ? 0
+            : key.toLowerCase() === folded
+              ? 1
+              : prefix &&
+                  index === 0 &&
+                  (!languageId || id === languageId) &&
+                  key.startsWith(wanted)
+                ? 2
+                : -1
+        if (quality < 0) continue
+        const score = (quality === 2 ? 100 : 0) + scope * 8 + quality * 2 + Number(index > 0)
+        if (score < best) {
+          best = score
+          hit = base(item.id, label(item), id)
+        } else if (score === best && hit?.id !== item.id) hit = undefined
+      }
+    }
+    return hit
+  }
   switch (kind) {
-    case 'lexeme': {
-      const x = byName(project.lexemes, (l) => [l.lemma], name)
-      return x ? base(x.id, x.lemma, x.languageId) : null
-    }
-    case 'morpheme': {
-      const x = byName(project.morphemes, (m) => [m.form, bare(m.form), m.form2], name)
-      return x ? base(x.id, x.form, x.languageId) : null
-    }
+    case 'lexeme':
+      return match(
+        project.lexemes,
+        (l) => l.languageId,
+        (l) => [l.lemma],
+        (l) => l.lemma
+      )
+    case 'morpheme':
+      return match(
+        project.morphemes,
+        (m) => m.languageId,
+        (m) => [m.form, bare(m.form), m.form2],
+        (m) => m.form
+      )
     case 'language': {
-      const x = byName(project.languages, (l) => [l.name, l.abbr], name)
-      return x ? base(x.id, x.name, x.id) : null
+      const found = match(
+        project.languages,
+        () => null,
+        (l) => [l.name, l.abbr],
+        (l) => l.name
+      )
+      return found ? { ...found, languageId: found.id } : found
     }
-    case 'ruleSet': {
-      const x = byName(project.ruleSets, (r) => [r.name], name)
-      return x ? base(x.id, x.name, null) : null
-    }
-    case 'paradigm': {
-      const x = byName(project.paradigms, (p) => allNames(p.name), name)
-      return x ? base(x.id, text(x.name, langs), null) : null
-    }
-    case 'script': {
-      for (const l of project.languages) {
-        const x = byName(l.scripts, (s) => [s.name], name)
-        if (x) return base(x.id, x.name, l.id)
-      }
-      return null
-    }
-    case 'sentence': {
-      // 文档指定语言时先找该语言；同层有多个同文例句就不猜。未给上下文的旧调用保持原顺序。
-      if (languageId !== undefined) {
-        const groups = languageId
-          ? [project.sentences.filter((s) => s.languageId === languageId), project.sentences]
-          : [project.sentences]
-        for (const group of groups) {
-          const exact = group.filter((s) =>
-            [s.text, ...allNames(s.translation)].some(
-              (n) => canonicalG(n.trim()) === canonicalG(name.trim())
-            )
-          )
-          const insensitive = exact.length
-            ? exact
-            : group.filter((s) =>
-                [s.text, ...allNames(s.translation)].some(
-                  (n) =>
-                    canonicalG(n.trim().toLowerCase()) === canonicalG(name.trim().toLowerCase())
-                )
-              )
-          if (insensitive.length)
-            return insensitive.length === 1
-              ? base(insensitive[0].id, insensitive[0].text, insensitive[0].languageId)
-              : null
-        }
-        const prefix = project.sentences.filter(
-          (s) =>
-            canonicalG(s.text).startsWith(canonicalG(name.trim())) &&
-            (!languageId || s.languageId === languageId)
-        )
-        return prefix.length === 1 ? base(prefix[0].id, prefix[0].text, prefix[0].languageId) : null
-      }
-      const x =
-        byName(
-          project.sentences,
-          (s) => [s.text, ...allNames(s.translation)].map(canonicalG),
-          canonicalG(name)
-        ) ??
-        project.sentences.find((s) => canonicalG(s.text).startsWith(canonicalG(name.trim()))) ??
-        null
-      return x ? base(x.id, x.text, x.languageId) : null
-    }
-    case 'phrase': {
-      const x = byName(project.phrasebook, (p) => [p.text, ...allNames(p.translation)], name)
-      return x ? base(x.id, x.text, x.languageId) : null
-    }
-    case 'doc': {
-      const x = byName(project.docs, (d) => [d.title], name)
-      return x ? base(x.id, x.title, x.languageId) : null
-    }
+    case 'ruleSet':
+      return match(
+        project.ruleSets,
+        () => null,
+        (r) => [r.name],
+        (r) => r.name
+      )
+    case 'paradigm':
+      return match(
+        project.paradigms,
+        (p) => p.languageId ?? null,
+        (p) => allNames(p.name),
+        (p) => text(p.name, langs)
+      )
+    case 'script':
+      return match(
+        project.languages.flatMap((l) =>
+          l.scripts.map((sc) => ({ id: sc.id, name: sc.name, languageId: l.id }))
+        ),
+        (s) => s.languageId,
+        (s) => [s.name],
+        (s) => s.name
+      )
+    case 'sentence':
+      return match(
+        project.sentences,
+        (s) => s.languageId,
+        (s) => [s.text, ...allNames(s.translation)],
+        (s) => s.text,
+        true
+      )
+    case 'phrase':
+      return match(
+        project.phrasebook,
+        (p) => p.languageId,
+        (p) => [p.text, ...allNames(p.translation)],
+        (p) => p.text
+      )
+    case 'doc':
+      return match(
+        project.docs,
+        (d) => d.languageId,
+        (d) => [d.title],
+        (d) => d.title
+      )
   }
 }
 
@@ -331,14 +364,22 @@ function findOne(
 export function resolveDocLink(
   project: Project,
   ref: DocLinkRef,
-  languageId?: Id | null
+  languageId?: Id | null,
+  state?: { ambiguous: boolean }
 ): DocLinkHit | null {
   if (!ref.name) return null
   const kinds = ref.explicit ? [ref.kind] : DOC_LINK_KINDS
   let found: DocLinkHit | null = null
   for (const k of kinds) {
-    found = findOne(project, k, ref.name, languageId)
-    if (found) break
+    const candidate = findOne(project, k, ref.name, languageId)
+    if (candidate === undefined) {
+      if (state) state.ambiguous = true
+      return null
+    }
+    if (candidate) {
+      found = candidate
+      break
+    }
   }
   const hit = found
   if (!hit || !ref.sub) return hit
@@ -358,9 +399,11 @@ export function docLink(
   project: Project,
   inner: string,
   languageId?: Id | null
-): { ref: DocLinkRef; hit: DocLinkHit | null } {
+): { ref: DocLinkRef; hit: DocLinkHit | null; ambiguous: boolean } {
   const ref = parseDocLink(inner)
-  return { ref, hit: resolveDocLink(project, ref, languageId) }
+  const state = { ambiguous: false }
+  const hit = resolveDocLink(project, ref, languageId, state)
+  return { ref, hit, ambiguous: state.ambiguous }
 }
 
 /** 插入链接时列出来的一条 */
@@ -437,9 +480,30 @@ export function docLinkCandidates(project: Project, kind: DocLinkKind): DocLinkC
           [langName(p.languageId), text(p.translation, langs)].filter(Boolean).join(' · ')
         )
       break
-    case 'doc':
-      for (const d of project.docs) add(d.id, d.title, langName(d.languageId))
+    case 'doc': {
+      const folders = createFolderIndex(projectFolders(project))
+      for (const d of project.docs)
+        add(
+          d.id,
+          d.title,
+          [
+            langName(d.languageId),
+            folders
+              .path(d.folderId ?? '')
+              .map((f) => f.name)
+              .join(' / ') || 'Default'
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        )
       break
+    }
   }
+  const seen = new Map<string, number>()
+  const key = (c: DocLinkCandidate): string => JSON.stringify([c.name, c.sub, c.detail])
+  for (const row of out) seen.set(key(row), (seen.get(key(row)) ?? 0) + 1)
+  for (const row of out)
+    if ((seen.get(key(row)) ?? 0) > 1)
+      row.detail = [row.detail, row.id.slice(-7)].filter(Boolean).join(' · ')
   return out
 }

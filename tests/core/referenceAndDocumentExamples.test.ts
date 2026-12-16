@@ -62,6 +62,22 @@ describe('record search and document examples', () => {
     })
     expect(rankReferences(p, opts, '', l.id).map((m) => m.label)).toEqual(['z', 'a'])
   })
+  it('locates a linked word by its displayed spelling, including after a rename', () => {
+    const p = project(),
+      lang = p.languages[0],
+      d = createDoc(lang.id, 'Test')
+    const word = createLexeme(lang.id, 'displayword')
+    p.lexemes.push(word)
+    d.markdown = 'Before\n\n[[qon:lexeme:' + word.id + ']]'
+    p.docs.unshift(d)
+    const examples = (): string[] =>
+      findExamples(p, word, [])
+        .filter((hit) => hit.id === d.id)
+        .map((hit) => hit.excerptLocation + ' ' + hit.text)
+    expect(examples()).toEqual(['p:1 displayword'])
+    word.lemma = 'renamedword'
+    expect(examples()).toEqual(['p:1 renamedword'])
+  })
   it('separates different paragraphs in the same HTML cell', () => {
     const p = project(),
       lid = p.languages[0].id,

@@ -14,7 +14,15 @@ import { formatCellSelection } from './documentCellFormat'
 export { sourceTable } from './documentSourceTable'
 import type { ScriptEdit } from './documentScriptTyping'
 
-export type InsertCommand = DocumentCommand | { kind: 'insert'; value: string; label?: string }
+export type InsertCommand =
+  | DocumentCommand
+  | {
+      kind: 'insert'
+      value: string
+      label?: string
+      beforeSelection?: boolean
+      afterSelection?: boolean
+    }
 
 export function inlineStyle(command: InsertCommand): string {
   switch (command.kind) {

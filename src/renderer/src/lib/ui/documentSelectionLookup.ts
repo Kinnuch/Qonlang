@@ -1,3 +1,4 @@
+import { originalDocumentRange, originalDocumentText } from './documentScripts'
 import { lookupDocumentSelection } from '$lib/core/documentSelection'
 import type { Id, Project } from '$lib/core/model'
 import { collectEvidence } from '$lib/engine/gloss/candidates'
@@ -37,7 +38,11 @@ function visibleAnchor(range: Range, pane: HTMLElement, backwards: boolean): DOM
 }
 
 /** 原生 textarea 不提供选区矩形。在屏外排版同样宽的文字，再换算到当前滚动位置。 */
-function sourceAnchor(field: HTMLTextAreaElement): DOMRect | null {
+function sourceAnchor(
+  field: HTMLTextAreaElement,
+  start = field.selectionStart,
+  end = field.selectionEnd
+): DOMRect | null {
   const doc = field.ownerDocument
   const mirror = doc.createElement('div')
   const css = getComputedStyle(field)
@@ -78,8 +83,6 @@ function sourceAnchor(field: HTMLTextAreaElement): DOMRect | null {
     top: bounds.top + field.clientTop - field.scrollTop + 'px'
   })
   mirror.setAttribute('aria-hidden', 'true')
-  const start = field.selectionStart,
-    end = field.selectionEnd
   const lineEnd = field.value.indexOf('\n', end)
   const content = doc.createTextNode(field.value.slice(0, lineEnd < 0 ? undefined : lineEnd))
   mirror.append(content)
@@ -92,6 +95,27 @@ function sourceAnchor(field: HTMLTextAreaElement): DOMRect | null {
   } finally {
     mirror.remove()
   }
+}
+
+// textarea 在行末空白处也会把插入点放到链接旁。只跟随鼠标实际点中的那个字符。
+export function sourceCharacterAt(
+  field: HTMLTextAreaElement,
+  event: MouseEvent
+): number | undefined {
+  if (field.selectionStart !== field.selectionEnd) return
+  for (const i of [field.selectionStart, field.selectionStart - 1]) {
+    if (i < 0 || i >= field.value.length || /\s/.test(field.value[i])) continue
+    const rect = sourceAnchor(field, i, i + 1)
+    if (
+      rect &&
+      event.clientX >= rect.left &&
+      event.clientX <= rect.right &&
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom
+    )
+      return i
+  }
+  return
 }
 
 function selectionIn(node: HTMLElement): PickedText | null {
@@ -138,23 +162,24 @@ function selectionIn(node: HTMLElement): PickedText | null {
     [...block.querySelectorAll('br')].some((br) => range.intersectsNode(br))
   )
     return null
-  const value = range.toString()
+  const mapped = !!block.querySelector('[data-qon-script-source]')
+  const value = mapped ? originalDocumentRange(range) : range.toString()
   if (!value.trim()) return null
   const before = doc.createRange()
   before.selectNodeContents(block)
   before.setEnd(range.startContainer, range.startOffset)
-  const start = before.toString().length
+  const start = mapped ? originalDocumentRange(before).length : before.toString().length
   const backwards =
     selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset
   const link = element?.closest<HTMLElement>('[data-kind][data-id]')
   return {
     origin: block,
-    text: block.textContent ?? '',
+    text: mapped ? originalDocumentText(block) : (block.textContent ?? ''),
     start,
     end: start + value.length,
     anchor: () =>
       visibleAnchor(range, preview.closest<HTMLElement>('.visual-pane') ?? preview, backwards),
-    link: link && link.textContent?.trim() === value.trim() ? link : undefined
+    link: link && originalDocumentText(link).trim() === value.trim() ? link : undefined
   }
 }
 
