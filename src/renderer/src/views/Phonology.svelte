@@ -39,6 +39,8 @@
     OTHER_VOWELS,
     symbolInfo
   } from '$lib/ipa/data'
+  import PhonemeNameField from '$lib/ui/PhonemeNameField.svelte'
+  import { phonemeLabels } from '$lib/ipa/phonemeLabels'
   import PhonemeFeatureValue from '$lib/ui/PhonemeFeatureValue.svelte'
   import { dimensionKey, dimensionLabel, featureLabel } from '$lib/ipa/featureLabels'
   import { inferFeatures, reinferFeatures } from '$lib/ipa/features'
@@ -206,7 +208,7 @@
       null
   )
   const inventory = $derived(new Set(lang?.phonemes.map((p) => canonicalG(p.symbol)) ?? []))
-  /** 顶栏搜索：音位按符号 / 特征 / 备注，音类按名称与成员 */
+  /** 顶栏搜索：音位按符号 / 名称 / 特征 / 备注，音类按名称与成员 */
   const pq = $derived(parseQuery(ui.search, SEARCH_FIELDS.phonology))
   const phonemeHit = (p: (typeof lang.phonemes)[number]): boolean =>
     matchQuery(pq, (f) => {
@@ -217,10 +219,15 @@
         featureLabel(key, value)
       ])
       if (f === 'symbol') return [p.symbol]
+      const automatic = phonemeLabels(p.symbol)
+      const names = [p.customName, automatic?.label, automatic?.english].filter(
+        (x): x is string => !!x
+      )
+      if (f === 'name') return names
       if (f === 'feature') return feats
       if (f === 'note') return [p.notes]
       if (f === 'class') return []
-      return [p.symbol, p.notes, ...feats]
+      return [p.symbol, p.notes, ...feats, ...names]
     })
   const classHit = (c: { name: string; members: string[] }): boolean =>
     matchQuery(pq, (f) =>
@@ -1452,6 +1459,7 @@
                       class="chip data"
                       class:active={selectedPhoneme === p.id}
                       data-inventory-id={p.id}
+                      title={p.customName || phonemeLabels(p.symbol)?.label}
                       data-sort-over={hoveringPhoneme === p.id ? 'true' : undefined}
                       data-sort-dragging={movingPhoneme?.source.id === p.id ? 'true' : undefined}
                       draggable={!projectState.readOnly}
@@ -2535,11 +2543,9 @@
         value={p.symbol}
         oninput={(e) => setPhonemeSymbol(p, e.currentTarget.value)}
       />
-      {#if symbolInfo(p.symbol)}<span class="hint"
-          >{zh ? symbolInfo(p.symbol)!.zh : symbolInfo(p.symbol)!.en}</span
-        >{/if}
     </div>
-    <div class="field">
+    {#key p.id}<PhonemeNameField phoneme={p} />{/key}
+    <div class="field phoneme-field">
       <span class="small muted">{t('phonology.features')}</span>
       {#each Object.keys(p.features) as k (k)}
         <div class="row kv">
@@ -2605,7 +2611,7 @@
         }}><Wand2 size={14} />{t('phonology.inferFeatures')}</button
       >
     </div>
-    <div class="field">
+    <div class="field phoneme-field">
       <span class="small muted">{t('phonology.graphemes')}</span>
       {#each lang.orthographies as o (o.id)}
         <div class="row kv">
@@ -3067,6 +3073,13 @@
   }
   .field {
     margin: 0;
+  }
+  .field.phoneme-field {
+    margin-block-end: 16px;
+  }
+  .field.phoneme-field > span {
+    font-weight: 600;
+    margin-block-end: 2px;
   }
   .field > span {
     font-size: 12px;

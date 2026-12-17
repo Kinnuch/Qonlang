@@ -381,6 +381,10 @@
         "type": "string",
         "description": "IPA 或任意符号"
       },
+      "customName": {
+        "type": "string",
+        "description": "手动填写的音位名称。留空时根据符号识别，不参与转写和规则匹配。"
+      },
       "features": {
         "type": "object",
         "additionalProperties": {

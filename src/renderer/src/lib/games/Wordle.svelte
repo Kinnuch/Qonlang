@@ -4,6 +4,8 @@
   import { t } from '$lib/i18n/index.svelte'
   import { gameWords, makeRandom, shuffle, todaySeed } from './words'
   import { splitLetters } from './letters'
+  import GameKeyboard from './GameKeyboard.svelte'
+  import { appendGameLetters } from './gameTyping'
   import { judgeGuess, keyboardMarks, isWin, type LetterMark } from './wordle'
   import { Delete, CornerDownLeft, RotateCcw } from '@lucide/svelte'
 
@@ -11,6 +13,7 @@
     $props()
 
   const TRIES = 6
+  let pending = $state('')
   let len = $state(5)
   /** 每天一局；点「再来一局」就 bump 换一局 */
   let bump = $state(0)
@@ -31,27 +34,42 @@
   const kb = $derived(keyboardMarks(rows))
   const won = $derived(rows.some((r) => isWin(r.marks)))
   const lost = $derived(!won && guesses.length >= TRIES)
-  /** 键盘：字母表里的字母，没写字母表就用词库里出现过的 */
+  /** 键盘也补齐候选词实际用到的字母，避免字母表不全时无法输入答案。 */
   const keys = $derived(
-    units.length
-      ? units.slice().sort((a, b) => a.localeCompare(b))
-      : [...new Set(pool.flatMap((w) => splitLetters(w.word, units)))].sort()
+    [...new Set([...units, ...pool.flatMap((w) => splitLetters(w.word, units))])].sort((a, b) =>
+      a.localeCompare(b)
+    )
   )
 
+  function type(text: string): void {
+    if (won || lost) return
+    const next = appendGameLetters(
+      { picked: draft.map((l) => keys.indexOf(l)), pending },
+      text,
+      keys,
+      answer.length,
+      false
+    )
+    draft = next.picked.map((i) => keys[i])
+    pending = next.pending
+  }
   function tap(l: string): void {
     if (won || lost || draft.length >= answer.length) return
+    pending = ''
     draft = [...draft, l]
   }
   function del(): void {
-    draft = draft.slice(0, -1)
+    if (pending) pending = [...pending].slice(0, -1).join('')
+    else draft = draft.slice(0, -1)
   }
   function submit(): void {
-    if (won || lost || draft.length !== answer.length) return
+    if (won || lost || pending || draft.length !== answer.length) return
     guesses = [...guesses, draft]
     draft = []
   }
   function restart(): void {
     bump++
+    pending = ''
     guesses = []
     draft = []
   }
@@ -89,7 +107,14 @@
           class:near={row?.marks[c] === 'near'}
           class:miss={row?.marks[c] === 'miss'}
         >
-          {row ? row.letters[c] : r === guesses.length ? (draft[c] ?? '') : ''}
+          {#if row}{row.letters[c]}
+          {:else if r === guesses.length}
+            <span
+              >{draft[c] ?? ''}{#if pending && c === Math.min(draft.length, answer.length - 1)}<span
+                  class="muted">{pending}</span
+                >{/if}</span
+            >
+          {/if}
         </div>
       {/each}
     {/each}
@@ -117,6 +142,7 @@
     <button class="key wide" onclick={del}><Delete size={14} /></button>
     <button class="key wide" onclick={submit}><CornerDownLeft size={14} /></button>
   </div>
+  {#if !won && !lost}<GameKeyboard {type} erase={del} {submit} />{/if}
 {/if}
 
 <style>

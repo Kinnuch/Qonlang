@@ -1,37 +1,26 @@
 # Changelog
 
-## 1.3.5-beta.2 · Local test build
+## 1.3.5 · 2026-12-17
 
-### Folders and settings
+### New features
 
-- In Documents, Corpus and Phrases, drag a single record from the folder view on the right into the main area to open it. Dropping it on the folder tree still moves it. The empty document view no longer points to a collapsed directory.
-- In a project, browse settings and their current values on the left. Edit the selected setting and compare its previous and current values or appearance in the inspector. Search, shortcut recording and analysis previews are available. Start page settings remain editable in place.
-- In Interface translation, browse languages, groups and entries on the left. Edit language options, wordmarks and translations in the inspector with before-and-after previews.
+- All four games on the start page now have icons and short instructions. The menu stacks in narrow windows. In Sage and Wordle, type directly or mix keyboard input with on-screen buttons. Backspace removes a letter and Enter checks the answer. Case variants, diacritics and multi-character letters are supported.
+- In Crosswords, select a clue and type to advance along its row or column. Navigate with the arrow keys, press Space at a crossing to change direction, paste a word or use Backspace. The exported offline page works the same way. In Flashcards, press Space to flip and use the left and right arrows to mark a miss or a known word.
+- The phoneme inspector shows the name separately. Recognized symbols get an automatic name. Enter one directly for unknown symbols, use the pencil to override a name or restore the automatic name. Search and MCP support custom names without changing spelling or rules.
+- Drag phonemes between Consonants, Vowels and Other, including empty groups, or choose a group from the context menu. Moves update type and syllabicity, preserve spellings, notes and custom features, and can be undone.
+- Phoneme features, class filters and IPA chart headers in Phonology and the character panel follow the interface language. Hover for the original English terms. Enter or search for built-in features in either language. Projects retain the original identifiers.
+- Hover over any character and click the star to save or unsave it, including compositions, search results and project glyphs. Ctrl+I (⌘+I on macOS) opens the panel on Saved.
+- In Documents, Corpus and Phrases, drag a single record from the folder view on the right into the main area to open it. Dropping it on the folder tree still moves it.
+- Project settings now list options and their current values in groups on the left. Edit a setting and compare its previous and current values in the inspector. Interface translation also uses the inspector for languages, wordmarks and translation previews. Start page settings remain editable in place.
 
-### Interface refinements
+### Fixes and interface refinements
 
-- The glyph toolbar keeps Add visible and groups secondary actions under More in narrow windows. Primary actions stay on the right in Morphemes and Documents. The sound change test bench aligns language and stage selectors in pairs.
-- Removed the duplicate spelling table heading and help in Orthography. IPA chart headers in Phonology and the character panel follow the interface language. Hover to see the original English terms.
-- Kept one heading for import previews, aligned CSV paste areas with phrase imports and widened the lexicon import menu.
-- Aligned the allomorph controls and folder settings, improved spacing below the project form and distinguished the Sage prompt from the answer. Checkboxes follow the theme color. The custom language color picker now uses a circular eyedropper button.
-
-- The four games on the start page now have individual icons and short instructions. The menu switches to a single column in narrow windows.
-- Built-in phoneme features and class filters follow the interface language. Hover to see the original English names and values. Enter or search for either form. English identifiers and custom project features are preserved.
-- The manual phoneme field and Add button now have the same height. Pressing Enter to confirm an input method composition no longer adds an unfinished symbol.
-
-## 1.3.5-beta.1 · Local test build
-
-### Phonology and rules
-
-- The Add button now opens the same compact menu for general and temporary classes and features. Each option has an icon and a short description. Press Esc or click outside to dismiss it.
-- Drag custom phonemes from Other to Consonants or Vowels, including empty groups, or pick a group from the context menu. Moving a phoneme updates its type and syllabicity and preserves spellings, notes and custom features. You can undo the move.
-- IPA inference now recognizes the base consonant, aspiration and breathy voice in sounds such as `dʱ`. Re-inferring features preserves custom dimensions.
-
-### Character panel
-
-- Hover over a character and click its star to save or unsave it. This works in search results, Compose and Project characters without moving the keys. Ctrl+I (⌘+I on macOS) opens the panel on Saved.
-- Click anywhere in the search field to type. You can still drag the panel by its title bar.
-- Added glyphs for superscript capitals so `꟱` displays correctly. Inserting or copying it preserves the Unicode character.
+- IPA inference now handles sounds such as `dʱ`, including voiced aspiration, breathy voice and stacked modifiers. Re-inferring features preserves custom dimensions.
+- Fixed clicks failing to focus parts of the character search field and a missing glyph for superscript capital S (`꟱`). Stars take no extra space in the chart. Inserting or copying preserves the original character.
+- General and temporary classes and features share a compact menu with icons and descriptions. The manual phoneme field aligns with Add and waits for input method composition to finish. The test bench aligns language and stage selectors. Orthography shows the spelling table heading and help only once.
+- In narrow windows the glyph toolbar groups secondary actions under More and keeps Add visible. Primary actions stay on the right in Morphemes and Documents. The empty document view no longer points to a collapsed directory.
+- Removed duplicate import preview headings. Aligned paste areas in Lexicon, Morphemes, Corpus and Phrases, and widened the lexicon import menu. Aligned allomorph labels, help and actions, and fixed wrapping in folder view settings.
+- Improved spacing below the new project form and distinguished the Sage prompt from the answer. Solved words now appear immediately. Checkboxes and radio buttons follow the theme color. The custom language color picker uses a circular eyedropper button.
 
 ## 1.3.4 · 2026-12-17
 

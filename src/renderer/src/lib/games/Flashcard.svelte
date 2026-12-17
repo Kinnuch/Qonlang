@@ -4,6 +4,7 @@
   import { t } from '$lib/i18n/index.svelte'
   import { gameWords, makeRandom, shuffle, type GameWord } from './words'
   import { splitLetters } from './letters'
+  import { gameShortcut } from './gameTyping'
   import { RotateCcw, Check, X, Shuffle } from '@lucide/svelte'
 
   let { project, language, units }: { project: Project; language: Language; units: string[] } =
@@ -29,6 +30,34 @@
     else if (!again.includes(card)) again = [...again, card]
     flipped = false
     at++
+  }
+  function flashKeys(node: HTMLButtonElement): { destroy: () => void } {
+    const panel = node.closest<HTMLElement>('[role="dialog"]')
+    function key(e: KeyboardEvent): void {
+      if (gameShortcut(e) || e.shiftKey) return
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        if (!e.repeat) answer(e.key === 'ArrowRight')
+      } else if (e.key === ' ' && e.target === node) {
+        e.preventDefault()
+        if (!e.repeat) flipped = !flipped
+      }
+    }
+    function focus(): void {
+      node.focus({ preventScroll: true })
+    }
+    function pointer(e: MouseEvent): void {
+      if (e.detail && e.target instanceof Element && !e.target.closest('input,label')) focus()
+    }
+    focus()
+    panel?.addEventListener('keydown', key)
+    panel?.addEventListener('click', pointer)
+    return {
+      destroy() {
+        panel?.removeEventListener('keydown', key)
+        panel?.removeEventListener('click', pointer)
+      }
+    }
   }
   function restart(): void {
     seed = (seed * 16807 + 1) >>> 0
@@ -59,7 +88,7 @@
   </div>
 
   <!-- 点卡片翻面 -->
-  <button class="fc card" class:flipped onclick={() => (flipped = !flipped)}>
+  <button class="fc card" use:flashKeys class:flipped onclick={() => (flipped = !flipped)}>
     {#if flipped !== back}
       <span class="small muted">{t('games.flashcard.meaning')}</span>
       <strong class="meaning">{card.gloss}</strong>

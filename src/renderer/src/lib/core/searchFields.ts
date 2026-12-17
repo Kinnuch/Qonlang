@@ -83,6 +83,7 @@ export const SEARCH_FIELDS: Record<string, SearchField[]> = {
   script: [f('char', '字符'), f('value', '转写'), f('name', '名称'), f('category', 'cat', '分类')],
   phonology: [
     f('symbol', '符号'),
+    f('name', '名称', '音位名称'),
     f('feature', '特征'),
     f('class', '音类'),
     f('note', 'notes', '备注')

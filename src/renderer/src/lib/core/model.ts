@@ -378,6 +378,8 @@ export interface Phoneme {
   id: Id
   /** IPA 或任意符号 */
   symbol: string
+  /** 手动填写的音位名称。留空时根据符号识别，不参与转写和规则匹配。 */
+  customName?: string
   /** 特征维度 → 值，维度由用户自定义 */
   features: Record<string, string>
   /** 各正字法中的默认写法：orthographyId → grapheme */

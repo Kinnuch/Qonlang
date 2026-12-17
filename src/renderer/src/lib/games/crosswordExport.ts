@@ -4,6 +4,7 @@
  * - PNG：空白盘面 + 提示，适合打印或发图（HTML 里也有打印样式，可以另存为 PDF）
  */
 import type { Crossword } from './crossword'
+import { bindCrosswordInput } from './crosswordInput'
 
 const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 
@@ -28,6 +29,7 @@ export interface CrosswordLabels {
   allRight: string
   /** 「{bad} 个填错，{empty} 个空着」 */
   status: string
+  keyboard: string
   madeWith: string
 }
 
@@ -39,6 +41,8 @@ const DEFAULT_LABELS: CrosswordLabels = {
   clear: 'Clear',
   allRight: 'All correct!',
   status: '{bad} wrong, {empty} blank',
+  keyboard:
+    'Select a clue, use the arrow keys to move, and press Space at a crossing to switch direction.',
   madeWith: 'Made with Qonlang · 千语集'
 }
 const labelsOf = (info: ExportInfo): CrosswordLabels => ({
@@ -63,7 +67,7 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
       .sort((a, b) => a.num - b.num)
       .map(
         (p) =>
-          `<li><b>${p.num}.</b> ${esc(p.gloss)} <span class="len">(${p.letters.length})</span></li>`
+          `<li><button type="button" data-dir="${dir}" data-r="${p.row}" data-c="${p.col}" data-size="${p.letters.length}" aria-pressed="false"><b>${p.num}.</b> ${esc(p.gloss)} <span class="len">(${p.letters.length})</span></button></li>`
       )
       .join('\n')
   const cells = cw.grid
@@ -72,7 +76,7 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
         .map((cell, c) => {
           if (!cell) return '<td class="blank"></td>'
           const n = nums.get(`${r},${c}`)
-          return `<td>${n ? `<span class="n">${n}</span>` : ''}<input maxlength="2" data-r="${r}" data-c="${c}" autocomplete="off"></td>`
+          return `<td>${n ? `<span class="n">${n}</span>` : ''}<input aria-label="${r + 1}, ${c + 1}" autocapitalize="off" spellcheck="false" data-r="${r}" data-c="${c}" autocomplete="off"></td>`
         })
         .join('')
     )
@@ -91,8 +95,8 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
   table { border-collapse:collapse; }
   td { width:34px; height:34px; border:1px solid var(--line); position:relative; padding:0; }
   td.blank { background:transparent; border:0; }
-  .n { position:absolute; top:1px; left:2px; font-size:9px; color:#888; }
-  input { width:100%; height:100%; border:0; background:transparent; text-align:center; font-size:17px; color:inherit; text-transform:lowercase; }
+  .n { pointer-events:none; position:absolute; top:1px; inset-inline-start:2px; font-size:9px; color:#888; }
+  input { padding:0; box-sizing:border-box; width:100%; height:100%; border:0; background:transparent; text-align:center; font-size:17px; color:inherit; text-transform:lowercase; }
   input:focus { outline:2px solid #4a9; outline-offset:-2px; }
   input.ok { color:var(--ok); } input.bad { color:var(--bad); }
   .clues { display:flex; gap:28px; flex-wrap:wrap; }
@@ -103,11 +107,14 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
   button { font:inherit; padding:6px 12px; border:1px solid var(--line); border-radius:6px; background:transparent; color:inherit; cursor:pointer; }
   .msg { margin-left:8px; align-self:center; font-size:14px; }
   footer { margin-top:24px; color:#999; font-size:12px; }
-  @media print { .bar, footer { display:none; } input { color:transparent; } }
+  .clues button { text-align:start; width:100%; padding:3px 6px; border:0; overflow-wrap:anywhere; }
+  .clues button:hover, .clues button[aria-pressed=true], input[data-current-word] { background:#44aa9926; }
+  @media print { .bar, footer, .key-help { display:none; } table input, table input.ok, table input.bad { color:transparent; } .wrap :is(input,button) { background:none !important; } }
 </style></head>
 <body>
 <h1>${esc(info.title)}</h1>
 <p class="sub">${esc(info.language)}${info.project ? ' · ' + esc(info.project) : ''}</p>
+<p class="sub key-help">${esc(L.keyboard)}</p>
 <div class="wrap">
   <table>${cells}</table>
   <div class="clues">
@@ -123,10 +130,10 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
 </div>
 <footer>${esc(L.madeWith)}</footer>
 <script>
-  const answer = ${JSON.stringify(answer)};
+  const answer = ${JSON.stringify(answer).replace(/</g, '\\u003c')};
   const L = ${JSON.stringify({ allRight: L.allRight, status: L.status }).replace(/</g, '\\u003c')};
   const inputs = [...document.querySelectorAll('input')];
-  const same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
+  const same = (a, b) => (a || '').normalize('NFC').toLowerCase() === (b || '').normalize('NFC').toLowerCase();
   const at = (i) => answer[+i.dataset.r][+i.dataset.c];
   document.getElementById('check').onclick = () => {
     let bad = 0, empty = 0;
@@ -146,9 +153,8 @@ export function crosswordHtml(cw: Crossword, info: ExportInfo): string {
     for (const i of inputs) { i.value = ''; i.classList.remove('ok', 'bad'); }
     document.getElementById('msg').textContent = '';
   };
-  // 打字自动跳到下一格
-  for (let k = 0; k < inputs.length; k++) inputs[k].addEventListener('input', () => {
-    if (inputs[k].value) (inputs[k + 1] || inputs[k]).focus();
+  (${bindCrosswordInput.toString()})(document.querySelector('.wrap'), answer, () => {
+    document.getElementById('msg').textContent = '';
   });
 </script>
 </body></html>`

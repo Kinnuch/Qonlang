@@ -7,12 +7,15 @@
   import { t } from '$lib/i18n/index.svelte'
   import { gameWords, makeRandom, todaySeed } from './words'
   import { splitLetters } from './letters'
+  import GameKeyboard from './GameKeyboard.svelte'
+  import { appendGameLetters } from './gameTyping'
   import { makeSageRound, submitSage, sageDone, type SageRound } from './sage'
   import { RotateCcw, Eraser, Lightbulb } from '@lucide/svelte'
 
   let { project, language, units }: { project: Project; language: Language; units: string[] } =
     $props()
 
+  let pending = $state('')
   let count = $state(4)
   /** 每天一局；点「再来一局」就 bump 换一局 */
   let bump = $state(0)
@@ -26,27 +29,52 @@
       splitLetters(w, units)
     )
   )
-  /** 一局（种子变了就重开一局）；答案的 done 会被改，所以用 $state.raw 包一层 */
-  let round = $state.raw<SageRound | null>(null)
+  /** 答案和字母块会就地标记；两处列表都要跟着刷新。 */
+  let round = $state<SageRound | null>(null)
   $effect(() => {
     const n = count
     const s = seed
     round = pool.length >= n ? makeSageRound(pool, units, n, makeRandom(s)) : null
     chosen = []
+    pending = ''
+    wrong = false
     revealed = []
   })
 
   const letters = $derived(chosen.map((i) => round?.pool[i]?.letter ?? '').join(''))
 
+  function type(text: string): void {
+    if (!round || sageDone(round)) return
+    const next = appendGameLetters(
+      { picked: chosen, pending },
+      text,
+      round.pool.map((tile) => (tile.usedBy === null ? tile.letter : null)),
+      round.pool.length,
+      true
+    )
+    chosen = next.picked
+    pending = next.pending
+    wrong = false
+  }
+  function erase(): void {
+    wrong = false
+    if (pending) pending = [...pending].slice(0, -1).join('')
+    else chosen = chosen.slice(0, -1)
+  }
+  function clear(): void {
+    chosen = []
+    pending = ''
+    wrong = false
+  }
   function tap(i: number): void {
     if (!round || round.pool[i].usedBy !== null) return
     wrong = false
+    pending = ''
     chosen = chosen.includes(i) ? chosen.filter((x) => x !== i) : [...chosen, i]
   }
   function submit(): void {
-    if (!round || !chosen.length) return
+    if (!round || !chosen.length || pending) return
     const at = submitSage(round, chosen)
-    round = { ...round }
     if (at < 0) {
       wrong = true
       return
@@ -97,13 +125,15 @@
   </ol>
 
   <div class="draft row" class:wrong>
-    {#if letters}
-      <b class="data grow">{letters}</b>
+    {#if letters || pending}
+      <b class="data grow">{letters}<span class="muted">{pending}</span></b>
     {:else}
       <span class="grow muted draft-hint">{t('games.sage.tapLetters')}</span>
     {/if}
-    <button class="btn ghost sm" onclick={() => (chosen = [])}><Eraser size={13} /></button>
-    <button class="btn primary sm" disabled={!chosen.length} onclick={submit}
+    <button class="btn ghost sm" onclick={clear} aria-label={t('games.crossword.clear')}
+      ><Eraser size={13} /></button
+    >
+    <button class="btn primary sm" disabled={!chosen.length || !!pending} onclick={submit}
       >{t('games.sage.check')}</button
     >
   </div>
@@ -122,6 +152,8 @@
 
   {#if sageDone(round)}
     <p class="result ok">{t('games.sage.done')}</p>
+  {:else}
+    <GameKeyboard {type} {erase} {submit} />
   {/if}
 {/if}
 
@@ -164,6 +196,10 @@
     border-radius: var(--radius);
     min-height: 40px;
     align-items: center;
+  }
+  .draft b {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
   }
   .draft.wrong {
     border-color: var(--danger);

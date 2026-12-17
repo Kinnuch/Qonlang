@@ -87,6 +87,40 @@ describe('MCP public contract', () => {
       expect(serializeProject(p)).toBe(original)
     }
   )
+  it('reads and writes an optional phoneme name without altering the symbol or existing records', () => {
+    const { p, lang, call, edit } = setup()
+    const scope = { collection: 'phonemes', ownerId: lang.id }
+    const description = call('describe_collection', { collection: scope.collection })
+    expect(description.schema).toMatchObject({
+      properties: { customName: { type: 'string' } },
+      required: expect.not.arrayContaining(['customName'])
+    })
+    expect(description.defaults).not.toHaveProperty('customName')
+    const old = call('create_record', { ...scope, data: { symbol: 't' } })
+    const data = { symbol: '★', customName: '自定名称 · A' }
+    const { id } = call('create_record', { ...scope, data })
+    const ref = { ...scope, id }
+    expect(call('get_record', ref).record).toMatchObject(data)
+    const update = { ...ref, data: { customName: '自定名称 · B' } }
+    const [item] = buildReview(p, 'update_record', update, 'zh', t).items
+    expect(item.rows).toContainEqual(
+      expect.objectContaining({
+        label: t('phonology.customName'),
+        before: data.customName,
+        value: update.data.customName
+      })
+    )
+    call('update_record', update)
+    const saved = parseProject(serializeProject(p)).languages[0].phonemes
+    expect(saved.find((x) => x.id === id)).toMatchObject({ symbol: data.symbol, ...update.data })
+    expect(saved.find((x) => x.id === old.id)).not.toHaveProperty('customName')
+    edit.mockClear()
+    expect(() => call('update_record', { ...ref, data: { customName: 42 } })).toThrow()
+    expect(edit).not.toHaveBeenCalled()
+    call('update_record', { ...ref, unset: ['customName'] })
+    expect(call('get_record', ref).record).not.toHaveProperty('customName')
+    expect(call('get_record', ref).record).toMatchObject({ symbol: data.symbol })
+  })
   it('rejects malformed nested fields, identity edits, omitted references and forbidden system fields', () => {
     const { call, edit, one } = setup()
     for (const data of [
@@ -228,6 +262,7 @@ describe('human-readable consent', () => {
   })
   it('translates all write action names and input fields in nine locales', () => {
     for (const locale of ['zh', 'zh-Hant', 'en', 'ja', 'ko', 'fr', 'es', 'ru', 'ar']) {
+      expect(fieldLabel('customName', locale)).toBeTruthy()
       for (const c of collections) expect(collectionLabel(c.name, locale).length).toBeGreaterThan(0)
       for (const tool of tools.filter((t) => t.write)) {
         if (

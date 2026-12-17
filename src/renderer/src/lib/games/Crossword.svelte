@@ -6,6 +6,7 @@
   import { gameWords, makeRandom, todaySeed } from './words'
   import { splitLetters } from './letters'
   import { buildCrossword, checkCrossword, type Crossword } from './crossword'
+  import { bindCrosswordInput } from './crosswordInput'
   import { crosswordHtml, crosswordPng, numberMap } from './crosswordExport'
   import { RotateCcw, Check, Eye, FileCode2, ImageDown } from '@lucide/svelte'
 
@@ -28,6 +29,7 @@
   let filled = $state<string[][]>([])
   let message = $state('')
   let busy = $state(false)
+  let board = $state<HTMLDivElement>()
 
   const pool = $derived(
     gameWords(project, language.id, { singleWord: true, minLen: 3, maxLen: 12 }, (w) =>
@@ -51,6 +53,14 @@
     const c = cw
     filled = c ? c.grid.map((row) => row.map(() => '')) : []
     message = ''
+  })
+
+  $effect(() => {
+    if (!board || !cw) return
+    return bindCrosswordInput(board, cw.grid, (r, c, value) => {
+      filled[r][c] = value
+      message = ''
+    })
   })
 
   function check(): void {
@@ -81,6 +91,7 @@
       clear: t('games.crossword.clear'),
       allRight: t('games.crossword.allRight'),
       status: t('games.crossword.status'),
+      keyboard: t('games.crossword.keyboard'),
       madeWith: t('games.crossword.madeWith')
     }
   })
@@ -124,7 +135,8 @@
     >
   </div>
 
-  <div class="play">
+  <p class="small muted key-help">{t('games.crossword.keyboard')}</p>
+  <div class="play" bind:this={board}>
     <table class="grid">
       <tbody>
         {#each cw.grid as row, r (r)}
@@ -135,12 +147,13 @@
                   {#if nums.get(`${r},${c}`)}<span class="n">{nums.get(`${r},${c}`)}</span>{/if}
                   <input
                     class="data"
-                    maxlength="2"
+                    data-r={r}
+                    data-c={c}
+                    aria-label={[r + 1, c + 1].join(', ')}
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck={false}
                     value={filled[r]?.[c] ?? ''}
-                    oninput={(e) => {
-                      filled[r][c] = (e.currentTarget as HTMLInputElement).value
-                      message = ''
-                    }}
                   />
                 </td>
               {:else}
@@ -157,7 +170,18 @@
         <h4>{t('games.crossword.across')}</h4>
         <ol>
           {#each across as p (p.num)}
-            <li><b>{p.num}.</b> {p.gloss} <span class="tiny muted">({p.letters.length})</span></li>
+            <li>
+              <button
+                type="button"
+                data-r={p.row}
+                data-c={p.col}
+                data-dir={p.dir}
+                data-size={p.letters.length}
+                aria-pressed="false"
+                ><b>{p.num}.</b>
+                {p.gloss} <span class="tiny muted">({p.letters.length})</span></button
+              >
+            </li>
           {/each}
         </ol>
       </div>
@@ -165,7 +189,18 @@
         <h4>{t('games.crossword.down')}</h4>
         <ol>
           {#each down as p (p.num)}
-            <li><b>{p.num}.</b> {p.gloss} <span class="tiny muted">({p.letters.length})</span></li>
+            <li>
+              <button
+                type="button"
+                data-r={p.row}
+                data-c={p.col}
+                data-dir={p.dir}
+                data-size={p.letters.length}
+                aria-pressed="false"
+                ><b>{p.num}.</b>
+                {p.gloss} <span class="tiny muted">({p.letters.length})</span></button
+              >
+            </li>
           {/each}
         </ol>
       </div>
@@ -216,11 +251,38 @@
   .n {
     position: absolute;
     top: 0;
-    left: 2px;
+    inset-inline-start: 2px;
+    pointer-events: none;
     font-size: 9px;
     color: var(--text-3);
   }
+  .key-help {
+    margin: 0;
+  }
+  .grid input:global([data-current-word]) {
+    background: var(--accent-soft);
+  }
+  .clues button {
+    text-align: start;
+    inline-size: 100%;
+    background: none;
+    border: 0;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    padding: 3px 6px;
+    overflow-wrap: anywhere;
+  }
+  .clues button:hover {
+    background: var(--bg-hover);
+  }
+  .clues button:global([aria-pressed='true']) {
+    background: var(--accent-soft);
+    color: var(--accent-text);
+  }
   .grid input {
+    min-inline-size: 0;
+    box-sizing: border-box;
+    padding: 0;
     width: 100%;
     height: 100%;
     border: 0;

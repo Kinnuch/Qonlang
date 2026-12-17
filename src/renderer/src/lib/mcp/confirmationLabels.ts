@@ -291,6 +291,7 @@ const fields: Labels = {
   dialects: '@languages.dialects',
   scripts: '@nav.script',
   symbol: '@phonology.symbol',
+  customName: '@phonology.customName',
   graphemes: '@phonology.graphemes',
   members: '@soundChanges.classMembers',
   featureQuery: '@phonology.features',
