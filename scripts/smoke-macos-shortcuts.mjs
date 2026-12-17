@@ -3,6 +3,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
+// 设置项只在选中后才会挂载到右侧检视器。三平台走相同的真实点击路径。
+export async function selectShortcut(action, click, until) {
+  const row = `#inspector-slot [data-shortcut-action="${action}"]`
+  await click('[data-settings-tab="shortcuts"]')
+  await click(`[data-settings-item="shortcut-${action}"]`)
+  await until('!!document.querySelector(' + JSON.stringify(row) + ')')
+  return row
+}
+
 /** All tested commands are NSEvents sent through the QA process's own NSApplication.
  * DOM helpers below inspect state or prepare a readonly text selection, never execute edits. */
 export async function smokeMacShortcuts({
@@ -235,8 +244,8 @@ export async function smokeMacShortcuts({
     await until('!!document.querySelector("[data-shortcut-settings]")')
   }
   const shortcut = async (action, operation, name, modifiers = {}) => {
-    const row = `[data-shortcut-action="${action}"]`
     setPhase(`Cocoa shortcut ${operation}: ${action}`)
+    const row = await selectShortcut(action, click, until)
     if (operation === 'change') {
       await click(row + ' [data-shortcut-change="0"]')
       await until('!!document.querySelector("[data-shortcut-recorder]")')

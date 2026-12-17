@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 import { compileNativeMacKeys } from './macos-native-keys.mjs'
-import { smokeMacShortcuts } from './smoke-macos-shortcuts.mjs'
+import { selectShortcut, smokeMacShortcuts } from './smoke-macos-shortcuts.mjs'
 
 const require = createRequire(import.meta.url)
 const self = fileURLToPath(import.meta.url)
@@ -567,7 +567,18 @@ async function runDesktop() {
       console.log(
         `Passed: macOS AppKit delivered ${report.native.keyCount} keys, ${report.native.checks.length} text and record checks passed.`
       )
-    } else report.native = { applicable: false, reason: 'macOS AppKit is tested only on macOS' }
+    } else {
+      report.native = { applicable: false, reason: 'macOS AppKit is tested only on macOS' }
+      phase = 'shortcut selection in settings inspector'
+      await nav('Settings')
+      for (const action of ['undo', 'recordCopy']) {
+        const row = await selectShortcut(action, click, until)
+        await click(row + ' [data-shortcut-change="0"]')
+        await until('!!document.querySelector("[data-shortcut-recorder]")')
+        await click(row + ' [data-shortcut-cancel]')
+        await until('!document.querySelector("[data-shortcut-recorder]")')
+      }
+    }
     assert.equal(
       await evaluate('document.querySelector(".toast.crash")?.textContent ?? ""'),
       '',
