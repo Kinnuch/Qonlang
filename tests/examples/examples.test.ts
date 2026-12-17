@@ -68,6 +68,8 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(intro.markdown).toContain('批量导出')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
+        for (const tool of ['project_info', 'list_collections', 'preview_changes', 'apply_changes'])
+          expect(body).toContain(tool)
         expect(body).toContain('[]{#demo-table}')
         expect(body).toContain('Alt')
         expect(body).toMatch(/预览全文|Hover over a footnote/)

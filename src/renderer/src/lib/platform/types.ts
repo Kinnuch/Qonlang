@@ -330,7 +330,7 @@ export interface PlatformAPI {
     token: string
   ): Promise<{ ok: boolean; url?: string; port?: number; error?: string }>
   mcpStop(): Promise<void>
-  mcpStatus(): Promise<{ running: boolean; url?: string; port?: number }>
+  mcpStatus(): Promise<{ running: boolean; url?: string; port?: number; generation?: number }>
   mcpReply(id: number, result: unknown, error?: string): Promise<void>
   onMcpRequest(cb: (req: unknown) => void): void
   /** 装了哪些插件（读 userData/plugins 下每个目录的 plugin.json） */

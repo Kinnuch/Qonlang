@@ -786,12 +786,18 @@ class UiState {
     title: string
     body: string
     okLabel: string
+    review?: import('$lib/mcp/review').McpReview
     resolve: (v: boolean) => void
   } | null>(null)
-  confirm(title: string, body = '', okLabel = ''): Promise<boolean> {
+  confirm(
+    title: string,
+    body = '',
+    okLabel = '',
+    review?: import('$lib/mcp/review').McpReview
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       if (this.confirmReq) this.confirmReq.resolve(false)
-      this.confirmReq = { title, body, okLabel, resolve }
+      this.confirmReq = { title, body, okLabel, resolve, review }
     })
   }
   /**

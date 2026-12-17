@@ -1,5 +1,6 @@
 <script lang="ts">
   /** 危险操作的确认框（清空数据这类）：ui.confirm(标题, 说明, 按钮文字) 调用，确认了才返回 true。 */
+  import McpReviewDialog from './McpReviewDialog.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { t } from '$lib/i18n/index.svelte'
 
@@ -34,17 +35,21 @@
 
 {#if ui.confirmReq}
   <div class="backdrop" role="presentation" onclick={() => done(false)}></div>
-  <div class="dlg card" role="alertdialog" aria-modal="true" aria-label={ui.confirmReq.title}>
-    <strong>{ui.confirmReq.title}</strong>
-    {#if ui.confirmReq.body}<p class="small muted">{ui.confirmReq.body}</p>{/if}
-    <div class="row foot">
-      <span class="grow"></span>
-      <button class="btn sm" onclick={() => done(false)}>{t('common.cancel')}</button>
-      <button class="btn sm danger" onclick={() => done(true)}
-        >{ui.confirmReq.okLabel || t('common.ok')}</button
-      >
+  {#if ui.confirmReq.review}
+    <McpReviewDialog review={ui.confirmReq.review} onresolve={done} />
+  {:else}
+    <div class="dlg card" role="alertdialog" aria-modal="true" aria-label={ui.confirmReq.title}>
+      <strong>{ui.confirmReq.title}</strong>
+      {#if ui.confirmReq.body}<p class="small muted">{ui.confirmReq.body}</p>{/if}
+      <div class="row foot">
+        <span class="grow"></span>
+        <button class="btn sm" onclick={() => done(false)}>{t('common.cancel')}</button>
+        <button class="btn sm danger" onclick={() => done(true)}
+          >{ui.confirmReq.okLabel || t('common.ok')}</button
+        >
+      </div>
     </div>
-  </div>
+  {/if}
 {:else if ui.chooseReq}
   <div class="backdrop" role="presentation" onclick={() => chosen(null)}></div>
   <div

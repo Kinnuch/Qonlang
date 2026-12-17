@@ -117,7 +117,7 @@ function call(name: string, args: Record<string, unknown>, ctx: McpContext): any
 describe('mcp tools', () => {
   it('每个工具都有名字、说明和 object 类型的 schema', () => {
     const tools = mcpTools()
-    expect(tools.map((t) => t.name)).toEqual([
+    expect(tools.slice(0, 9).map((t) => t.name)).toEqual([
       'project_info',
       'search_lexicon',
       'get_entry',
@@ -140,17 +140,18 @@ describe('mcp tools', () => {
       for (const [key, def] of Object.entries(s.properties))
         expect(def.description, `${t.name}.${key}`).toBeTruthy()
     }
-    // 只有这三个会改项目
-    expect(tools.filter((t) => t.write).map((t) => t.name)).toEqual([
-      'add_entry',
-      'update_entry',
-      'add_sentence'
-    ])
+    // 原有写操作保持兼容，新增写入均在独立用例中核对。
+    expect(
+      tools
+        .slice(0, 9)
+        .filter((t) => t.write)
+        .map((t) => t.name)
+    ).toEqual(['add_entry', 'update_entry', 'add_sentence'])
   })
 
-  it('没有打开项目时每个工具都抛错', () => {
+  it('没有打开项目时工程工具都抛错', () => {
     const ctx = ctxOf(null)
-    for (const t of mcpTools())
+    for (const t of mcpTools().filter((t) => !t.allowWithoutProject))
       expect(() =>
         t.run({ query: 'x', text: 'x', lemma: 'x', id: 'x', definition: 'x', words: ['x'] }, ctx)
       ).toThrow(/没有打开的项目/)

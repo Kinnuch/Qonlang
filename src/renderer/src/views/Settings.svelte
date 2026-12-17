@@ -43,7 +43,7 @@
   import { filterRows } from '$lib/ui/filterRows'
   import { pluginHost } from '$lib/plugins/host.svelte'
   import { BUILTIN_PLUGINS } from '$lib/plugins/builtin'
-  import { mcpTools } from '$lib/mcp/tools'
+  import McpToolDirectory from '$lib/ui/McpToolDirectory.svelte'
   import { mcpLog } from '$lib/mcp/bridge.svelte'
   import { pluginRegistry } from '$lib/plugins/registry.svelte'
 
@@ -139,7 +139,6 @@
   // ── MCP ──
   let mcpStatus = $state<{ running: boolean; url?: string; port?: number }>({ running: false })
   let mcpError = $state('')
-  const mcpToolCount = $derived(mcpTools().length)
   const mcpConfig = $derived(
     JSON.stringify(
       {
@@ -799,8 +798,8 @@
           {:else}
             <span class="muted">{t('mcp.stopped')}</span>
           {/if}
-          <span class="muted"> · {t('mcp.tools', { n: mcpToolCount })}</span>
         </p>
+        <McpToolDirectory />
         {#if mcpStatus.running}
           <div class="field">
             <label for="mcp-cfg">{t('mcp.clientHint')}</label>
@@ -813,7 +812,7 @@
         {#if mcpLog.length}
           <p class="small muted">{t('mcp.recent')}</p>
           <ul class="mcp-log">
-            {#each mcpLog.slice(0, 8) as e (e.at + e.name)}
+            {#each mcpLog.slice(0, 8) as e (e.id)}
               <li class:bad={!e.ok}>
                 <span class="mono">{new Date(e.at).toLocaleTimeString()}</span>
                 <b>{e.name}</b>

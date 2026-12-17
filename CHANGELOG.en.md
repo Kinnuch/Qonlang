@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.4 · 2026-12-17
+
+### MCP tools and workflows
+
+- The desktop app now includes 128 MCP tools, up from nine. Existing tool names and arguments still work. Search or filter by access level in **Settings → MCP → Tool directory**. Reconnect your MCP client or refresh its tool list after updating.
+- Discover the fields, parent records and defaults of 34 collections. Create, read, update, delete and reorder by ID across languages, phonology, sound changes, scripts, glyphs, the lexicon, morphemes, paradigms, corpus, phrases, documents, folders and export templates.
+- Preview a batch of up to 100 changes and refer to records created earlier in that batch. Validation failures leave the project unchanged. Undo a successful batch in one step. Check references and preview folder copies and moves.
+- Convert spelling and IPA, analyze syllables and tones, generate words, inspect sound change chains, reconcile inflections, explore etymology and relationships, transcribe scripts and export fonts. Preview pronunciation, inflection and evolution results before applying them.
+- Inspect or edit token analyses, draft text in the translation workbench and revise Markdown or HTML documents by position. Insert references, links, bookmarks, footnotes and sidenotes. Preview imports, export in batches, inspect data quality and statistics, and compare cognates.
+- Create, open and save projects, take a recovery snapshot, undo or redo edits, navigate to records and manage selected interface preferences and study pack settings. File operations use native dialogs.
+
+### Review and safeguards
+
+- The approval dialog lists actions, targets, before-and-after values and deletion effects. Imports show counts and sample records. Raw arguments stay collapsed under **Technical details**.
+- Routine writes ask first by default. Record deletion, recent project access, saving, undo and local preference changes always require approval. Project writes are blocked in read-only mode. A stale request cannot go ahead after the project or connection changes while awaiting approval.
+
 ## 1.3.3 · 2026-12-16
 
 ### New features

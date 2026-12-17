@@ -1,0 +1,5107 @@
+{
+  "Project": {
+    "type": "object",
+    "properties": {
+      "schemaVersion": {
+        "type": "number"
+      },
+      "meta": {
+        "$ref": "#/$defs/ProjectMeta"
+      },
+      "languages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Language"
+        }
+      },
+      "ruleSets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/RuleSet"
+        }
+      },
+      "categories": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/GrammaticalCategory"
+        }
+      },
+      "posList": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PartOfSpeech"
+        }
+      },
+      "morphemes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Morpheme"
+        }
+      },
+      "morphemeSlots": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/MorphemeSlot"
+        },
+        "description": "可复用的语素槽；词条绑定具体语素，构形按槽取用。旧工程没有。"
+      },
+      "lexemes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Lexeme"
+        }
+      },
+      "paradigms": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Paradigm"
+        }
+      },
+      "sentences": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Sentence"
+        }
+      },
+      "corpusFolders": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/CorpusFolder"
+        },
+        "description": "语料的单层文件夹；没有归属的旧例句显示在 Default。"
+      },
+      "phrasebook": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Phrase"
+        }
+      },
+      "abbreviations": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Abbreviation"
+        }
+      },
+      "docs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DocPage"
+        }
+      },
+      "folders": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ProjectFolder"
+        },
+        "description": "三类记录共用的项目目录；未设置时兼容旧语料和文档目录。空ID是虚拟Default。"
+      },
+      "docFolders": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DocFolder"
+        },
+        "description": "文档的项目级目录树；文档语言筛选独立于目录归属，旧文档位于Default。"
+      },
+      "customFields": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/CustomField"
+        },
+        "description": "词条检视器里用户自己加的模块（异体字、文化注释……），在「词类与维度」里定义"
+      },
+      "settings": {
+        "$ref": "#/$defs/ProjectSettings"
+      },
+      "languageGroups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/LanguageGroup"
+        },
+        "description": "语言页上的语系 / 语族 / 语支节点（0.9.4 起；旧文件没有）"
+      },
+      "glyphEditor": {
+        "$ref": "#/$defs/GlyphEditorProject",
+        "description": "手绘预设属于项目，可在不同文字之间复用；旧工程可不填。"
+      }
+    },
+    "required": [
+      "schemaVersion",
+      "meta",
+      "languages",
+      "ruleSets",
+      "categories",
+      "posList",
+      "morphemes",
+      "lexemes",
+      "paradigms",
+      "sentences",
+      "phrasebook",
+      "abbreviations",
+      "docs",
+      "customFields",
+      "settings"
+    ],
+    "additionalProperties": false
+  },
+  "ProjectMeta": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      },
+      "author": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      },
+      "template": {
+        "$ref": "#/$defs/ProjectTemplate",
+        "description": "创建时使用的起步模板，仅作记录"
+      },
+      "appVersion": {
+        "type": "string",
+        "description": "写入该文件的软件版本"
+      },
+      "readOnly": {
+        "type": "boolean",
+        "description": "纯欣赏模式：导入后只能阅览，不能改动也不会保存"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "description",
+      "author",
+      "createdAt",
+      "updatedAt",
+      "template",
+      "appVersion"
+    ],
+    "additionalProperties": false
+  },
+  "ProjectTemplate": {
+    "enum": [
+      "blank",
+      "family",
+      "lexicanter",
+      "csv"
+    ]
+  },
+  "Language": {
+    "type": "object",
+    "properties": {
+      "analysisAffixPriority": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/AffixSearchKind"
+        },
+        "description": "该语言优先尝试的词缀拆分；未设置时沿用常规分析。"
+      },
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "abbr": {
+        "type": "string"
+      },
+      "color": {
+        "type": "string"
+      },
+      "parentId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "语系树的父语言；null 表示根或平行语言"
+      },
+      "groupId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "挂在哪个语系 / 语族 / 语支节点下"
+      },
+      "stages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/LanguageStage"
+        },
+        "description": "语言内部的历时阶段（上古 → 中古 → 现代），按时间先后排；音变的阶段标记可以绑到某一阶段"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "phonemes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Phoneme"
+        }
+      },
+      "classes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PhonemeClass"
+        },
+        "description": "音类 / 自然类。名称不限单字母；引擎里按最长匹配处理。"
+      },
+      "features": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/SoundFeature"
+        },
+        "description": "本语言的通用特征；规则文本中的同名同号定义只在该文本内逐行覆盖。"
+      },
+      "digraphs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Digraph"
+        },
+        "description": "多合字母替换表：规则匹配前把 from 换成 to，输出时换回"
+      },
+      "orthographies": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Orthography"
+        }
+      },
+      "syllable": {
+        "$ref": "#/$defs/SyllableSettings"
+      },
+      "prosody": {
+        "$ref": "#/$defs/ProsodySettings"
+      },
+      "phonotactics": {
+        "$ref": "#/$defs/Phonotactics"
+      },
+      "alphabet": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "自定义字母表顺序，用于排序；空则按 Unicode"
+      },
+      "matchIgnore": {
+        "type": "string",
+        "description": "模糊匹配时忽略的字符（关系图跨语言找词、词源来源搜索用）：\n比如喉音 H1 / H2 / H3 里的数字、词根里分音节的点。变音符与大小写总是忽略。"
+      },
+      "dialects": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Dialect"
+        },
+        "description": "方言 / 语域标签（用户自定义）"
+      },
+      "scripts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Script"
+        },
+        "description": "自定义文字（书写系统），可多套"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr",
+      "color",
+      "parentId",
+      "notes",
+      "phonemes",
+      "classes",
+      "digraphs",
+      "orthographies",
+      "syllable",
+      "prosody",
+      "phonotactics",
+      "alphabet",
+      "dialects",
+      "scripts"
+    ],
+    "additionalProperties": false
+  },
+  "AffixSearchKind": {
+    "enum": [
+      "prefix",
+      "suffix",
+      "infix",
+      "circumfix"
+    ]
+  },
+  "LanguageStage": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "abbr": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "Phoneme": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "symbol": {
+        "type": "string",
+        "description": "IPA 或任意符号"
+      },
+      "features": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "特征维度 → 值，维度由用户自定义"
+      },
+      "graphemes": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "各正字法中的默认写法：orthographyId → grapheme"
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "symbol",
+      "features",
+      "graphemes",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "PhonemeClass": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "members": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "featureQuery": {
+        "anyOf": [
+          {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "若由特征自动生成，记录生成条件；否则为 null"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "members",
+      "featureQuery"
+    ],
+    "additionalProperties": false
+  },
+  "SoundFeature": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "sign": {
+        "enum": [
+          "+",
+          "-"
+        ]
+      },
+      "members": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "sign",
+      "members"
+    ],
+    "additionalProperties": false
+  },
+  "Digraph": {
+    "type": "object",
+    "properties": {
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "from",
+      "to"
+    ],
+    "additionalProperties": false
+  },
+  "Orthography": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "font": {
+        "type": "string"
+      },
+      "direction": {
+        "$ref": "#/$defs/TextDirection"
+      },
+      "rulesToIpa": {
+        "type": "string",
+        "description": "正字法 → IPA 的规则文本（与音变共用规则语言）"
+      },
+      "rulesFromIpa": {
+        "type": "string",
+        "description": "IPA → 正字法的规则文本"
+      },
+      "caseInsensitive": {
+        "type": "boolean",
+        "description": "正字法输入大小写同音；旧工程缺省为开启，不改写原文或规则输出。"
+      },
+      "phonemeRules": {
+        "type": "object",
+        "properties": {
+          "toIpa": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/OrthographyPhonemeRule"
+            }
+          },
+          "fromIpa": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/OrthographyPhonemeRule"
+            }
+          }
+        },
+        "required": [
+          "toIpa",
+          "fromIpa"
+        ],
+        "additionalProperties": false,
+        "description": "音位默认写法生成的基础条目；缺省时沿用旧版规则与回退方式。"
+      },
+      "isPrimary": {
+        "type": "boolean",
+        "description": "词条输入使用的基准正字法"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "font",
+      "direction",
+      "rulesToIpa",
+      "rulesFromIpa",
+      "isPrimary"
+    ],
+    "additionalProperties": false
+  },
+  "TextDirection": {
+    "enum": [
+      "ltr",
+      "rtl",
+      "ttb"
+    ]
+  },
+  "OrthographyPhonemeRule": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "phonemeId": {
+        "type": "string"
+      },
+      "variant": {
+        "type": "number"
+      },
+      "from": {
+        "type": "string"
+      },
+      "to": {
+        "type": "string"
+      },
+      "generatedFrom": {
+        "type": "string"
+      },
+      "generatedTo": {
+        "type": "string"
+      },
+      "editedSource": {
+        "type": "string",
+        "description": "首次微调时的默认来源，避免输入中间态或重排把微调挂到别的变体。"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "edited": {
+        "type": "boolean",
+        "description": "手调或停用过的条目不再随默认写法自动覆盖，可显式恢复自动。"
+      }
+    },
+    "required": [
+      "id",
+      "phonemeId",
+      "variant",
+      "from",
+      "to",
+      "generatedFrom",
+      "generatedTo",
+      "enabled",
+      "edited"
+    ],
+    "additionalProperties": false
+  },
+  "SyllableSettings": {
+    "type": "object",
+    "properties": {
+      "enabled": {
+        "type": "boolean"
+      },
+      "template": {
+        "type": "string",
+        "description": "C/V/N保留历史模板；(I)F或{Initial}{Final}按具名音类完整成员匹配，括号为整组可选。"
+      },
+      "strategy": {
+        "enum": [
+          "template",
+          "maximal-onset"
+        ]
+      },
+      "useOnsetWhitelist": {
+        "type": "boolean",
+        "description": "模板默认只限制长度；明确开启后叠加IPA配列起首表。缺省不改写旧工程。"
+      },
+      "useCodaWhitelist": {
+        "type": "boolean",
+        "description": "模板法按需叠加IPA合法尾音表，旧工程缺省保持不限。"
+      },
+      "clusterSplits": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/SyllableClusterSplit"
+        },
+        "description": "元音间的完整辅音串；after按音位单位计留给前一音节的尾音个数。"
+      }
+    },
+    "required": [
+      "enabled",
+      "template",
+      "strategy"
+    ],
+    "additionalProperties": false
+  },
+  "SyllableClusterSplit": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "cluster": {
+        "type": "string"
+      },
+      "after": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "id",
+      "cluster",
+      "after"
+    ],
+    "additionalProperties": false
+  },
+  "ProsodySettings": {
+    "type": "object",
+    "properties": {
+      "toneSystem": {
+        "$ref": "#/$defs/ToneSystem"
+      },
+      "pitchDisplay": {
+        "enum": [
+          "line",
+          "marks",
+          "bars"
+        ]
+      },
+      "stressSymbols": {
+        "$ref": "#/$defs/StressSymbols"
+      },
+      "pitchPatterns": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/PitchPattern"
+        }
+      },
+      "defaultPitchPatternId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "moraicCodas": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "按拍展示时哪些尾音另计一拍；未设置时每个尾音单位计一拍，空列表则不计。"
+      },
+      "type": {
+        "$ref": "#/$defs/ProsodyType"
+      },
+      "stressPosition": {
+        "$ref": "#/$defs/StressPosition",
+        "description": "重音位置（type 为 stress / pitch 时）"
+      },
+      "rules": {
+        "type": "string",
+        "description": "重音 / 音高的补充说明或例外表"
+      },
+      "stressRule": {
+        "type": "string",
+        "description": "stressPosition 为 custom 时的重音规则（规则语法「重音规则」里 = 后面那一截）"
+      },
+      "tones": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Tone"
+        },
+        "description": "声调：声调清单（名称、标记、数字）"
+      }
+    },
+    "required": [
+      "type",
+      "stressPosition",
+      "rules",
+      "tones"
+    ],
+    "additionalProperties": false
+  },
+  "ToneSystem": {
+    "type": "object",
+    "properties": {
+      "readWrittenTones": {
+        "type": "boolean"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "unit": {
+        "enum": [
+          "syllable",
+          "mora"
+        ]
+      },
+      "phonemes": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/TonePhoneme"
+        }
+      },
+      "patterns": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/WordTonePattern"
+        }
+      },
+      "defaultPatternId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "defaultToneId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "defaultLevel": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "rules": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ToneSandhiRule"
+        }
+      },
+      "constraints": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ToneConstraint"
+        }
+      },
+      "arrow": {
+        "$ref": "#/$defs/ToneArrow"
+      }
+    },
+    "required": [
+      "enabled",
+      "unit",
+      "phonemes",
+      "patterns",
+      "rules",
+      "constraints"
+    ],
+    "additionalProperties": false
+  },
+  "TonePhoneme": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "levels": {
+        "$ref": "#/$defs/ToneContour"
+      },
+      "variants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ToneVariant"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "levels"
+    ],
+    "additionalProperties": false
+  },
+  "ToneContour": {
+    "type": "array",
+    "items": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "const": null
+        }
+      ]
+    }
+  },
+  "ToneVariant": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "when": {
+        "$ref": "#/$defs/ToneCondition"
+      },
+      "levels": {
+        "$ref": "#/$defs/ToneContour"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "when",
+      "levels"
+    ],
+    "additionalProperties": false
+  },
+  "ToneCondition": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "number",
+        "description": "1起，负数从末单位数；缺省不限。"
+      },
+      "position": {
+        "enum": [
+          "any",
+          "initial",
+          "medial",
+          "final"
+        ]
+      },
+      "minUnits": {
+        "type": "number"
+      },
+      "maxUnits": {
+        "type": "number"
+      },
+      "before": {
+        "type": "string"
+      },
+      "after": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "WordTonePattern": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "tones": {
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": null
+            }
+          ]
+        }
+      },
+      "repeat": {
+        "$ref": "#/$defs/ToneRepeat"
+      },
+      "arrow": {
+        "$ref": "#/$defs/ToneArrow"
+      },
+      "nucleus": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "const": null
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "tones",
+      "repeat"
+    ],
+    "additionalProperties": false
+  },
+  "ToneRepeat": {
+    "enum": [
+      "none",
+      "last",
+      "cycle"
+    ]
+  },
+  "ToneArrow": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "enum": [
+          "auto",
+          "none",
+          "up",
+          "down"
+        ]
+      },
+      "positions": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "mode"
+    ],
+    "additionalProperties": false
+  },
+  "ToneSandhiRule": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "target": {
+        "type": "string"
+      },
+      "when": {
+        "$ref": "#/$defs/ToneCondition"
+      },
+      "outputToneId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "levels": {
+        "$ref": "#/$defs/ToneContour"
+      },
+      "simultaneous": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "enabled",
+      "when"
+    ],
+    "additionalProperties": false
+  },
+  "ToneConstraint": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "kind": {
+        "enum": [
+          "initial-low",
+          "max-high",
+          "require-high",
+          "high-run",
+          "join-highs"
+        ]
+      },
+      "minUnits": {
+        "type": "number"
+      },
+      "maxUnits": {
+        "type": "number"
+      },
+      "count": {
+        "type": "number"
+      },
+      "side": {
+        "enum": [
+          "first",
+          "last"
+        ]
+      },
+      "trigger": {
+        "enum": [
+          "always",
+          "nucleus-initial",
+          "nucleus-noninitial",
+          "has-nucleus",
+          "no-nucleus"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "enabled",
+      "kind"
+    ],
+    "additionalProperties": false
+  },
+  "StressSymbols": {
+    "type": "object",
+    "properties": {
+      "primary": {
+        "type": "string"
+      },
+      "secondary": {
+        "type": "string"
+      },
+      "additional": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "symbol": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "symbol",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "primary",
+      "secondary"
+    ],
+    "additionalProperties": false
+  },
+  "PitchPattern": {
+    "type": "object",
+    "properties": {
+      "contours": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ToneContour"
+        },
+        "description": "自定义时每个单位可有多个声层点；旧 levels 继续可读。"
+      },
+      "arrow": {
+        "$ref": "#/$defs/ToneArrow"
+      },
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "flat",
+          "head",
+          "medial",
+          "final",
+          "custom"
+        ]
+      },
+      "unit": {
+        "enum": [
+          "syllable",
+          "mora"
+        ]
+      },
+      "fallAt": {
+        "type": "number",
+        "description": "中高型在第几个单位之后下降；词条可另指定。"
+      },
+      "levels": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "H",
+            "L"
+          ]
+        },
+        "description": "自定义模式逐单位 H/L；较长词延续最后一级。"
+      },
+      "after": {
+        "enum": [
+          "H",
+          "L"
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "kind",
+      "unit"
+    ],
+    "additionalProperties": false
+  },
+  "ProsodyType": {
+    "enum": [
+      "none",
+      "stress",
+      "pitch",
+      "tone"
+    ]
+  },
+  "StressPosition": {
+    "enum": [
+      "initial",
+      "second",
+      "final",
+      "penult",
+      "antepenult",
+      "weight",
+      "manual",
+      "custom"
+    ]
+  },
+  "Tone": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "letter": {
+        "type": "string",
+        "description": "调符或声调字母，如 ˧˥"
+      },
+      "digits": {
+        "type": "string",
+        "description": "数字标法，如 35"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "letter",
+      "digits"
+    ],
+    "additionalProperties": false
+  },
+  "Phonotactics": {
+    "type": "object",
+    "properties": {
+      "notation": {
+        "enum": [
+          "spelling",
+          "ipa"
+        ],
+        "description": "缺省沿用历史IPA配列。拼写模式有独立配列表，切换不改写旧数据。"
+      },
+      "spelling": {
+        "$ref": "#/$defs/PhonotacticLists"
+      },
+      "onsets": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "nuclei": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "codas": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "illegal": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "weights": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "minSyllables": {
+        "type": "number"
+      },
+      "maxSyllables": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "onsets",
+      "nuclei",
+      "codas",
+      "illegal",
+      "weights",
+      "minSyllables",
+      "maxSyllables"
+    ],
+    "additionalProperties": false
+  },
+  "PhonotacticLists": {
+    "type": "object",
+    "properties": {
+      "onsets": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "nuclei": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "codas": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "illegal": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "weights": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "造词时的权重，成分 → 权重"
+      },
+      "minSyllables": {
+        "type": "number"
+      },
+      "maxSyllables": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "onsets",
+      "nuclei",
+      "codas",
+      "illegal",
+      "weights",
+      "minSyllables",
+      "maxSyllables"
+    ],
+    "additionalProperties": false
+  },
+  "Dialect": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "abbr": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr"
+    ],
+    "additionalProperties": false
+  },
+  "Script": {
+    "type": "object",
+    "properties": {
+      "letterSpacing": {
+        "type": "number",
+        "description": "簇间的附加间距和指定字对的额外微调，均以 em 计。"
+      },
+      "kerningPairs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/GlyphKerningPair"
+        }
+      },
+      "kerningGroups": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "importedKerning": {
+        "type": "string",
+        "description": "来源字体的水平字距已写入项目，显示时避免重复应用原生 kern。"
+      },
+      "projectKerningLookups": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "description": "混合字体：仅从显示副本移除已还原的 kern lookup，保留上下文定位。"
+      },
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "type": {
+        "$ref": "#/$defs/ScriptType"
+      },
+      "direction": {
+        "$ref": "#/$defs/TextDirection"
+      },
+      "font": {
+        "type": "object",
+        "properties": {
+          "family": {
+            "type": "string"
+          },
+          "dataUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "fileName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "family",
+          "dataUrl",
+          "fileName"
+        ],
+        "additionalProperties": false,
+        "description": "字体：family 为系统字体名；dataUrl 非空时为内嵌字体文件（注册为 FontFace）"
+      },
+      "glyphs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Glyph"
+        }
+      },
+      "components": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/GlyphComponent"
+        },
+        "description": "部件只供画板拼合，不参与字符映射、转写或字体导出。"
+      },
+      "rules": {
+        "type": "string",
+        "description": "转写 → 文字 的规则文本（与音变共用规则语言）。\n其中一行 `@glyphs` 会展开为由字形表自动生成的映射（按转写值长度降序）。"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "packing": {
+        "$ref": "#/$defs/ScriptPacking",
+        "description": "音节拼合（CV / VC 音节文字用），不填就只按规则走"
+      },
+      "vertical": {
+        "type": "boolean",
+        "description": "竖排显示（默认关）：语料、短语、词库里的文字都竖着写；列的走向跟书写方向"
+      },
+      "parens": {
+        "$ref": "#/$defs/ParenMode",
+        "description": "括号怎么转写：keep 括号照留、里外分开转写（默认）；\ninclude 去掉括号、内容并进词里（可省音）；omit 连括号带内容都不写。"
+      },
+      "from": {
+        "type": "string",
+        "description": "文字写法按哪一栏转写：`lemma`（默认，单词）、`stem:<词干名>`、`form:<槽位名>`、\n`pron:<正字法 id>`、`custom:<检视器模块 id>`；那一栏是空的就回落到单词。"
+      },
+      "folderScope": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "none",
+              "selected"
+            ]
+          },
+          "folderIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "excludedFolderIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "folderIds"
+        ],
+        "additionalProperties": false,
+        "description": "仅限制语料／短语的文字行；未设置时适用全部目录，Default空ID只表示未归档记录。"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "type",
+      "direction",
+      "font",
+      "glyphs",
+      "rules",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "GlyphKerningPair": {
+    "type": "object",
+    "properties": {
+      "left": {
+        "type": "string",
+        "description": "按阅读顺序记录左右两个基字，附着在它们上面的附标不参与匹配。"
+      },
+      "right": {
+        "type": "string"
+      },
+      "leftGroup": {
+        "const": true,
+        "description": "标志为真时端点是群组 ID，否则沿用实际字符。"
+      },
+      "rightGroup": {
+        "const": true
+      },
+      "importedFrom": {
+        "type": "string",
+        "description": "未改动的字体规则可在换字体时更新；手动编辑会移除此标志。"
+      },
+      "adjustment": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "left",
+      "right",
+      "adjustment"
+    ],
+    "additionalProperties": false
+  },
+  "ScriptType": {
+    "enum": [
+      "alphabet",
+      "abjad",
+      "abugida",
+      "syllabary",
+      "logographic",
+      "featural",
+      "mixed",
+      "other"
+    ]
+  },
+  "Glyph": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "char": {
+        "type": "string",
+        "description": "字符本身（可含组合符号，PUA 亦可）"
+      },
+      "name": {
+        "type": "string",
+        "description": "名称（来自字体 post 表或用户填写）"
+      },
+      "value": {
+        "type": "string",
+        "description": "转写值：文字「转写来源」那一栏里对应的写法（默认是单词的拼写，意音文字可以是字号）；映射规则由此自动生成"
+      },
+      "category": {
+        "type": "string",
+        "description": "分类（字母 / 元音符号 / 附标 / 数字 / 标点……用户可改）"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "mark": {
+        "$ref": "#/$defs/GlyphMark",
+        "description": "附着在同一段文字的前一个基字上，独立于分类及转写来源。"
+      },
+      "kerningGroups": {
+        "type": "object",
+        "properties": {
+          "first": {
+            "type": "string"
+          },
+          "second": {
+            "type": "string"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "阅读顺序中充当前字或后字时的字偶群组，可共用一个群组。"
+      },
+      "drawing": {
+        "$ref": "#/$defs/GlyphDrawing",
+        "description": "手写板上画的字：有它时软件把它做成字体挂在这套文字最前面，字符没填时自动分一个私用区码位"
+      },
+      "fontSource": {
+        "type": "object",
+        "properties": {
+          "fingerprint": {
+            "type": "string"
+          },
+          "glyphIndex": {
+            "type": "number"
+          },
+          "codepoints": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "legacyIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fingerprint",
+          "glyphIndex",
+          "codepoints"
+        ],
+        "additionalProperties": false,
+        "description": "字体导入的来源编号；仅用于再次导入时识别同一字形，不参与转写。"
+      }
+    },
+    "required": [
+      "id",
+      "char",
+      "name",
+      "value",
+      "category",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "GlyphMark": {
+    "type": "object",
+    "properties": {
+      "position": {
+        "$ref": "#/$defs/GlyphMarkPosition"
+      },
+      "x": {
+        "type": "number",
+        "description": "单位 em，x 向右、y 向下。"
+      },
+      "y": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "position"
+    ],
+    "additionalProperties": false
+  },
+  "GlyphMarkPosition": {
+    "enum": [
+      "above",
+      "below",
+      "overlay",
+      "left",
+      "right"
+    ]
+  },
+  "GlyphDrawing": {
+    "type": "object",
+    "properties": {
+      "strokes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "points": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "width": {
+              "type": "number"
+            },
+            "nodes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/StrokeNode"
+              }
+            }
+          },
+          "required": [
+            "points",
+            "width"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "contours": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "smooth": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "description": "平滑锚点对应 cmds 中的端点下标；旧轮廓缺省为独立控制柄。"
+            },
+            "cmds": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "const": "M"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "const": "L"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "const": "Q"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 5,
+                    "maxItems": 5
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "const": "C"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ],
+                    "minItems": 7,
+                    "maxItems": 7
+                  },
+                  {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "const": "Z"
+                      }
+                    ],
+                    "minItems": 1,
+                    "maxItems": 1
+                  }
+                ]
+              }
+            }
+          },
+          "required": [
+            "cmds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "advance": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "strokes",
+      "advance"
+    ],
+    "additionalProperties": false
+  },
+  "StrokeNode": {
+    "type": "object",
+    "properties": {
+      "point": {
+        "$ref": "#/$defs/Pt"
+      },
+      "in": {
+        "$ref": "#/$defs/Pt"
+      },
+      "out": {
+        "$ref": "#/$defs/Pt"
+      },
+      "smooth": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "point",
+      "in",
+      "out",
+      "smooth"
+    ],
+    "additionalProperties": false
+  },
+  "Pt": {
+    "type": "array",
+    "prefixItems": [
+      {
+        "type": "number"
+      },
+      {
+        "type": "number"
+      }
+    ],
+    "minItems": 2,
+    "maxItems": 2
+  },
+  "GlyphComponent": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "drawing": {
+        "$ref": "#/$defs/GlyphDrawing"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "drawing"
+    ],
+    "additionalProperties": false
+  },
+  "ScriptPacking": {
+    "type": "object",
+    "properties": {
+      "symbolRules": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "pattern": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "pattern",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        "description": "音节拼合前按原文匹配的符号；从左至右，同一处按列表先后选用。"
+      },
+      "leftToRight": {
+        "type": "boolean",
+        "description": "待写元音从原处先试 VC，不让后起的长读音抢先。"
+      },
+      "clusterReadings": {
+        "type": "string",
+        "description": "可借中央元音表达同一音节首尾复辅音的字形读音，按优先顺序列出。"
+      },
+      "borrowSyllableVowel": {
+        "type": "boolean",
+        "description": "仍待拆写的首尾复辅音优先借本音节的邻近元音。"
+      },
+      "preclusterVowels": {
+        "type": "string",
+        "description": "同一音节复辅音前允许查找的元音读法，每行「表面元音=候选元音」。"
+      },
+      "noninitialLetterMap": {
+        "type": "string",
+        "description": "起首以后才采用的写法对应，优先于一般字母表。"
+      },
+      "enabled": {
+        "type": "boolean"
+      },
+      "killer": {
+        "type": "string",
+        "description": "消音符（特殊功能符号）的读音值，用来标清音或去掉元音"
+      },
+      "letterMap": {
+        "type": "string",
+        "description": "写法 → 字形字母，每行「dh=th」；用来把浊音、二合字母折成字形表里的字母"
+      },
+      "marked": {
+        "type": "string",
+        "description": "需要靠重复或消音符标出来的字母，空格分隔（一般是有清浊对立的清音）"
+      },
+      "lengths": {
+        "type": "string",
+        "description": "元音写几份，每行「á é = 2」"
+      },
+      "baseVowels": {
+        "type": "string",
+        "description": "长元音对应的基础元音，每行「á = a」"
+      },
+      "dummyVowel": {
+        "type": "string",
+        "description": "辅音没有元音可拼时借用的元音"
+      },
+      "letters": {
+        "type": "string",
+        "description": "转写的切分单位，空格分隔（含二合字母）；留空则用语言的音位表"
+      },
+      "vowels": {
+        "type": "string",
+        "description": "哪些单位算元音，空格分隔；留空则用语言的元音音位"
+      }
+    },
+    "required": [
+      "enabled",
+      "killer",
+      "letterMap",
+      "marked",
+      "lengths",
+      "baseVowels",
+      "dummyVowel",
+      "letters",
+      "vowels"
+    ],
+    "additionalProperties": false
+  },
+  "ParenMode": {
+    "enum": [
+      "keep",
+      "include",
+      "omit"
+    ]
+  },
+  "RuleSet": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "stageLanguages": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": null
+            }
+          ]
+        },
+        "description": "`-* 阶段` 标记名 → 该阶段对应的语言；未绑定为 null"
+      },
+      "stageLanguageStages": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": null
+            }
+          ]
+        },
+        "description": "`-* 阶段` 标记名 → 绑定语言里的哪个历时阶段（那门语言分了阶段时才有）"
+      },
+      "testWords": {
+        "type": "string",
+        "description": "测试台里的词，随项目保存"
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "notes",
+      "text",
+      "stageLanguages",
+      "testWords",
+      "updatedAt"
+    ],
+    "additionalProperties": false
+  },
+  "GrammaticalCategory": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "values": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/CategoryValue"
+        }
+      },
+      "posIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "只给这几个词类用（词条录入时只列出对得上的）；空着或没写就是所有词类"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "values"
+    ],
+    "additionalProperties": false
+  },
+  "LocalizedText": {
+    "type": "object",
+    "additionalProperties": {
+      "type": "string"
+    }
+  },
+  "CategoryValue": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "abbr": {
+        "type": "string",
+        "description": "gloss 缩写，如 NOM、PL"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr"
+    ],
+    "additionalProperties": false
+  },
+  "PartOfSpeech": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "color": {
+        "type": "string",
+        "description": "可选徽章背景色；复合词类独立设置，未设时跟随主题。"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "abbr": {
+        "type": "string"
+      },
+      "paradigmId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "绑定的范式；孤立语词类可为 null。绑了几个时这是默认的那个"
+      },
+      "extraParadigmIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "这个词类另外可选的构形（变位法二、三……）；词条在录入模式里挑，没挑的用 paradigmId"
+      },
+      "defaultParadigmIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "同时默认使用的构形及显示顺序；缺省兼容旧版唯一默认，空数组表示无默认。"
+      },
+      "stemSlots": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/StemSlot"
+        },
+        "description": "这个词类的词干槽（比如强形 / 中形 / 弱形）：构形流水线的「词干」从这里挑，\n词条录入时逐个填；没填的词条回落到词头。"
+      },
+      "components": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "复合词类由哪几个词类组成（比如名词兼动词）；不到两个就是普通词类。\n词条选了复合词类后，每个义项可以各自选其中一个。"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr",
+      "paradigmId"
+    ],
+    "additionalProperties": false
+  },
+  "StemSlot": {
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string"
+      },
+      "notes": {
+        "type": "string",
+        "description": "说明：这个词干是什么、从哪来"
+      }
+    },
+    "required": [
+      "name",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "Morpheme": {
+    "type": "object",
+    "properties": {
+      "tone": {
+        "$ref": "#/$defs/MorphemeToneAssignment"
+      },
+      "id": {
+        "type": "string"
+      },
+      "languageId": {
+        "type": "string"
+      },
+      "stageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "属于这门语言的哪个历时阶段；没有就是最新的阶段"
+      },
+      "type": {
+        "$ref": "#/$defs/MorphemeType"
+      },
+      "form": {
+        "type": "string"
+      },
+      "form2": {
+        "type": "string",
+        "description": "环缀的第二部分；中缀的插入位置描述等"
+      },
+      "allomorphs": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Allomorph"
+        }
+      },
+      "gloss": {
+        "type": "string",
+        "description": "gloss 缩写或释义"
+      },
+      "meaning": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "features": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "notes": {
+        "type": "string"
+      },
+      "etymology": {
+        "$ref": "#/$defs/Etymology"
+      },
+      "stress": {
+        "$ref": "#/$defs/StressSettings",
+        "description": "对重音影响（没勾过就没有这个字段）"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "type",
+      "form",
+      "form2",
+      "allomorphs",
+      "gloss",
+      "meaning",
+      "features",
+      "tags",
+      "notes",
+      "etymology"
+    ],
+    "additionalProperties": false
+  },
+  "MorphemeToneAssignment": {
+    "type": "object",
+    "properties": {
+      "tones": {
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": null
+            }
+          ]
+        }
+      },
+      "repeat": {
+        "$ref": "#/$defs/ToneRepeat"
+      }
+    },
+    "required": [
+      "tones",
+      "repeat"
+    ],
+    "additionalProperties": false
+  },
+  "MorphemeType": {
+    "enum": [
+      "root",
+      "prefix",
+      "suffix",
+      "infix",
+      "circumfix",
+      "clitic",
+      "pattern",
+      "particle",
+      "other"
+    ]
+  },
+  "Allomorph": {
+    "type": "object",
+    "properties": {
+      "form": {
+        "type": "string"
+      },
+      "matchBy": {
+        "enum": [
+          "spelling",
+          "ipa",
+          "both"
+        ],
+        "description": "仅限制环境的判定依据；未设置时仍按旧工程的两种写法尝试。"
+      },
+      "environment": {
+        "type": "string",
+        "description": "出现环境，规则语言写法"
+      },
+      "values": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "只在这些维度取值下用（取值 id），匹配方式由 valueMatch 决定。\n没写（或者是空的）就是任何取值都行；跟 environment 都写了时两边都要对上。"
+      },
+      "valueMatch": {
+        "enum": [
+          "all",
+          "any"
+        ],
+        "description": "缺省保持旧工程的「全部满足」；any 表示至少一个取值对上。"
+      }
+    },
+    "required": [
+      "form",
+      "environment"
+    ],
+    "additionalProperties": false
+  },
+  "Etymology": {
+    "type": "object",
+    "properties": {
+      "type": {
+        "type": "string",
+        "description": "内置类别键或用户自定义文本"
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/EtymologySource"
+        }
+      },
+      "stages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/EtymologyStage"
+        },
+        "description": "来源与词条之间的中间态，按时间顺序"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "protoForm": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "type",
+      "sources",
+      "stages",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "EtymologySource": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "morpheme"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "lexeme"
+          },
+          "id": {
+            "type": "string"
+          },
+          "formKey": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "external"
+          },
+          "language": {
+            "type": "string"
+          },
+          "form": {
+            "type": "string"
+          },
+          "meaning": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "language",
+          "form",
+          "meaning"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "EtymologyStage": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "form": {
+        "type": "string",
+        "description": "中间形式"
+      },
+      "stage": {
+        "type": "string",
+        "description": "绑到音变里的哪个阶段标记（历史形式链上手改这一步时记下来，后面几步从它接着推）"
+      },
+      "type": {
+        "type": "string",
+        "description": "走到这一步的类别，留空沿用整体类别"
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "form",
+      "type",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "StressSettings": {
+    "type": "object",
+    "properties": {
+      "affects": {
+        "type": "boolean"
+      },
+      "passPos": {
+        "type": "boolean",
+        "description": "把词类交给重音规则"
+      },
+      "passSpecial": {
+        "type": "boolean",
+        "description": "把下面的特殊重音交给重音规则"
+      },
+      "special": {
+        "type": "number",
+        "description": "特殊重音落在第几个音节：正数从前数、负数从后数，0 不重读"
+      },
+      "posId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "语素用：算作哪个词类（语素自己没有词类，不选时只传它的类型）"
+      }
+    },
+    "required": [
+      "affects",
+      "passPos",
+      "passSpecial",
+      "special"
+    ],
+    "additionalProperties": false
+  },
+  "MorphemeSlot": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "description": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "description"
+    ],
+    "additionalProperties": false
+  },
+  "Lexeme": {
+    "type": "object",
+    "properties": {
+      "wordTone": {
+        "$ref": "#/$defs/WordToneAssignment"
+      },
+      "pitchAccent": {
+        "$ref": "#/$defs/PitchAccent"
+      },
+      "id": {
+        "type": "string"
+      },
+      "languageId": {
+        "type": "string"
+      },
+      "stageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "属于这门语言的哪个历时阶段；没有就是最新的阶段"
+      },
+      "lemma": {
+        "type": "string"
+      },
+      "posId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "paradigmId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "指定用哪个构形推导；留空则按词类绑定"
+      },
+      "paradigmVariantId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "用构形的哪个变体"
+      },
+      "extraParadigms": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "paradigmId": {
+              "type": "string"
+            },
+            "variantId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": null
+                }
+              ]
+            }
+          },
+          "required": [
+            "paradigmId"
+          ],
+          "additionalProperties": false
+        },
+        "description": "另外还用的构形（一个词既是名词又是动词：一个变格、一个变位）。形式照样存进 forms；\n槽位名跟前面的构形撞了的，键前面加「构形名·」"
+      },
+      "paradigmOrder": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "仅显示顺序，条目为JSON编码的[构形ID,变体ID]；不改变形式的存储键。"
+      },
+      "hiddenFormSlots": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/FormOrigin"
+        },
+        "description": "仅在此词条中隐藏的预设形式行，重新添加可恢复，不影响其它词条。"
+      },
+      "extraPosIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "合并同形词条后叠加的其他词类"
+      },
+      "features": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "名词类别、动词类别等任意维度：categoryId → valueId"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dialectIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "senses": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Sense"
+        }
+      },
+      "etymology": {
+        "$ref": "#/$defs/Etymology"
+      },
+      "stems": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "用户自定义的词干槽：名称 → 形式"
+      },
+      "morphemeBindings": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "语素槽 id → 同语言的具体语素 id；不按形式或标签猜测。"
+      },
+      "forms": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/InflectedForm"
+        },
+        "description": "范式槽位 → 形式"
+      },
+      "hiddenPronunciationIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "多套正字法时，仅在本词条的显示模式隐藏这些发音。"
+      },
+      "pronunciations": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/Pronunciation"
+        },
+        "description": "orthographyId → 发音"
+      },
+      "scriptForms": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "scriptId → 手工指定的文字写法（覆盖自动映射）；缺省时按文字规则自动生成"
+      },
+      "scriptFormInflections": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "哪些文字的固定写法也用于本词登记的屈折形。"
+      },
+      "images": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/LexemeImage"
+        },
+        "description": "配图（data URL，尺寸统一为 settings.imageSize）"
+      },
+      "relations": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/LexemeRelation"
+        },
+        "description": "用户标注的词间关系（同义、反义、参见……种类自定义）"
+      },
+      "notes": {
+        "type": "string"
+      },
+      "custom": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "检视器模块的内容：模块 id → 文字（列表型用顿号隔开）；一个都没填就没有这个字段"
+      },
+      "stress": {
+        "$ref": "#/$defs/StressSettings",
+        "description": "对重音影响（没勾过就没有这个字段）"
+      },
+      "favorite": {
+        "type": "boolean",
+        "description": "收藏（列表左边的五角星）：自己挑出来的一批词，随手筛"
+      },
+      "marked": {
+        "type": "boolean",
+        "description": "记号：显示时单词前面加一个符号（符号是 settings.markSymbol）"
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "lemma",
+      "posId",
+      "features",
+      "tags",
+      "dialectIds",
+      "senses",
+      "etymology",
+      "stems",
+      "forms",
+      "pronunciations",
+      "scriptForms",
+      "images",
+      "relations",
+      "notes",
+      "createdAt",
+      "updatedAt"
+    ],
+    "additionalProperties": false
+  },
+  "WordToneAssignment": {
+    "type": "object",
+    "properties": {
+      "disabled": {
+        "type": "boolean"
+      },
+      "patternId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "nucleus": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "undefined 按词调/首H推定；null 明确无核；数字为1起的承调单位。"
+      },
+      "units": {
+        "type": "object",
+        "additionalProperties": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "const": null
+            }
+          ]
+        },
+        "description": "1起的单位编号；没有此键继承，null 明确无调。"
+      },
+      "morphemes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "morphemeId": {
+              "type": "string"
+            },
+            "start": {
+              "type": "number"
+            },
+            "count": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "id",
+            "morphemeId",
+            "start",
+            "count"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "PitchAccent": {
+    "type": "object",
+    "properties": {
+      "patternId": {
+        "type": "string"
+      },
+      "fallAt": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "patternId"
+    ],
+    "additionalProperties": false
+  },
+  "FormOrigin": {
+    "type": "object",
+    "properties": {
+      "paradigmId": {
+        "type": "string"
+      },
+      "slotKey": {
+        "type": "string"
+      },
+      "variantId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      }
+    },
+    "required": [
+      "paradigmId",
+      "slotKey"
+    ],
+    "additionalProperties": false
+  },
+  "Sense": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "definition": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "dialectIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "registers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "语域，可以有几个（古语、文学……）"
+      },
+      "posId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "这个义项自己的词类（复合词类的词条里各义项分属不同词类时用）；没有就跟词条"
+      },
+      "examples": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "definition",
+      "tags",
+      "dialectIds",
+      "registers",
+      "examples"
+    ],
+    "additionalProperties": false
+  },
+  "InflectedForm": {
+    "type": "object",
+    "properties": {
+      "scriptPrefixes": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "properties": {
+            "form": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "form",
+            "output"
+          ],
+          "additionalProperties": false
+        },
+        "description": "这个词形可选的词首简称。只替换开头的字面部分，余下的字母和标点继续转写。"
+      },
+      "scriptForms": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "单独为这个格位指定的文字写法，优先于词条通用的屈折写法。"
+      },
+      "surface": {
+        "type": "string"
+      },
+      "generatedBy": {
+        "type": "object",
+        "properties": {
+          "paradigmId": {
+            "type": "string"
+          },
+          "slotKey": {
+            "type": "string"
+          },
+          "variantId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          }
+        },
+        "required": [
+          "paradigmId",
+          "slotKey"
+        ],
+        "additionalProperties": false,
+        "description": "自动推导的稳定来源；旧工程无此字段时只清理可由现有槽位证明过时的缓存。"
+      },
+      "retainedFrom": {
+        "$ref": "#/$defs/FormOrigin",
+        "description": "批量推导时保留到「其他形式」的旧值归属，仍可编辑，不参与自动缓存清理。"
+      },
+      "ipa": {
+        "type": "string",
+        "description": "构形里勾了「影响发音」的槽位推出来的发音（基于正字法的 IPA 再经那一格的发音流水线）"
+      },
+      "derived": {
+        "type": "boolean",
+        "description": "是否由范式推导；false 表示手填"
+      },
+      "override": {
+        "type": "boolean",
+        "description": "用户覆盖了推导值"
+      },
+      "trace": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "推导轨迹（各阶段中间形与命中规则）"
+      }
+    },
+    "required": [
+      "surface",
+      "derived",
+      "override",
+      "trace"
+    ],
+    "additionalProperties": false
+  },
+  "Pronunciation": {
+    "type": "object",
+    "properties": {
+      "ipa": {
+        "type": "string"
+      },
+      "irregular": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "ipa",
+      "irregular"
+    ],
+    "additionalProperties": false
+  },
+  "LexemeImage": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "dataUrl": {
+        "type": "string"
+      },
+      "caption": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "dataUrl",
+      "caption"
+    ],
+    "additionalProperties": false
+  },
+  "LexemeRelation": {
+    "type": "object",
+    "properties": {
+      "kind": {
+        "type": "string"
+      },
+      "lexemeId": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "kind",
+      "lexemeId"
+    ],
+    "additionalProperties": false
+  },
+  "Paradigm": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "boundPosOrder": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "绑定词类的展示先后；不改变词类本身或默认构形的顺序。"
+      },
+      "variants": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ParadigmVariant"
+        },
+        "description": "变体列表；空表示只有一套形式"
+      },
+      "baseVariantName": {
+        "type": "string",
+        "description": "没选变体时那一套的名字；空着显示「通用」"
+      },
+      "dimensionIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "参与笛卡尔积的维度"
+      },
+      "disabledSlots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "被屏蔽的组合，键为槽位 key"
+      },
+      "generators": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/SlotGenerator"
+        },
+        "description": "槽位 key → 生成器；变体的键是「槽位key#变体id」"
+      },
+      "inheritsFrom": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "继承自哪个范式，只覆盖差异槽位"
+      },
+      "slotsLocked": {
+        "type": "boolean",
+        "description": "维度上了锁：点维度只是筛选要看哪些槽位，不再改动构形的槽位范围（见 lockedSlots）。\n没上锁时点维度跟以前一样，直接改这个构形的维度"
+      },
+      "lockedSlots": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "固定下来的槽位（上锁时把当时的槽位记下来）：维度怎么筛都还在，写法也一直有效"
+      },
+      "appliesToAll": {
+        "type": "boolean",
+        "description": "作用于所有词（词首音变、连读变化这类）：不绑定词类、不往词条里写屈折形，\n语料分词时拿它反推（见 engine/morph/mutation.ts）。"
+      },
+      "languageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "普通构形的所属语言；旧工程没有此字段时仍可跨语言绑定。"
+      },
+      "appliesToLanguageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "作用于所有词的构形使用的语言范围。普通构形忽略旧工程残留的此字段。"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "variants",
+      "dimensionIds",
+      "disabledSlots",
+      "generators",
+      "inheritsFrom"
+    ],
+    "additionalProperties": false
+  },
+  "ParadigmVariant": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "SlotGenerator": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "none"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "table"
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "plugin"
+          },
+          "pluginGeneratorId": {
+            "type": "string"
+          },
+          "stem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "pluginGeneratorId",
+          "stem"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "pipeline"
+          },
+          "stem": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MorphStep"
+            }
+          },
+          "base": {
+            "$ref": "#/$defs/SlotBase",
+            "description": "起点不从词干开始，而是另一个槽位推出来的形式（继承那一格的写法，再接着加步骤）"
+          },
+          "pron": {
+            "$ref": "#/$defs/SlotPron",
+            "description": "对「基于正字法的 IPA」有影响：这一格另写一条流水线改发音（on 为 false 时不显示、不推导，写过的留着）"
+          }
+        },
+        "required": [
+          "kind",
+          "stem",
+          "steps"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "affix"
+          },
+          "stem": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "infix": {
+            "type": "string"
+          },
+          "infixAt": {
+            "type": "string"
+          },
+          "pre": {
+            "type": "string"
+          },
+          "post": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "stem",
+          "prefix",
+          "suffix",
+          "infix",
+          "infixAt"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "affix-sca"
+          },
+          "stem": {
+            "type": "string"
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "suffix": {
+            "type": "string"
+          },
+          "ruleSetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "fromStage": {
+            "type": "string"
+          },
+          "toStage": {
+            "type": "string"
+          },
+          "pre": {
+            "type": "string"
+          },
+          "post": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "stem",
+          "prefix",
+          "suffix",
+          "ruleSetId",
+          "fromStage",
+          "toStage"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "pattern"
+          },
+          "stem": {
+            "type": "string"
+          },
+          "pattern": {
+            "type": "string"
+          },
+          "pre": {
+            "type": "string"
+          },
+          "post": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "stem",
+          "pattern"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "const": "reduplication"
+          },
+          "stem": {
+            "type": "string"
+          },
+          "scope": {
+            "enum": [
+              "full",
+              "initial",
+              "final"
+            ]
+          },
+          "length": {
+            "type": "number"
+          },
+          "pre": {
+            "type": "string"
+          },
+          "post": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "stem",
+          "scope",
+          "length"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "MorphStep": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "prefix"
+          },
+          "text": {
+            "type": "string"
+          },
+          "morphemeSlot": {
+            "type": "string"
+          },
+          "slotBefore": {
+            "type": "string",
+            "description": "明确填写的字面分隔符，不参与 @ 名称或条件解析。"
+          },
+          "slotAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "suffix"
+          },
+          "text": {
+            "type": "string"
+          },
+          "morphemeSlot": {
+            "type": "string"
+          },
+          "slotBefore": {
+            "type": "string",
+            "description": "明确填写的字面分隔符，不参与 @ 名称或条件解析。"
+          },
+          "slotAfter": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "infix"
+          },
+          "text": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "at"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "circumfix"
+          },
+          "text": {
+            "type": "string"
+          },
+          "text2": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text",
+          "text2"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "sca"
+          },
+          "ruleSetId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "fromStage": {
+            "type": "string"
+          },
+          "toStage": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "ruleSetId",
+          "fromStage",
+          "toStage"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "pattern"
+          },
+          "pattern": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "pattern"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "reduplication"
+          },
+          "scope": {
+            "enum": [
+              "full",
+              "initial",
+              "final"
+            ]
+          },
+          "length": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "scope",
+          "length"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "adjust"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "const": "paradigm"
+          },
+          "paradigmId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "slotKey": {
+            "type": "string"
+          },
+          "variantId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "paradigmId",
+          "slotKey"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "MorphemeSlotAffix": {
+    "type": "object",
+    "properties": {
+      "morphemeSlot": {
+        "type": "string"
+      },
+      "slotBefore": {
+        "type": "string",
+        "description": "明确填写的字面分隔符，不参与 @ 名称或条件解析。"
+      },
+      "slotAfter": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "SlotBase": {
+    "type": "object",
+    "properties": {
+      "paradigmId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "slotKey": {
+        "type": "string"
+      },
+      "variantId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      }
+    },
+    "required": [
+      "paradigmId",
+      "slotKey"
+    ],
+    "additionalProperties": false
+  },
+  "SlotPron": {
+    "type": "object",
+    "properties": {
+      "on": {
+        "type": "boolean"
+      },
+      "from": {
+        "enum": [
+          "form",
+          "lemma"
+        ]
+      },
+      "steps": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/MorphStep"
+        }
+      }
+    },
+    "required": [
+      "on",
+      "from",
+      "steps"
+    ],
+    "additionalProperties": false
+  },
+  "Adjust": {
+    "type": "object",
+    "properties": {
+      "pre": {
+        "type": "string"
+      },
+      "post": {
+        "type": "string"
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "Sentence": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "languageId": {
+        "type": "string"
+      },
+      "folderId": {
+        "type": "string",
+        "description": "项目共享目录；缺省或失效的引用属于 Default。"
+      },
+      "text": {
+        "type": "string"
+      },
+      "sourceOrthographyId": {
+        "type": "string",
+        "description": "原文使用的正字法。未指定、已删除或该语言仅有一套时使用基准正字法。"
+      },
+      "orthoTexts": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "orthographyId → 文本"
+      },
+      "scriptForms": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "scriptId → 手工指定的文字写法（覆盖自动映射）"
+      },
+      "hiddenScriptIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "多套文字适用时逐句隐藏；只剩一套适用文字时仍直接显示，不删除这些偏好。"
+      },
+      "translation": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "source": {
+        "type": "string"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "tokens": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Token"
+        }
+      },
+      "extraLines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "label",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "description": "自由行：如逐字直译、注释"
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "text",
+      "orthoTexts",
+      "scriptForms",
+      "translation",
+      "source",
+      "tags",
+      "tokens",
+      "extraLines",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "Token": {
+    "type": "object",
+    "properties": {
+      "syntax": {
+        "type": "object",
+        "properties": {
+          "pos": {
+            "type": "string"
+          },
+          "head": {
+            "type": "number"
+          },
+          "relation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "pos",
+          "head",
+          "relation"
+        ],
+        "additionalProperties": false,
+        "description": "外部模型提供的句法草稿。中心词使用从 1 开始的词序，0 表示根。"
+      },
+      "lookupSurface": {
+        "type": "string",
+        "description": "异体正字法在词库里的基准拼写。surface 始终保留原文。"
+      },
+      "surface": {
+        "type": "string"
+      },
+      "analyses": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Analysis"
+        }
+      },
+      "chosen": {
+        "type": "number"
+      },
+      "confirmed": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "surface",
+      "analyses",
+      "chosen",
+      "confirmed"
+    ],
+    "additionalProperties": false
+  },
+  "Analysis": {
+    "type": "object",
+    "properties": {
+      "lexemeId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "slot": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "part": {
+        "type": "object",
+        "properties": {
+          "i": {
+            "type": "number"
+          },
+          "n": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "i",
+          "n"
+        ],
+        "additionalProperties": false,
+        "description": "隔开写的词（`ma…gò`）：这个词是它的第几段、一共几段"
+      },
+      "morphs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "form": {
+              "type": "string"
+            },
+            "gloss": {
+              "type": "string"
+            },
+            "morphemeId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": null
+                }
+              ]
+            },
+            "lexemeId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "const": null
+                }
+              ]
+            },
+            "sep": {
+              "enum": [
+                "-",
+                "="
+              ]
+            }
+          },
+          "required": [
+            "form",
+            "gloss",
+            "morphemeId"
+          ],
+          "additionalProperties": false
+        },
+        "description": "lexemeId：手动指定给这一段的词条（悬浮卡里「没有找到」时挑的）；\nsep：这一段前面的分隔符（`-` 或 `=`），没写就按语素类型定。"
+      },
+      "guess": {
+        "enum": [
+          "fold",
+          "split"
+        ],
+        "description": "猜出来的（去掉附加符才对上、拆成了两个词）：没确认之前不算认出"
+      }
+    },
+    "required": [
+      "lexemeId",
+      "slot",
+      "morphs"
+    ],
+    "additionalProperties": false
+  },
+  "CorpusFolder": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "languageId": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "parentId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "缺省为 Default 根层，兼容旧单层文件夹。"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "Phrase": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "folderId": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "languageId": {
+        "type": "string"
+      },
+      "category": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      },
+      "translation": {
+        "$ref": "#/$defs/LocalizedText"
+      },
+      "pronunciations": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/Pronunciation"
+        }
+      },
+      "variants": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "note": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "text",
+            "note"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "tokens": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Token"
+        },
+        "description": "分析（跟例句的 tokens 一个样子）：悬浮卡里改过词才存下来。\n没存过的每次现算，存过的以存的为准；原文改了跟着重算。"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "category",
+      "text",
+      "translation",
+      "pronunciations",
+      "variants",
+      "tags"
+    ],
+    "additionalProperties": false
+  },
+  "Abbreviation": {
+    "type": "object",
+    "properties": {
+      "abbr": {
+        "type": "string"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText"
+      }
+    },
+    "required": [
+      "abbr",
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "DocPage": {
+    "type": "object",
+    "properties": {
+      "importGroup": {
+        "type": "string",
+        "description": "同一批导入的页面优先彼此解析相对链接。"
+      },
+      "sourcePath": {
+        "type": "string",
+        "description": "导入时的相对文件名或站点地址，用于解析页内和页面间的相对链接。"
+      },
+      "css": {
+        "type": "string"
+      },
+      "id": {
+        "type": "string"
+      },
+      "createdAt": {
+        "type": "string"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "folderId": {
+        "type": "string"
+      },
+      "languageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "title": {
+        "type": "string"
+      },
+      "format": {
+        "enum": [
+          "markdown",
+          "html"
+        ],
+        "description": "缺失时仍按 Markdown 读取；正文沿用 markdown 字段，避免改旧工程结构。"
+      },
+      "markdown": {
+        "type": "string"
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "languageId",
+      "title",
+      "markdown",
+      "updatedAt"
+    ],
+    "additionalProperties": false
+  },
+  "ProjectFolder": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "parentId": {
+        "type": "string"
+      },
+      "tags": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "createdAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "DocFolder": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "parentId": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name"
+    ],
+    "additionalProperties": false
+  },
+  "CustomField": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "$ref": "#/$defs/LocalizedText",
+        "description": "标题（按释义语言写）"
+      },
+      "kind": {
+        "$ref": "#/$defs/CustomFieldKind"
+      },
+      "position": {
+        "$ref": "#/$defs/CustomFieldPosition"
+      },
+      "languageIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "只给这几门语言的词条用；空着是所有语言"
+      },
+      "scriptId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "内容用哪套文字的字体显示（异体字这类）；null 用正文字体"
+      },
+      "aliases": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "导入时除了标题还认这些列名"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "kind",
+      "position",
+      "languageIds",
+      "scriptId",
+      "aliases"
+    ],
+    "additionalProperties": false
+  },
+  "CustomFieldKind": {
+    "enum": [
+      "text",
+      "list"
+    ]
+  },
+  "CustomFieldPosition": {
+    "enum": [
+      "beforeSenses",
+      "afterSenses",
+      "afterEtymology",
+      "end"
+    ]
+  },
+  "ProjectSettings": {
+    "type": "object",
+    "properties": {
+      "documentFonts": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/DocFont"
+        }
+      },
+      "readingLineHeight": {
+        "type": "number",
+        "description": "项目正文的行高倍数；未指定时沿用各视图的默认行距。"
+      },
+      "stressSymbols": {
+        "$ref": "#/$defs/StressSymbols",
+        "description": "前置重音标记；语言未单独设置时采用此项目默认。缺省保留 IPA 的 ˈ / ˌ。"
+      },
+      "lexiconTagColors": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "同名词库标签共用徽章色；未设置时跟随当前主题。"
+      },
+      "morphemeTypeColors": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "propertyNames": {
+          "enum": [
+            "root",
+            "prefix",
+            "suffix",
+            "infix",
+            "circumfix",
+            "clitic",
+            "pattern",
+            "particle",
+            "other"
+          ]
+        },
+        "description": "按语素类型的稳定键保存工程配色，不依赖界面语言。"
+      },
+      "folderView": {
+        "enum": [
+          "icons",
+          "details"
+        ]
+      },
+      "folderMetadata": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "tags",
+            "createdAt",
+            "size",
+            "type"
+          ]
+        }
+      },
+      "paradigmsFollowLanguage": {
+        "type": "boolean",
+        "description": "构形页是否随顶栏所选语言筛选，旧项目默认显示全部。"
+      },
+      "defaultLanguageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "主界面默认显示的语言"
+      },
+      "glossLanguages": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "释义等多语言字段的首选语言顺序"
+      },
+      "glossInputs": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "释义、译文这些多语言字段给哪几种语言输入框（lib/core/glossInputs.ts）。\n不写（或空）就只给当前界面语言一个框；已经有内容的语言不管在不在这里都照样显示"
+      },
+      "senseNumberSuffix": {
+        "type": "string",
+        "description": "义项序号后的文字；未设置时沿用当前界面和导出格式的默认标点。"
+      },
+      "definitionDisplay": {
+        "$ref": "#/$defs/DisplayLanguageSelection"
+      },
+      "translationDisplay": {
+        "$ref": "#/$defs/DisplayLanguageSelection"
+      },
+      "morphemeBoundaries": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "例句分词时视为语素边界的符号"
+      },
+      "tokenizer": {
+        "$ref": "#/$defs/TokenizerMode",
+        "description": "例句怎么切成词：\nwhitespace 按空白（默认）；character 逐字（汉语式、日语式这种不用空格的表记）；\ncustom 用 tokenizerPattern 当分隔符正则。"
+      },
+      "tokenizerPattern": {
+        "type": "string",
+        "description": "tokenizer 为 custom 时的分隔符正则（JS 写法，不带两边的斜杠）"
+      },
+      "tokenizerLetters": {
+        "type": "string",
+        "description": "算作字母、不当标点剥掉的符号（阿拉伯语转写里的 `'` 这类）；词库里以它开头结尾的词自动算上"
+      },
+      "scriptShowSpaces": {
+        "type": "boolean",
+        "description": "自造文字输出保留词间空格；不写与 true 相同，不影响原拼写或实际分词。"
+      },
+      "abbreviationStyle": {
+        "enum": [
+          "leipzig",
+          "native"
+        ],
+        "description": "gloss 缩写风格：leipzig = 大写英文缩写；native = 缩写表里的本地名"
+      },
+      "exportTemplates": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/ExportTemplate"
+        },
+        "description": "用户自定义导出模板"
+      },
+      "dataFont": {
+        "type": "string",
+        "description": "语言数据默认字体（IPA 需完整覆盖）"
+      },
+      "lexiconColumns": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "词库列表显示的列（键见 Lexicon 页）；空则用默认"
+      },
+      "imageSize": {
+        "type": "object",
+        "properties": {
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "additionalProperties": false,
+        "description": "词条配图的统一尺寸（像素）"
+      },
+      "tabGroups": {
+        "type": "object",
+        "properties": {
+          "ruleSets": {
+            "$ref": "#/$defs/TabGroupSet"
+          },
+          "paradigms": {
+            "$ref": "#/$defs/TabGroupSet"
+          }
+        },
+        "required": [],
+        "additionalProperties": false,
+        "description": "音变、构形页签的分组（像浏览器的标签页分组，可以收起）；没写时按默认分法显示"
+      },
+      "complexSlots": {
+        "type": "boolean",
+        "description": "构形的槽位算法：默认简洁——维度多的槽位（时-体-人称）没写法时，自动接着维度少的那个（时-体）往下变；\n勾了复杂模式就各算各的，维度多的不写就没有"
+      },
+      "markSymbol": {
+        "type": "string",
+        "description": "打了记号的词前面加什么符号；不写就是 *"
+      }
+    },
+    "required": [
+      "defaultLanguageId",
+      "glossLanguages",
+      "morphemeBoundaries",
+      "tokenizer",
+      "tokenizerPattern",
+      "abbreviationStyle",
+      "exportTemplates",
+      "dataFont",
+      "lexiconColumns",
+      "imageSize"
+    ],
+    "additionalProperties": false
+  },
+  "DocFont": {
+    "type": "object",
+    "properties": {
+      "family": {
+        "type": "string"
+      },
+      "source": {
+        "type": "string"
+      },
+      "bold": {
+        "type": "boolean"
+      },
+      "italic": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "family",
+      "source"
+    ],
+    "additionalProperties": false
+  },
+  "DisplayLanguageSelection": {
+    "anyOf": [
+      {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "enum": [
+              "one",
+              "two"
+            ]
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "mode",
+          "languages"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "const": "all"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "TokenizerMode": {
+    "enum": [
+      "whitespace",
+      "character",
+      "custom"
+    ]
+  },
+  "ExportTemplate": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "entry",
+          "gloss",
+          "dictionary"
+        ]
+      },
+      "template": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "kind",
+      "template"
+    ],
+    "additionalProperties": false
+  },
+  "TabGroupSet": {
+    "type": "object",
+    "properties": {
+      "groups": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/TabGroup"
+        }
+      },
+      "members": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "groups",
+      "members"
+    ],
+    "additionalProperties": false
+  },
+  "TabGroup": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "color": {
+        "type": "string",
+        "description": "TAB_GROUP_COLORS 里的一个"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "color"
+    ],
+    "additionalProperties": false
+  },
+  "LanguageGroup": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "abbr": {
+        "type": "string"
+      },
+      "level": {
+        "$ref": "#/$defs/LanguageGroupLevel"
+      },
+      "parentId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ],
+        "description": "上一级节点；null 是最外层"
+      },
+      "protoLanguageId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "notes": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "abbr",
+      "level",
+      "parentId",
+      "notes"
+    ],
+    "additionalProperties": false
+  },
+  "LanguageGroupLevel": {
+    "enum": [
+      "family",
+      "branch",
+      "subbranch"
+    ]
+  },
+  "GlyphEditorProject": {
+    "type": "object",
+    "properties": {
+      "presets": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/GlyphEditorPreset"
+        }
+      },
+      "defaultPresetId": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "presets"
+    ],
+    "additionalProperties": false
+  },
+  "GlyphEditorPreset": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      },
+      "settings": {
+        "$ref": "#/$defs/GlyphEditorSettings"
+      }
+    },
+    "required": [
+      "id",
+      "name",
+      "settings"
+    ],
+    "additionalProperties": false
+  },
+  "GlyphEditorSettings": {
+    "type": "object",
+    "properties": {
+      "advance": {
+        "type": "number"
+      },
+      "width": {
+        "type": "number"
+      },
+      "showGrid": {
+        "type": "boolean"
+      },
+      "snap": {
+        "type": "boolean"
+      },
+      "step": {
+        "type": "number"
+      },
+      "originX": {
+        "type": "number"
+      },
+      "originY": {
+        "type": "number"
+      },
+      "showGuides": {
+        "type": "boolean"
+      },
+      "guides": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "axis": {
+              "enum": [
+                "x",
+                "y"
+              ]
+            },
+            "position": {
+              "type": "number"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "axis",
+            "position",
+            "name"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "advance",
+      "width",
+      "showGrid",
+      "snap",
+      "step",
+      "originX",
+      "originY",
+      "showGuides",
+      "guides"
+    ],
+    "additionalProperties": false
+  },
+  "StudySettings": {
+    "type": "object",
+    "properties": {
+      "projectId": {
+        "type": "string"
+      },
+      "author": {
+        "type": "string"
+      },
+      "languages": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/StudyLanguage"
+        }
+      },
+      "updatedAt": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "author",
+      "languages",
+      "updatedAt"
+    ],
+    "additionalProperties": false
+  },
+  "StudyLanguage": {
+    "type": "object",
+    "properties": {
+      "languageId": {
+        "type": "string"
+      },
+      "include": {
+        "type": "boolean",
+        "description": "导不导出这门语言"
+      },
+      "title": {
+        "type": "string",
+        "description": "学习包的标题（学习者看到的这门语言的名字），空着用语言名"
+      },
+      "intro": {
+        "type": "string",
+        "description": "封面介绍（Markdown）"
+      },
+      "lessons": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/StudyLesson"
+        }
+      },
+      "hidden": {
+        "type": "object",
+        "properties": {
+          "lexemeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sentenceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "phraseIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "docIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "lexemeIds",
+          "sentenceIds",
+          "phraseIds",
+          "docIds"
+        ],
+        "additionalProperties": false,
+        "description": "不给学习者看的内容"
+      },
+      "levels": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        },
+        "description": "手动钉的级别：词条 id → 1…STUDY_MAX_LEVEL；没钉的按词频自动分"
+      },
+      "display": {
+        "type": "object",
+        "properties": {
+          "orthographyId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "scriptId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "const": null
+              }
+            ]
+          },
+          "showIpa": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "orthographyId",
+          "scriptId",
+          "showIpa"
+        ],
+        "additionalProperties": false,
+        "description": "学习者默认看到什么：用哪套正字法、默认用哪套文字写（null 是用字母写）、显不显示 IPA"
+      },
+      "audio": {
+        "type": "object",
+        "additionalProperties": {
+          "$ref": "#/$defs/StudyAudio"
+        },
+        "description": "作者的录音：`lexeme-<词条 id>`、`phrase-<短语 id>`、`sentence-<例句 id>` → 录音"
+      }
+    },
+    "required": [
+      "languageId",
+      "include",
+      "title",
+      "intro",
+      "lessons",
+      "hidden",
+      "levels",
+      "display",
+      "audio"
+    ],
+    "additionalProperties": false
+  },
+  "StudyLesson": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string"
+      },
+      "title": {
+        "type": "string"
+      },
+      "docId": {
+        "anyOf": [
+          {
+            "type": "string"
+          },
+          {
+            "const": null
+          }
+        ]
+      },
+      "lexemeIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sentenceIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "phraseIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "required": [
+      "id",
+      "title",
+      "docId",
+      "lexemeIds",
+      "sentenceIds",
+      "phraseIds"
+    ],
+    "additionalProperties": false
+  },
+  "StudyAudio": {
+    "type": "object",
+    "properties": {
+      "dataUrl": {
+        "type": "string"
+      },
+      "name": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "dataUrl",
+      "name"
+    ],
+    "additionalProperties": false
+  }
+}

@@ -253,6 +253,7 @@ let mcp: McpServerHandle | null = null
 /** 渲染层还没答复的 tools/call */
 const mcpPending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>()
 let mcpSeq = 0
+let mcpGeneration = 0
 
 /** 把一次工具调用转给渲染层（项目在那边），等它回话 */
 function mcpAsk(
@@ -260,12 +261,20 @@ function mcpAsk(
   name: string,
   args: Record<string, unknown>
 ): Promise<unknown> {
-  const win = BrowserWindow.getAllWindows()[0]
-  if (!win) return Promise.reject(new Error('千语集窗口没开'))
+  // 拆出的模块窗口只展示副本，所有调用固定送达持有工程的主窗口。
+  const win = mainWindow
+  if (!win || win.isDestroyed()) return Promise.reject(new Error('千语集窗口没开'))
   const id = ++mcpSeq
   return new Promise((resolve, reject) => {
     mcpPending.set(id, { resolve, reject })
-    win.webContents.send('mcp:request', { id, kind, name, args })
+    win.webContents.send('mcp:request', {
+      id,
+      kind,
+      name,
+      args,
+      expiresAt: Date.now() + 120000,
+      generation: mcpGeneration
+    })
     // 渲染层卡住时别让客户端一直等（写操作要用户点确认，给得宽一点）
     setTimeout(() => {
       if (!mcpPending.has(id)) return
@@ -291,6 +300,9 @@ async function startMcp(port: number, token: string): Promise<{ url: string; por
 async function stopMcp(): Promise<void> {
   const cur = mcp
   mcp = null
+  mcpGeneration++
+  for (const pending of mcpPending.values()) pending.reject(new Error('MCP 服务已停止或重新启动'))
+  mcpPending.clear()
   await cur?.close().catch(() => {})
 }
 
@@ -1561,10 +1573,13 @@ function registerIpc(): void {
     return true
   })
   ipcMain.handle('mcp:status', () =>
-    mcp ? { running: true, url: mcp.url, port: mcp.port } : { running: false }
+    mcp
+      ? { running: true, url: mcp.url, port: mcp.port, generation: mcpGeneration }
+      : { running: false }
   )
   /** 渲染层做完一次工具调用后回话 */
   ipcMain.handle('mcp:reply', (_e, id: number, result: unknown, error?: string) => {
+    if (_e.sender !== mainWindow?.webContents) return false
     const p = mcpPending.get(id)
     if (!p) return false
     mcpPending.delete(id)

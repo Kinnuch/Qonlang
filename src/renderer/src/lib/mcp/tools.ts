@@ -1,3 +1,11 @@
+import { directoryTools } from './directoryTools'
+import { translationTools } from './translationTools'
+import { checkAnalysisBudget } from './recordChecks'
+import { recordTools } from './recordTools'
+import { engineTools } from './engineTools'
+import { workflowTools } from './workflowTools'
+import { exchangeTools } from './exchangeTools'
+import { workspaceTools } from './workspaceTools'
 /**
  * MCP 工具的纯逻辑层：每个工具拿到参数和一个上下文，算出一个普通对象交回去。
  *
@@ -17,8 +25,7 @@ import type {
   Paradigm,
   PartOfSpeech,
   Project,
-  RuleSet,
-  Sentence
+  RuleSet
 } from '$lib/core/model'
 import { createLexeme, createSense, createSentence } from '$lib/core/factory'
 import { matchQuery, parseQuery } from '$lib/core/query'
@@ -45,6 +52,10 @@ export interface McpToolDef {
   inputSchema: Record<string, unknown>
   /** 会不会改项目：写操作由外层决定要不要先问用户 */
   write?: boolean
+  /** 破坏性操作、工程和本机偏好等敏感操作始终需要用户确认。 */
+  destructive?: boolean
+  allowWithoutProject?: boolean
+  allowReadOnly?: boolean
   run: (args: Record<string, unknown>, ctx: McpContext) => unknown | Promise<unknown>
 }
 
@@ -55,6 +66,8 @@ export interface McpContext {
   edit: (fn: (p: Project) => void) => void
   /** 顶栏「当前语言」，可能为 null */
   currentLanguageId: () => Id | null
+  revision?: () => string
+  workspace?: (name: string, args: Record<string, unknown>) => unknown
 }
 
 // ───────────────────────── 上限 ─────────────────────────
@@ -439,6 +452,9 @@ function toolProjectInfo(): McpToolDef {
       const morphCount = countBy(project.morphemes)
       const sentCount = countBy(project.sentences)
       return {
+        projectId: project.meta.id,
+        revision: ctx.revision?.() ?? project.meta.updatedAt,
+        readOnly: !!project.meta.readOnly,
         name: project.meta.name,
         description: project.meta.description,
         glossLanguages: langs,
@@ -564,6 +580,7 @@ function toolGetEntry(): McpToolDef {
       const lang = project.languages.find((x) => x.id === l.languageId)
       const langs = glossLangs(project)
       const orthoName = (id: Id): string => lang?.orthographies.find((o) => o.id === id)?.name ?? id
+      checkAnalysisBudget(project)
       const slotKeys = new Map(lexemeSlots(project, l).map((s) => [s.key, s]))
       return {
         id: l.id,
@@ -702,6 +719,7 @@ function toolGlossSentence(): McpToolDef {
       // 临时句子：只为了借 analyzeSentence 的分词与候选排序，不进项目
       const draft = createSentence(lang.id)
       draft.text = text
+      checkAnalysisBudget(project)
       analyzeSentence(project, draft)
       const cov = coverage(draft)
       return {
@@ -784,6 +802,7 @@ function toolDeriveForms(): McpToolDef {
         })
       }
       if (!pairs.length) fail(`词条「${lexeme.lemma}」没有绑定构形（词条自己没指定，词类也没绑）`)
+      checkAnalysisBudget(project)
       const ctxMorph = makeContext(project, lang)
       const keyOf = new Map(
         lexemeSlots(project, lexeme).map((s) => [
@@ -957,19 +976,14 @@ function toolAddSentence(): McpToolDef {
       const translation = optText(args, 'translation')
       const source = optText(args, 'source')
       const key = writeLang(project)
-      // 装在对象里：回调里赋的值，外面才拿得到（直接用变量会被窄化成 null）
-      const box: { sentence: Sentence | null } = { sentence: null }
-      ctx.edit((p) => {
-        const draft = createSentence(lang.id)
-        draft.text = text
-        if (translation) draft.translation = { [key]: translation }
-        if (source) draft.source = source
-        p.sentences.push(draft)
-        analyzeSentence(p, draft)
-        box.sentence = draft
-      })
-      const s = box.sentence
-      if (!s) fail('没能加进语料')
+      // 分析失败时不应留下已经插入但没有撤销记录的半条例句。
+      checkAnalysisBudget(project)
+      const s = createSentence(lang.id)
+      s.text = text
+      if (translation) s.translation = { [key]: translation }
+      if (source) s.source = source
+      analyzeSentence(project, s)
+      ctx.edit((p) => p.sentences.push(s))
       const cov = coverage(s)
       return {
         id: s.id,
@@ -991,7 +1005,7 @@ function toolAddSentence(): McpToolDef {
   }
 }
 
-/** 第一版的全部工具；顺序就是给 LLM 看的顺序 */
+/** 保留原版九项的名称与参数，随后按数据、计算、工作流程、交换和桌面操作组织。 */
 export function mcpTools(): McpToolDef[] {
   const tools: McpToolDef[] = [
     toolProjectInfo(),
@@ -1002,7 +1016,25 @@ export function mcpTools(): McpToolDef[] {
     toolDeriveForms(),
     toolAddEntry(),
     toolUpdateEntry(),
-    toolAddSentence()
+    toolAddSentence(),
+    ...recordTools(),
+    ...engineTools(),
+    ...workflowTools(),
+    ...exchangeTools(),
+    ...directoryTools(),
+    ...translationTools(),
+    ...workspaceTools()
   ]
-  return tools
+  // 元数据与直接调用共用同一套保护，防止绕过 HTTP 层直接写只读工程。
+  return tools.map((tool) => ({
+    ...tool,
+    run(args, ctx) {
+      if (!tool.allowWithoutProject) {
+        const p = ctx.project()
+        if (p.meta.readOnly && ((tool.write && !tool.allowReadOnly) || tool.name === 'export_data'))
+          throw Error('只读工程不允许执行此操作。')
+      }
+      return tool.run(args, ctx)
+    }
+  }))
 }

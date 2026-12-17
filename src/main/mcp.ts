@@ -169,8 +169,9 @@ async function dispatch(
     const name = params['name']
     if (typeof name !== 'string' || !name) throw new BadParams('tools/call 缺少工具名')
     const raw = params['arguments']
-    const args =
-      raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {}
+    if (raw !== undefined && (!raw || typeof raw !== 'object' || Array.isArray(raw)))
+      throw new BadParams('工具参数必须为对象')
+    const args = (raw ?? {}) as Record<string, unknown>
     try {
       const out = await opts.callTool(name, args)
       // 工具本身的失败按 MCP 的规矩走 result.isError，不是 JSON-RPC error：
