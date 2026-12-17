@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.5-beta.1 · Local test build
+
+### Phonology and rules
+
+- The Add button now opens the same compact menu for general and temporary classes and features. Each option has an icon and a short description. Press Esc or click outside to dismiss it.
+- Drag custom phonemes from Other to Consonants or Vowels, including empty groups, or pick a group from the context menu. Moving a phoneme updates its type and syllabicity and preserves spellings, notes and custom features. You can undo the move.
+- IPA inference now recognizes the base consonant, aspiration and breathy voice in sounds such as `dʱ`. Re-inferring features preserves custom dimensions.
+
+### Character panel
+
+- Hover over a character and click its star to save or unsave it. This works in search results, Compose and Project characters without moving the keys. Ctrl+I (⌘+I on macOS) opens the panel on Saved.
+- Click anywhere in the search field to type. You can still drag the panel by its title bar.
+- Added glyphs for superscript capitals so `꟱` displays correctly. Inserting or copying it preserves the Unicode character.
+
 ## 1.3.4 · 2026-12-17
 
 ### MCP tools and workflows

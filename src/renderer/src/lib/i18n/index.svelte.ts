@@ -115,7 +115,10 @@ function applyDocument(): void {
   document.documentElement.toggleAttribute('data-rtl-text', c ? c.rtl : RTL.has(base))
   // 自己翻的语言可以指定界面字体（用自造文字写界面时要）
   if (c?.font?.trim())
-    document.documentElement.style.setProperty('--font-ui-locale', `"${c.font.trim()}"`)
+    document.documentElement.style.setProperty(
+      '--font-ui-locale',
+      `var(--font-modifier-capitals), "${c.font.trim()}"`
+    )
   else document.documentElement.style.removeProperty('--font-ui-locale')
 }
 

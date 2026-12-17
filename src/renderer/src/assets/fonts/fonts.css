@@ -1,3 +1,13 @@
+/* 仅含字符面板的 23 个大写上标。JuliaMono Regular v0.63.2 子集已改名，原授权见
+   resources/licenses/JuliaMono-OFL.txt 及字体内的许可记录。
+   https://github.com/cormullion/juliamono/blob/5c85612615eb521dde5976b032ac259dd976387c/webfonts/JuliaMono-Regular.woff2 */
+@font-face {
+  font-family: 'Qonlang Modifier Capitals';
+  font-display: swap;
+  src: url(./modifier-capitals.woff2) format('woff2');
+  unicode-range: U+1D2C, U+1D2E, U+1D30-1D31, U+1D33-1D3A, U+1D3C, U+1D3E-1D42, U+2C7D, U+A7F1-A7F4;
+}
+
 /* Inter (OFL) and Gentium Plus (OFL); subset files fetched from Google Fonts */
 /* cyrillic-ext */
 @font-face {

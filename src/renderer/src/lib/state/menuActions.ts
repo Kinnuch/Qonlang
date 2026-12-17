@@ -60,7 +60,7 @@ export function runMenuAction(action: MenuAction): void {
     if (ui.supportOpen) ui.supportOpen = false
     else ui.back()
   } else if (action === 'palette' && projectState.project) ui.paletteOpen = !ui.paletteOpen
-  else if (action === 'chars') chars.toggle()
+  else if (action === 'chars') chars.toggle(true)
   else if (action === 'reportIssue') void reportIssue()
   else if (action === 'guide') void platform.openExternal(guideBase())
   else if (action === 'settings') {

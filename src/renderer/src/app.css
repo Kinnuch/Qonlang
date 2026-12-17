@@ -31,11 +31,18 @@
   --radius-sm: 6px;
   --shadow: 0 1px 2px rgba(20, 20, 10, 0.04), 0 2px 8px rgba(20, 20, 10, 0.05);
   --shadow-lg: 0 4px 16px rgba(20, 20, 10, 0.1), 0 1px 3px rgba(20, 20, 10, 0.06);
+  /* 这个子集只匹配 23 个大写上标。放在系统字体前，避免 Chromium 首次绘制时留下缺字方框。 */
+  --font-modifier-capitals: 'Qonlang Modifier Capitals';
   --font-ui:
-    'Inter', system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC', sans-serif;
-  --font-data: 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Times New Roman', serif;
-  --font-mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+    var(--font-modifier-capitals), 'Inter', system-ui, -apple-system, 'Segoe UI',
+    'Microsoft YaHei UI', 'PingFang SC', 'Hiragino Sans GB', 'Noto Sans CJK SC', 'Noto Sans SC',
+    sans-serif;
+  --font-data:
+    var(--font-modifier-capitals), 'Gentium Plus', 'Charis SIL', 'Doulos SIL', 'Times New Roman',
+    serif;
+  --font-mono:
+    var(--font-modifier-capitals), ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas,
+    monospace;
   /* 皮肤可分别指定的语料字体，默认跟随上面三者 */
   --font-corpus-text: var(--font-data);
   --font-corpus-tr: var(--font-ui);
@@ -651,13 +658,18 @@ html.ink-switch::view-transition-new(root) {
     );
 }
 
-
 /* 仅在工程显式设置时改变正文行高，原有主题、标题和工具栏各自保留原来的排版。 */
-.shell[data-reading-height] :is(
-  [data-reading-text], [data-script-text], .scr:has([data-script-text]),
-  [data-document-source], [data-working-scroll='docs-preview'] .preview-body,
-  [data-working-scroll='docs-preview'] .preview-body :where(p, li, blockquote, pre, td, th),
-  [data-export-script], [data-script-export-preview], textarea.scr
-) {
+.shell[data-reading-height]
+  :is(
+    [data-reading-text],
+    [data-script-text],
+    .scr:has([data-script-text]),
+    [data-document-source],
+    [data-working-scroll='docs-preview'] .preview-body,
+    [data-working-scroll='docs-preview'] .preview-body :where(p, li, blockquote, pre, td, th),
+    [data-export-script],
+    [data-script-export-preview],
+    textarea.scr
+  ) {
   line-height: var(--project-reading-height);
 }

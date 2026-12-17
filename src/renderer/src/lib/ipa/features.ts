@@ -26,90 +26,122 @@ export const DEFAULT_DIMENSIONS = [
   'lateral'
 ] as const
 
-/** 比较用的写法：去掉连音弧这类组合符，t͡s 与 ts 算同一个 */
-const bare = (s: string | null): string =>
-  canonicalG((s ?? '').normalize('NFD').replace(/\p{M}/gu, ''))
+type Features = Record<string, string>
 
-export function defaultFeatures(symbol: string): Record<string, string> {
-  // 普通键盘的 g 与 IPA 字形 ɡ 算同一个（IPA 两种字形都认）
-  const base = canonicalG(
-    symbol
-      .normalize('NFD')
-      .replace(/\p{M}/gu, '')
-      .replace(/[ʰʲʷˠˤːˑ]/g, '')
+// 同一张表决定哪些独立附标可以从基字剥离、各自叠加什么特征。ʱ 表示带气声的送气，
+// 清浊仍取自基字和显式清浊附标。单用气声附标 ̤ 不等于送气。
+const modifiers = new Map<string, Features>([
+  ['ʰ', { aspirated: 'yes' }],
+  ['ʱ', { aspirated: 'yes', breathy: 'yes' }],
+  ['\u0324', { breathy: 'yes' }],
+  ['\u0330', { creaky: 'yes' }],
+  ['ː', { long: 'yes' }],
+  ['ˑ', { halfLong: 'yes' }],
+  ['\u0303', { nasal: 'yes' }],
+  ['ʲ', { palatalized: 'yes' }],
+  ['ʷ', { labialized: 'yes' }],
+  ['ˠ', { velarized: 'yes' }],
+  ['ˤ', { pharyngealized: 'yes' }],
+  ['ˀ', { glottalized: 'yes' }],
+  ['˞', { rhotic: 'yes' }],
+  ['ⁿ', { release: 'nasal' }],
+  ['ˡ', { release: 'lateral' }],
+  ['ᵊ', { release: 'schwa' }],
+  ['\u031a', { release: 'unreleased' }],
+  ['\u0325', { voice: 'voiceless' }],
+  ['\u030a', { voice: 'voiceless' }],
+  ['\u032c', { voice: 'voiced' }],
+  ['\u032a', { place: 'dental' }],
+  ['\u0329', { syllabic: 'yes' }],
+  ['\u032f', { syllabic: 'no' }]
+])
+
+function splitSymbol(symbol: string): { base: string; marks: Features } {
+  let base = ''
+  const marks: Features = {}
+  // NFD 也会拆开 IPA 字母 ç。保留它和 c 的区别，再略去连音弧等组合符。
+  for (const ch of symbol.normalize('NFD').replace(/c\u0327/g, 'ç')) {
+    const modifier = modifiers.get(ch)
+    if (modifier) Object.assign(marks, modifier)
+    else if (!/\p{M}/u.test(ch)) base += ch
+  }
+  return { base: canonicalG(base), marks }
+}
+
+// 表中带连音弧的塞擦音和不带弧的写法共用同一个键。只索引内置表，返回时复制特征。
+const chart = new Map<string, Features>()
+PULMONIC.forEach((row, mi) => {
+  const manner = MANNERS[mi].en
+  row.forEach((pair, pi) =>
+    pair.forEach((symbol, voiced) => {
+      if (!symbol) return
+      chart.set(splitSymbol(symbol).base, {
+        type: 'consonant',
+        voice: voiced ? 'voiced' : 'voiceless',
+        place: PLACES[pi].en,
+        manner,
+        ...(manner.includes('lateral') ? { lateral: 'yes' } : {}),
+        syllabic: 'no'
+      })
+    })
   )
-  for (let mi = 0; mi < PULMONIC.length; mi++) {
-    for (let pi = 0; pi < PULMONIC[mi].length; pi++) {
-      const cell = PULMONIC[mi][pi]
-      if (cell[0] && bare(cell[0]) === base)
-        return {
-          type: 'consonant',
-          voice: 'voiceless',
-          place: PLACES[pi].en,
-          manner: MANNERS[mi].en,
-          ...(MANNERS[mi].en.includes('lateral') ? { lateral: 'yes' } : {}),
-          syllabic: 'no'
-        }
-      if (cell[1] && bare(cell[1]) === base)
-        return {
-          type: 'consonant',
-          voice: 'voiced',
-          place: PLACES[pi].en,
-          manner: MANNERS[mi].en,
-          ...(MANNERS[mi].en.includes('lateral') ? { lateral: 'yes' } : {}),
-          syllabic: 'no'
-        }
-    }
-  }
-  for (let hi = 0; hi < VOWELS.length; hi++) {
-    for (let bi = 0; bi < VOWELS[hi].length; bi++) {
-      const cell = VOWELS[hi][bi]
-      if (cell[0] === base)
-        return {
-          type: 'vowel',
-          height: HEIGHTS[hi].en,
-          backness: BACKNESS[bi].en,
-          round: 'no',
-          syllabic: 'yes'
-        }
-      if (cell[1] === base)
-        return {
-          type: 'vowel',
-          height: HEIGHTS[hi].en,
-          backness: BACKNESS[bi].en,
-          round: 'yes',
-          syllabic: 'yes'
-        }
-    }
-  }
-  if (OTHER_VOWELS.some((v) => v.s === base)) return { type: 'vowel', syllabic: 'yes' }
-  if (OTHER_PULMONIC.some((v) => bare(v.s) === base)) return { type: 'consonant', syllabic: 'no' }
-  for (const g of NON_PULMONIC)
-    if (g.items.some((v) => bare(v.s) === base))
-      return { type: 'consonant', manner: g.en.toLowerCase(), syllabic: 'no' }
-  // 常见附加特征
-  const extra: Record<string, string> = {}
-  if (/ʰ/.test(symbol)) extra.aspirated = 'yes'
-  if (/ː/.test(symbol)) extra.long = 'yes'
+})
+VOWELS.forEach((row, hi) =>
+  row.forEach((pair, bi) =>
+    pair.forEach((symbol, rounded) => {
+      if (!symbol) return
+      chart.set(symbol, {
+        type: 'vowel',
+        height: HEIGHTS[hi].en,
+        backness: BACKNESS[bi].en,
+        round: rounded ? 'yes' : 'no',
+        syllabic: 'yes'
+      })
+    })
+  )
+)
+for (const { s } of OTHER_VOWELS) chart.set(s, { type: 'vowel', syllabic: 'yes' })
+for (const { s } of OTHER_PULMONIC) {
+  const base = splitSymbol(s).base
+  if (!chart.has(base)) chart.set(base, { type: 'consonant', syllabic: 'no' })
+}
+for (const group of NON_PULMONIC)
+  for (const { s } of group.items)
+    chart.set(splitSymbol(s).base, {
+      type: 'consonant',
+      manner: group.en.toLowerCase(),
+      syllabic: 'no'
+    })
+
+export function defaultFeatures(symbol: string): Features {
+  const { base, marks } = splitSymbol(symbol)
+  const found = chart.get(base)
+  if (found) return { ...found }
+  // 保留旧接口对表外符号的送气、长音提示。
+  const extra: Features = {}
+  if (marks.aspirated) extra.aspirated = 'yes'
+  if (marks.long) extra.long = 'yes'
   return extra
 }
 
-/** 附加特征：送气、长、鼻化等，从附标推得，叠加在基础特征上 */
-export function diacriticFeatures(symbol: string): Record<string, string> {
-  const f: Record<string, string> = {}
-  if (/ʰ/.test(symbol)) f.aspirated = 'yes'
-  if (/ː/.test(symbol)) f.long = 'yes'
-  if (/̃/.test(symbol.normalize('NFD'))) f.nasal = 'yes'
-  if (/ʲ/.test(symbol)) f.palatalized = 'yes'
-  if (/ʷ/.test(symbol)) f.labialized = 'yes'
-  if (/[̥̊]/.test(symbol.normalize('NFD'))) f.voice = 'voiceless'
-  if (/̬/.test(symbol.normalize('NFD'))) f.voice = 'voiced'
-  if (/̪/.test(symbol.normalize('NFD'))) f.place = 'dental'
-  if (/̩/.test(symbol.normalize('NFD'))) f.syllabic = 'yes'
-  if (/̯/.test(symbol.normalize('NFD'))) f.syllabic = 'no'
-  return f
+export function diacriticFeatures(symbol: string): Features {
+  return splitSymbol(symbol).marks
 }
 
-export function inferFeatures(symbol: string): Record<string, string> {
-  return { ...defaultFeatures(symbol), ...diacriticFeatures(symbol) }
+export function inferFeatures(symbol: string): Features {
+  const { base, marks } = splitSymbol(symbol)
+  return { ...chart.get(base), ...marks }
+}
+
+const ipaDimensions = new Set<string>([
+  ...DEFAULT_DIMENSIONS,
+  ...Array.from(modifiers.values()).flatMap((features) => Object.keys(features))
+])
+
+/** 仅在点击重新推断时替换 IPA 维度。表外基字没有足够信息，保留已有特征。 */
+export function reinferFeatures(symbol: string, previous: Readonly<Features>): Features {
+  const inferred = inferFeatures(symbol)
+  if (!inferred.type) return { ...inferred, ...previous }
+  const custom = Object.entries(previous).filter(([key]) => !ipaDimensions.has(key))
+  return { ...inferred, ...Object.fromEntries(custom) }
 }

@@ -3,12 +3,29 @@
  */
 import { ui } from './ui.svelte'
 
+export const CHARACTER_TABS = [
+  'pulmonic',
+  'nonPulmonic',
+  'vowels',
+  'diacritics',
+  'supra',
+  'tones',
+  'symbols',
+  'latin',
+  'compose',
+  'recent',
+  'saved',
+  'project'
+] as const
+
 type Editable = HTMLInputElement | HTMLTextAreaElement
 
 const MAX_RECENT = 40
 
 class CharState {
   open = $state(false)
+  tab = $state<(typeof CHARACTER_TABS)[number]>('pulmonic')
+  query = $state('')
   /** 面板内的搜索框等自身输入不算目标 */
   target = $state<Editable | null>(null)
   /** 面板位置（px，相对视口左下） */
@@ -17,7 +34,11 @@ class CharState {
   /** 组合区的当前内容 */
   compose = $state('')
 
-  toggle(): void {
+  toggle(favorites = false): void {
+    if (!this.open && favorites) {
+      this.tab = 'saved'
+      this.query = ''
+    }
     this.open = !this.open
   }
 
@@ -41,7 +62,7 @@ class CharState {
   async insert(text: string): Promise<boolean> {
     const el = this.target
     this.remember(text)
-    if (el && el.isConnected) {
+    if (el && el.isConnected && !el.disabled && !el.readOnly) {
       const start = el.selectionStart ?? el.value.length
       const end = el.selectionEnd ?? start
       el.setRangeText(text, start, end, 'end')

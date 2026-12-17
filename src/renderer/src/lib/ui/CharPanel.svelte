@@ -2,7 +2,7 @@
   /**
    * 全局字符面板：浮在所有页面之上，点符号插到最后聚焦的输入框光标处。
    */
-  import { chars } from '$lib/state/chars.svelte'
+  import { chars, CHARACTER_TABS } from '$lib/state/chars.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { projectState } from '$lib/state/project.svelte'
   import { i18n, t } from '$lib/i18n/index.svelte'
@@ -28,43 +28,20 @@
     vowelName,
     type Sym
   } from '$lib/ipa/data'
-  import { X, Search, GripHorizontal, Star, Copy, CornerDownLeft, Trash2 } from '@lucide/svelte'
+  import { X, Search, GripHorizontal, Star, Copy, CornerDownLeft } from '@lucide/svelte'
   import { fontFamilyCss } from '$lib/script/fonts'
 
-  type Tab =
-    | 'pulmonic'
-    | 'nonPulmonic'
-    | 'vowels'
-    | 'diacritics'
-    | 'supra'
-    | 'tones'
-    | 'symbols'
-    | 'latin'
-    | 'compose'
-    | 'recent'
-    | 'saved'
-    | 'project'
-  const TABS: Tab[] = [
-    'pulmonic',
-    'nonPulmonic',
-    'vowels',
-    'diacritics',
-    'supra',
-    'tones',
-    'symbols',
-    'latin',
-    'compose',
-    'recent',
-    'saved',
-    'project'
-  ]
-  let tab = $state<Tab>('pulmonic')
-  let query = $state('')
+  const favorites = $derived(new Set(ui.prefs.savedSymbols))
+  function toggleFavorite(text: string): void {
+    if (favorites.has(text)) chars.unsave(text)
+    else chars.save(text)
+  }
+
   let normalize = $state(true)
 
   const all = allSymbols()
   const matches = $derived.by(() => {
-    const q = query.trim().toLowerCase()
+    const q = chars.query.trim().toLowerCase()
     if (!q) return []
     const seen = new Set<string>()
     return all.filter((s) => {
@@ -118,7 +95,8 @@
 
   // 拖动
   function startDrag(e: PointerEvent): void {
-    if ((e.target as HTMLElement).closest('button')) return
+    if (e.button !== 0 || !(e.target instanceof Element) || e.target.closest('button,.search'))
+      return
     e.preventDefault()
     const sx = e.clientX
     const sy = e.clientY
@@ -141,17 +119,54 @@
   const projectScripts = $derived(
     (projectState.currentLanguage?.scripts ?? []).filter((s) => s.glyphs.length)
   )
+  // 收藏的私用区字符也沿用工程内字形字体，不影响普通 IPA 字符的字体。
+  function projectFont(s: string): string | undefined {
+    if (!/\p{Co}/u.test(s)) return
+    const sc = projectScripts.find((sc) => sc.glyphs.some((g) => g.char === s))
+    return sc ? fontFamilyCss(sc) : undefined
+  }
 </script>
 
-{#snippet symButton(s: string, info: Sym | undefined, big = false)}
+<!-- 主按键与收藏按钮是同级元素。收藏层不占布局空间，也不会插入字符。 -->
+{#snippet star(s: string)}
+  {@const active = favorites.has(s)}
+  {@const hint = t(active ? 'chars.removeSaved' : 'chars.saveCombo')}
   <button
-    class="sym"
-    class:big
-    title={title(s, info)}
+    type="button"
+    class="favorite"
+    class:checked={active}
+    data-char-favorite={s}
+    title={hint}
+    aria-label={hint + ' ' + show(s)}
+    aria-pressed={active}
     onmousedown={keepFocus}
-    onclick={() => insert(s)}
-    oncontextmenu={(e) => onContext(e, s)}>{show(info ?? s)}</button
+    onclick={() => toggleFavorite(s)}
+    oncontextmenu={(e) => onContext(e, s)}
   >
+    <Star size={11} fill={active ? 'currentColor' : 'none'} />
+  </button>
+{/snippet}
+
+{#snippet symButton(
+  s: string,
+  info: Sym | undefined,
+  compose = false,
+  style?: string,
+  description?: string
+)}
+  <span class="char-key">
+    <button
+      type="button"
+      data-char-symbol={s}
+      class="sym"
+      {style}
+      title={description || title(s, info)}
+      onmousedown={keepFocus}
+      onclick={() => (compose ? appendMark(s) : insert(s))}
+      oncontextmenu={(e) => onContext(e, s)}>{style ? s : show(info ?? s)}</button
+    >
+    {#if s}{@render star(s)}{/if}
+  </span>
 {/snippet}
 
 {#snippet grid(items: Sym[])}
@@ -179,9 +194,15 @@
     >
       <GripHorizontal size={14} />
       <strong>{t('chars.title')}</strong>
-      <label class="search row grow">
+      <label class="search row grow" data-char-search-area>
         <Search size={14} />
-        <input class="input" bind:value={query} placeholder={t('chars.search')} />
+        <input
+          class="input"
+          data-char-search
+          bind:value={chars.query}
+          aria-label={t('chars.search')}
+          placeholder={t('chars.search')}
+        />
       </label>
       <button
         class="btn ghost icon sm"
@@ -190,7 +211,7 @@
       >
     </div>
 
-    {#if query.trim()}
+    {#if chars.query.trim()}
       <div class="body">
         {#if matches.length === 0}
           <p class="muted small">{t('common.none')}</p>
@@ -208,252 +229,254 @@
       </div>
     {:else}
       <div class="tabs">
-        {#each TABS as tb (tb)}
+        {#each CHARACTER_TABS as tb (tb)}
           <button
             class="tab"
-            class:active={tab === tb}
+            data-char-tab={tb}
+            aria-pressed={chars.tab === tb}
+            class:active={chars.tab === tb}
             onmousedown={keepFocus}
-            onclick={() => (tab = tb)}>{t(`chars.tabs.${tb}`)}</button
+            onclick={() => (chars.tab = tb)}>{t(`chars.tabs.${tb}`)}</button
           >
         {/each}
       </div>
-      <div class="body">
-        {#if tab === 'pulmonic'}
-          <div class="table-wrap">
-            <table class="chart">
-              <thead>
-                <tr
-                  ><th></th>{#each PLACES as p (p.en)}<th
-                      >{i18n.locale.startsWith('zh') ? p.zh : p.en}</th
-                    >{/each}</tr
-                >
-              </thead>
-              <tbody>
-                {#each PULMONIC as row, mi (mi)}
-                  <tr>
-                    <th>{i18n.locale.startsWith('zh') ? MANNERS[mi].zh : MANNERS[mi].en}</th>
-                    {#each row as cell, pi (pi)}
-                      <td>
-                        {#if cell[0]}{@render symButton(cell[0], {
-                            s: cell[0],
-                            ...consonantName(mi, pi, false)
-                          })}{:else}<span class="ph"></span>{/if}
-                        {#if cell[1]}{@render symButton(cell[1], {
-                            s: cell[1],
-                            ...consonantName(mi, pi, true)
-                          })}{:else}<span class="ph"></span>{/if}
-                      </td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <h4>{t('chars.others')}</h4>
-          {@render grid(OTHER_PULMONIC)}
-        {:else if tab === 'nonPulmonic'}
-          {#each NON_PULMONIC as g (g.en)}
-            <h4>{i18n.locale.startsWith('zh') ? g.zh : g.en}</h4>
-            {@render grid(g.items)}
-          {/each}
-        {:else if tab === 'vowels'}
-          <div class="table-wrap">
-            <table class="chart">
-              <thead>
-                <tr
-                  ><th></th>{#each BACKNESS as b (b.en)}<th
-                      >{i18n.locale.startsWith('zh') ? b.zh : b.en}</th
-                    >{/each}</tr
-                >
-              </thead>
-              <tbody>
-                {#each VOWELS as row, hi (hi)}
-                  <tr>
-                    <th>{i18n.locale.startsWith('zh') ? HEIGHTS[hi].zh : HEIGHTS[hi].en}</th>
-                    {#each row as cell, bi (bi)}
-                      <td>
-                        {#if cell[0]}{@render symButton(cell[0], {
-                            s: cell[0],
-                            ...vowelName(hi, bi, false)
-                          })}{:else}<span class="ph"></span>{/if}
-                        {#if cell[1]}{@render symButton(cell[1], {
-                            s: cell[1],
-                            ...vowelName(hi, bi, true)
-                          })}{:else}<span class="ph"></span>{/if}
-                      </td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
-          <p class="small muted">{t('chars.unrounded')} · {t('chars.rounded')}</p>
-          <h4>{t('chars.others')}</h4>
-          {@render grid(OTHER_VOWELS)}
-        {:else if tab === 'diacritics'}
-          <div class="grid labeled">
-            {#each DIACRITICS as s (s.s)}
-              <div class="cell">
-                {@render symButton(s.s, s)}
-                <span class="small muted">{i18n.locale.startsWith('zh') ? s.zh : s.en}</span>
-              </div>
-            {/each}
-          </div>
-        {:else if tab === 'supra'}
-          <div class="grid labeled">
-            {#each SUPRASEGMENTALS as s (s.s)}
-              <div class="cell">
-                {@render symButton(s.s, s)}<span class="small muted"
-                  >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
-                >
-              </div>
-            {/each}
-          </div>
-        {:else if tab === 'tones'}
-          <div class="grid labeled">
-            {#each TONES as s (s.s)}
-              <div class="cell">
-                {@render symButton(s.s, s)}<span class="small muted"
-                  >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
-                >
-              </div>
-            {/each}
-          </div>
-        {:else if tab === 'symbols'}
-          <div class="grid labeled">
-            {#each SYMBOLS as s (s.s)}
-              <div class="cell">
-                {@render symButton(s.s, s)}<span class="small muted"
-                  >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
-                >
-              </div>
-            {/each}
-          </div>
-        {:else if tab === 'latin'}
-          {#each LATIN_EXTRA as g (g.en)}
-            <h4>{i18n.locale.startsWith('zh') ? g.zh : g.en}</h4>
-            <div class="grid">
-              {#each g.items as s, i (s + i)}{@render symButton(s, undefined)}{/each}
-            </div>
-          {/each}
-        {:else if tab === 'compose'}
-          <div class="compose">
-            <label class="f">
-              <span>{t('chars.composeBase')}</span>
-              <input class="input data" bind:value={chars.compose} />
-            </label>
-            <div class="preview">
-              <span class="glyph data">{composed || '◌'}</span>
-              <div class="cps">
-                <span class="small muted">{t('chars.codepoints')}</span>
-                {#each Array.from(composed) as c, i (i)}
-                  <span class="cp small"
-                    ><span class="mono">{codepoints(c)[0]}</span>
-                    {symbolInfo(c)
-                      ? i18n.locale.startsWith('zh')
-                        ? symbolInfo(c)!.zh
-                        : symbolInfo(c)!.en
-                      : ''}</span
+      {#key chars.tab}
+        <div class="body">
+          {#if chars.tab === 'pulmonic'}
+            <div class="table-wrap">
+              <table class="chart">
+                <thead>
+                  <tr
+                    ><th></th>{#each PLACES as p (p.en)}<th
+                        >{i18n.locale.startsWith('zh') ? p.zh : p.en}</th
+                      >{/each}</tr
                   >
-                {/each}
-              </div>
+                </thead>
+                <tbody>
+                  {#each PULMONIC as row, mi (mi)}
+                    <tr>
+                      <th>{i18n.locale.startsWith('zh') ? MANNERS[mi].zh : MANNERS[mi].en}</th>
+                      {#each row as cell, pi (pi)}
+                        <td>
+                          {#if cell[0]}{@render symButton(cell[0], {
+                              s: cell[0],
+                              ...consonantName(mi, pi, false)
+                            })}{:else}<span class="ph"></span>{/if}
+                          {#if cell[1]}{@render symButton(cell[1], {
+                              s: cell[1],
+                              ...consonantName(mi, pi, true)
+                            })}{:else}<span class="ph"></span>{/if}
+                        </td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
             </div>
-            <div class="row">
-              <button
-                class="btn primary sm"
-                disabled={!composed}
-                onmousedown={keepFocus}
-                onclick={insertComposed}><CornerDownLeft size={14} />{t('chars.insert')}</button
-              >
-              <button class="btn sm" disabled={!composed} onclick={copyComposed}
-                ><Copy size={14} />{t('chars.copy')}</button
-              >
-              <button class="btn sm" disabled={!composed} onclick={() => chars.save(composed)}
-                ><Star size={14} />{t('chars.saveCombo')}</button
-              >
-              <button class="btn ghost sm" onclick={() => (chars.compose = '')}
-                >{t('chars.clear')}</button
-              >
-              <label class="row small muted grow" style="justify-content:flex-end"
-                ><input type="checkbox" bind:checked={normalize} />{t('chars.normalize')}</label
-              >
+            <h4>{t('chars.others')}</h4>
+            {@render grid(OTHER_PULMONIC)}
+          {:else if chars.tab === 'nonPulmonic'}
+            {#each NON_PULMONIC as g (g.en)}
+              <h4>{i18n.locale.startsWith('zh') ? g.zh : g.en}</h4>
+              {@render grid(g.items)}
+            {/each}
+          {:else if chars.tab === 'vowels'}
+            <div class="table-wrap">
+              <table class="chart">
+                <thead>
+                  <tr
+                    ><th></th>{#each BACKNESS as b (b.en)}<th
+                        >{i18n.locale.startsWith('zh') ? b.zh : b.en}</th
+                      >{/each}</tr
+                  >
+                </thead>
+                <tbody>
+                  {#each VOWELS as row, hi (hi)}
+                    <tr>
+                      <th>{i18n.locale.startsWith('zh') ? HEIGHTS[hi].zh : HEIGHTS[hi].en}</th>
+                      {#each row as cell, bi (bi)}
+                        <td>
+                          {#if cell[0]}{@render symButton(cell[0], {
+                              s: cell[0],
+                              ...vowelName(hi, bi, false)
+                            })}{:else}<span class="ph"></span>{/if}
+                          {#if cell[1]}{@render symButton(cell[1], {
+                              s: cell[1],
+                              ...vowelName(hi, bi, true)
+                            })}{:else}<span class="ph"></span>{/if}
+                        </td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
             </div>
-            <p class="small muted">{t('chars.composeHint')}</p>
+            <p class="small muted">{t('chars.unrounded')} · {t('chars.rounded')}</p>
+            <h4>{t('chars.others')}</h4>
+            {@render grid(OTHER_VOWELS)}
+          {:else if chars.tab === 'diacritics'}
             <div class="grid labeled">
               {#each DIACRITICS as s (s.s)}
                 <div class="cell">
-                  <button class="sym" title={title(s.s, s)} onclick={() => appendMark(s.s)}
-                    >{show(s)}</button
-                  >
+                  {@render symButton(s.s, s)}
                   <span class="small muted">{i18n.locale.startsWith('zh') ? s.zh : s.en}</span>
                 </div>
               {/each}
-              {#each TONES.filter((x) => x.combining) as s (s.s)}
+            </div>
+          {:else if chars.tab === 'supra'}
+            <div class="grid labeled">
+              {#each SUPRASEGMENTALS as s (s.s)}
                 <div class="cell">
-                  <button class="sym" title={title(s.s, s)} onclick={() => appendMark(s.s)}
-                    >{show(s)}</button
+                  {@render symButton(s.s, s)}<span class="small muted"
+                    >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
                   >
-                  <span class="small muted">{i18n.locale.startsWith('zh') ? s.zh : s.en}</span>
                 </div>
               {/each}
-              <div class="cell">
-                <button class="sym" onclick={() => appendMark('ː')}>ː</button><span
-                  class="small muted">{i18n.locale.startsWith('zh') ? '长' : 'long'}</span
-                >
-              </div>
             </div>
-          </div>
-        {:else if tab === 'recent'}
-          {#if ui.prefs.recentSymbols.length === 0}
-            <p class="muted small">{t('chars.recentEmpty')}</p>
-          {:else}
-            <div class="grid">
-              {#each ui.prefs.recentSymbols as s (s)}{@render symButton(s, undefined)}{/each}
-            </div>
-          {/if}
-        {:else if tab === 'saved'}
-          {#if ui.prefs.savedSymbols.length === 0}
-            <p class="muted small">{t('chars.savedEmpty')}</p>
-          {:else}
-            <div class="grid">
-              {#each ui.prefs.savedSymbols as s (s)}
-                <span class="saved">
-                  {@render symButton(s, undefined)}
-                  <button class="rm" title={t('chars.removeSaved')} onclick={() => chars.unsave(s)}
-                    ><Trash2 size={11} /></button
+          {:else if chars.tab === 'tones'}
+            <div class="grid labeled">
+              {#each TONES as s (s.s)}
+                <div class="cell">
+                  {@render symButton(s.s, s)}<span class="small muted"
+                    >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
                   >
-                </span>
+                </div>
               {/each}
             </div>
-          {/if}
-        {:else if tab === 'project'}
-          {#if projectPhonemes.length === 0 && projectScripts.length === 0}
-            <p class="muted small">{t('chars.projectEmpty')}</p>
-          {:else}
-            {#if projectPhonemes.length}
-              <p class="small muted">{t('chars.projectPhonemes')}</p>
-              <div class="grid">
-                {#each projectPhonemes as p (p.id)}{@render symButton(p.symbol, undefined)}{/each}
-              </div>
-            {/if}
-            {#each projectScripts as sc (sc.id)}
-              <p class="small muted">{t('chars.projectScript')} · {sc.name}</p>
-              <div class="grid">
-                {#each sc.glyphs as g (g.id)}
-                  <button
-                    class="sym"
-                    style={fontFamilyCss(sc)}
-                    title={[g.value, g.name].filter(Boolean).join(' · ')}
-                    onmousedown={keepFocus}
-                    onclick={() => insert(g.char)}
-                    oncontextmenu={(e) => onContext(e, g.char)}>{g.char}</button
+          {:else if chars.tab === 'symbols'}
+            <div class="grid labeled">
+              {#each SYMBOLS as s (s.s)}
+                <div class="cell">
+                  {@render symButton(s.s, s)}<span class="small muted"
+                    >{i18n.locale.startsWith('zh') ? s.zh : s.en}</span
                   >
-                {/each}
+                </div>
+              {/each}
+            </div>
+          {:else if chars.tab === 'latin'}
+            {#each LATIN_EXTRA as g (g.en)}
+              <h4>{i18n.locale.startsWith('zh') ? g.zh : g.en}</h4>
+              <div class="grid">
+                {#each g.items as s, i (s + i)}{@render symButton(s, undefined)}{/each}
               </div>
             {/each}
+          {:else if chars.tab === 'compose'}
+            <div class="compose">
+              <label class="f">
+                <span>{t('chars.composeBase')}</span>
+                <input class="input data" bind:value={chars.compose} />
+              </label>
+              <div class="preview">
+                <span class="char-key"
+                  ><span class="glyph data">{composed || '◌'}</span>
+                  {#if composed}{@render star(composed)}{/if}</span
+                >
+                <div class="cps">
+                  <span class="small muted">{t('chars.codepoints')}</span>
+                  {#each Array.from(composed) as c, i (i)}
+                    <span class="cp small"
+                      ><span class="mono">{codepoints(c)[0]}</span>
+                      {symbolInfo(c)
+                        ? i18n.locale.startsWith('zh')
+                          ? symbolInfo(c)!.zh
+                          : symbolInfo(c)!.en
+                        : ''}</span
+                    >
+                  {/each}
+                </div>
+              </div>
+              <div class="row">
+                <button
+                  class="btn primary sm"
+                  disabled={!composed}
+                  onmousedown={keepFocus}
+                  onclick={insertComposed}><CornerDownLeft size={14} />{t('chars.insert')}</button
+                >
+                <button class="btn sm" disabled={!composed} onclick={copyComposed}
+                  ><Copy size={14} />{t('chars.copy')}</button
+                >
+                <button class="btn sm" disabled={!composed} onclick={() => chars.save(composed)}
+                  ><Star size={14} />{t('chars.saveCombo')}</button
+                >
+                <button class="btn ghost sm" onclick={() => (chars.compose = '')}
+                  >{t('chars.clear')}</button
+                >
+                <label class="row small muted grow" style="justify-content:flex-end"
+                  ><input type="checkbox" bind:checked={normalize} />{t('chars.normalize')}</label
+                >
+              </div>
+              <p class="small muted">{t('chars.composeHint')}</p>
+              <div class="grid labeled">
+                {#each DIACRITICS as s (s.s)}
+                  <div class="cell">
+                    {@render symButton(s.s, s, true)}
+                    <span class="small muted">{i18n.locale.startsWith('zh') ? s.zh : s.en}</span>
+                  </div>
+                {/each}
+                {#each TONES.filter((x) => x.combining) as s (s.s)}
+                  <div class="cell">
+                    {@render symButton(s.s, s, true)}
+                    <span class="small muted">{i18n.locale.startsWith('zh') ? s.zh : s.en}</span>
+                  </div>
+                {/each}
+                <div class="cell">
+                  {@render symButton('ː', undefined, true)}<span class="small muted"
+                    >{i18n.locale.startsWith('zh') ? '长' : 'long'}</span
+                  >
+                </div>
+              </div>
+            </div>
+          {:else if chars.tab === 'recent'}
+            {#if ui.prefs.recentSymbols.length === 0}
+              <p class="muted small">{t('chars.recentEmpty')}</p>
+            {:else}
+              <div class="grid">
+                {#each ui.prefs.recentSymbols as s (s)}{@render symButton(
+                    s,
+                    undefined,
+                    false,
+                    projectFont(s)
+                  )}{/each}
+              </div>
+            {/if}
+          {:else if chars.tab === 'saved'}
+            {#if ui.prefs.savedSymbols.length === 0}
+              <p class="muted small">{t('chars.savedEmpty')}</p>
+            {:else}
+              <div class="grid">
+                {#each ui.prefs.savedSymbols as s (s)}
+                  {@render symButton(s, undefined, false, projectFont(s))}
+                {/each}
+              </div>
+            {/if}
+          {:else if chars.tab === 'project'}
+            {#if projectPhonemes.length === 0 && projectScripts.length === 0}
+              <p class="muted small">{t('chars.projectEmpty')}</p>
+            {:else}
+              {#if projectPhonemes.length}
+                <p class="small muted">{t('chars.projectPhonemes')}</p>
+                <div class="grid">
+                  {#each projectPhonemes as p (p.id)}{@render symButton(p.symbol, undefined)}{/each}
+                </div>
+              {/if}
+              {#each projectScripts as sc (sc.id)}
+                <p class="small muted">{t('chars.projectScript')} · {sc.name}</p>
+                <div class="grid">
+                  {#each sc.glyphs as g (g.id)}
+                    {@render symButton(
+                      g.char,
+                      undefined,
+                      false,
+                      fontFamilyCss(sc),
+                      [g.value, g.name].filter(Boolean).join(' · ')
+                    )}
+                  {/each}
+                </div>
+              {/each}
+            {/if}
           {/if}
-        {/if}
-      </div>
+        </div>
+      {/key}
     {/if}
   </div>
 {/if}
@@ -489,9 +512,12 @@
   }
   .search {
     gap: 6px;
-    cursor: default;
+    cursor: text;
+    user-select: text;
   }
   .search .input {
+    min-inline-size: 0;
+    user-select: text;
     padding: 3px 8px;
   }
   .tabs {
@@ -646,26 +672,39 @@
     flex-direction: column;
     gap: 2px;
   }
-  .saved {
+  .char-key {
     position: relative;
-    display: inline-block;
+    display: inline-flex;
+    flex: none;
   }
-  .saved .rm {
+  .favorite {
     position: absolute;
-    top: -6px;
-    right: -6px;
-    width: 16px;
-    height: 16px;
-    border-radius: 50%;
-    border: 1px solid var(--border);
-    background: var(--bg-elev);
-    display: none;
+    inset-block-start: -1px;
+    inset-inline-end: -1px;
+    display: grid;
     place-items: center;
     padding: 0;
+    border: 0;
+    inline-size: 14px;
+    block-size: 14px;
+    border-radius: 4px;
+    color: var(--accent-text);
+    background: var(--bg-elev);
     cursor: pointer;
-    color: var(--danger);
+    opacity: 0;
+    pointer-events: none;
   }
-  .saved:hover .rm {
-    display: grid;
+  .char-key:hover .favorite,
+  .favorite:focus-visible {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .favorite:hover,
+  .favorite:focus-visible {
+    background: var(--accent-soft);
+    outline: 1px solid var(--accent);
+  }
+  .favorite.checked {
+    color: var(--accent-text);
   }
 </style>

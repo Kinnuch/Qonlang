@@ -1,4 +1,5 @@
 <script lang="ts">
+  import DefinitionKindPicker from './DefinitionKindPicker.svelte'
   import { ruleMsg } from '$lib/ui/engineText'
   import { onDestroy, tick, type Snippet } from 'svelte'
   import SoundFeatureFields from './SoundFeatureFields.svelte'
@@ -383,6 +384,7 @@
   let editingStress = $state<number | null>(null)
   let stressDraft = $state({ level: 'primary' as 'primary' | 'secondary', text: '', comment: '' })
   let editingFeature = $state<number | 'new' | null>(null)
+  let definitionButton = $state<HTMLButtonElement>()
   let choosingDefinition = $state(false)
   let featureDraft = $state({ sign: '+' as '+' | '-', name: '', members: '', comment: '' })
   let replayKey = $state(0)
@@ -941,12 +943,12 @@
       </h3>
       <button
         class="btn ghost sm"
+        bind:this={definitionButton}
         data-add-temporary-definition
-        disabled={projectState.readOnly ||
-          choosingDefinition ||
-          editingClass !== null ||
-          editingFeature !== null}
-        onclick={() => (choosingDefinition = true)}
+        aria-haspopup="dialog"
+        aria-expanded={choosingDefinition}
+        disabled={projectState.readOnly || editingClass !== null || editingFeature !== null}
+        onclick={() => (choosingDefinition = !choosingDefinition)}
         ><Plus size={14} />{t('soundDefinitionScope.addLocal')}</button
       >
     </div>
@@ -987,20 +989,14 @@
         </button>
       {/each}
     </div>
-    {#if choosingDefinition}
-      <div class="mini-form card row wrap" data-temporary-definition-kind>
-        <span>{t('soundDefinitionScope.chooseKind')}</span>
-        <button class="btn" data-definition-class onclick={() => openClass('new')}
-          >{t('soundDefinitionScope.classKind')}</button
-        >
-        <button class="btn" data-definition-feature onclick={addFeature}
-          >{t('soundDefinitionScope.featureKind')}</button
-        >
-        <span class="grow"></span><button
-          class="btn ghost"
-          onclick={() => (choosingDefinition = false)}>{t('common.cancel')}</button
-        >
-      </div>
+    {#if choosingDefinition && definitionButton && !projectState.readOnly}
+      <DefinitionKindPicker
+        temporary
+        anchor={definitionButton}
+        onclass={() => openClass('new')}
+        onfeature={addFeature}
+        onclose={() => (choosingDefinition = false)}
+      />
     {/if}
     {#if editingFeature !== null}{@render featureForm(editingFeature)}{/if}
     {#if editingClass !== null}

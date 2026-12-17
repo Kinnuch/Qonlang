@@ -39,7 +39,13 @@
     OTHER_VOWELS,
     symbolInfo
   } from '$lib/ipa/data'
-  import { inferFeatures } from '$lib/ipa/features'
+  import { inferFeatures, reinferFeatures } from '$lib/ipa/features'
+  import {
+    groupOf,
+    inventoryGroups,
+    moveInventoryPhoneme,
+    type InventoryGroup
+  } from '$lib/core/phonemeInventory'
   import { consonantCellPossible, emptyConsonantSymbol, consonantName } from '$lib/ipa/data'
   import {
     analyzeWord,
@@ -87,6 +93,7 @@
   } from '$lib/core/phonemeSpelling'
   import Portal from '$lib/ui/Portal.svelte'
   import RuleList from '$lib/ui/RuleList.svelte'
+  import DefinitionKindPicker from '$lib/ui/DefinitionKindPicker.svelte'
   import SoundFeatureFields from '$lib/ui/SoundFeatureFields.svelte'
   import { soundFeatureMembers, validSoundFeatureName } from '$lib/core/soundFeatures'
   import RuleEditor from '$lib/ui/RuleEditor.svelte'
@@ -115,7 +122,7 @@
   import GuideLink from '$lib/ui/GuideLink.svelte'
   import HelpDot from '$lib/ui/HelpDot.svelte'
   import { sortable } from '$lib/ui/sortable.svelte'
-  import { moveById, moveItem } from '$lib/core/move'
+  import { moveItem } from '$lib/core/move'
 
   let { inspectorTitle = $bindable('') }: { inspectorTitle?: string } = $props()
 
@@ -215,9 +222,81 @@
   const dimensions = $derived([
     ...new Set(lang?.phonemes.flatMap((p) => Object.keys(p.features)) ?? [])
   ])
-  const groupOf = (p: Phoneme): 'consonant' | 'vowel' | 'other' => {
-    const type = phonemeFeatures(p).type
-    return type === 'consonant' ? 'consonant' : type === 'vowel' ? 'vowel' : 'other'
+  // 拖放只认在本语言音位表中发起的操作。外部文本和其它窗口的拖动不会改动音位。
+  const phonemeMime = 'application/x-qonlang-phoneme'
+  let movingPhoneme = $state.raw<{ owner: Language; source: Phoneme } | null>(null)
+  let hoveringGroup = $state<InventoryGroup | null>(null)
+  let hoveringPhoneme = $state<Id | null>(null)
+  function clearPhonemeDrag(): void {
+    movingPhoneme = null
+    hoveringGroup = null
+    hoveringPhoneme = null
+  }
+  $effect(() => {
+    if (
+      movingPhoneme &&
+      (projectState.readOnly || tab !== 'phonemes' || movingPhoneme.owner !== lang)
+    )
+      clearPhonemeDrag()
+  })
+  function movePhoneme(p: Phoneme, g: InventoryGroup, onto?: string): void {
+    if (projectState.readOnly || !lang || !lang.phonemes.includes(p)) return
+    const owner = lang
+    projectState.transaction(() => {
+      if (moveInventoryPhoneme(owner, p.id, g, onto)) {
+        selectedPhoneme = p.id
+        touch()
+      }
+    })
+  }
+  function startPhonemeDrag(e: DragEvent, p: Phoneme): void {
+    if (!lang || projectState.readOnly || !e.dataTransfer) {
+      e.preventDefault()
+      return
+    }
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData(phonemeMime, p.id)
+    movingPhoneme = { owner: lang, source: p }
+  }
+  function overPhonemeGroup(e: DragEvent, g: InventoryGroup): void {
+    const drag = movingPhoneme
+    if (
+      !drag ||
+      drag.owner !== lang ||
+      projectState.readOnly ||
+      !e.dataTransfer?.types.includes(phonemeMime)
+    )
+      return
+    const id =
+      e.target instanceof Element
+        ? e.target.closest<HTMLElement>('[data-inventory-id]')?.dataset.inventoryId
+        : undefined
+    if (groupOf(drag.source) === g && (!id || id === drag.source.id)) {
+      hoveringGroup = null
+      hoveringPhoneme = null
+      return
+    }
+    e.preventDefault()
+    e.dataTransfer.dropEffect = 'move'
+    hoveringGroup = g
+    hoveringPhoneme = id ?? null
+  }
+  function dropPhoneme(e: DragEvent, g: InventoryGroup): void {
+    const drag = movingPhoneme
+    clearPhonemeDrag()
+    if (
+      !drag ||
+      drag.owner !== lang ||
+      projectState.readOnly ||
+      e.dataTransfer?.getData(phonemeMime) !== drag.source.id
+    )
+      return
+    e.preventDefault()
+    const id =
+      e.target instanceof Element
+        ? e.target.closest<HTMLElement>('[data-inventory-id]')?.dataset.inventoryId
+        : undefined
+    movePhoneme(drag.source, g, id)
   }
   // 造词的音节范围默认取自语言设置
   $effect(() => {
@@ -253,7 +332,7 @@
     return result
   })
   function addPhoneme(symbol: string, features?: Record<string, string>): Phoneme | null {
-    if (!lang || !symbol.trim()) return null
+    if (!lang || projectState.readOnly || !symbol.trim()) return null
     const s = symbol.trim()
     if (inventory.has(canonicalG(s)))
       return (
@@ -342,6 +421,7 @@
     })
   }
   function addManual(): void {
+    if (projectState.readOnly) return
     const p = addPhoneme(manualSymbol)
     if (p) selectedPhoneme = p.id
     manualSymbol = ''
@@ -379,6 +459,7 @@
     language: Id
   } | null>(null)
   let classEditorProject: typeof projectState.project = null
+  let definitionButton = $state<HTMLButtonElement>()
   let definitionChoice = $state(false)
   let featureEditor = $state<{
     value: SoundFeature
@@ -1301,37 +1382,75 @@
           </h3>
           <input
             class="input data manual"
+            data-phoneme-manual
             placeholder={t('phonology.manualAdd')}
             bind:value={manualSymbol}
             onkeydown={(e) => e.key === 'Enter' && addManual()}
           />
-          <button class="btn sm" onclick={addManual}><Plus size={14} />{t('common.add')}</button>
+          <button
+            class="btn sm"
+            data-add-phoneme
+            disabled={projectState.readOnly}
+            onclick={addManual}><Plus size={14} />{t('common.add')}</button
+          >
         </div>
         {#if lang.phonemes.length === 0}
           <p class="small muted">{t('phonology.inventoryEmpty')}</p>
         {:else}
-          {#each ['consonant', 'vowel', 'other'] as g (g)}
+          {#each inventoryGroups as g (g)}
             {@const ps = lang.phonemes.filter((p) => groupOf(p) === g && phonemeHit(p))}
-            {#if ps.length}
-              <div class="inv-row">
+            {#if ps.length || (!projectState.readOnly && (movingPhoneme || (!ui.search && g !== 'other' && lang.phonemes.some((p) => groupOf(p) === 'other'))))}
+              <div
+                class="inv-row"
+                class:accepting={movingPhoneme && groupOf(movingPhoneme.source) !== g}
+                class:landing={hoveringGroup === g}
+                data-phoneme-group={g}
+                role="group"
+                aria-label={t(`phonology.group.${g}`)}
+                ondragover={(e) => overPhonemeGroup(e, g)}
+                ondragleave={(e) => {
+                  if (
+                    hoveringGroup === g &&
+                    (!(e.relatedTarget instanceof Node) ||
+                      !e.currentTarget.contains(e.relatedTarget))
+                  ) {
+                    hoveringGroup = null
+                    hoveringPhoneme = null
+                  }
+                }}
+                ondrop={(e) => dropPhoneme(e, g)}
+              >
                 <span class="small muted lbl">{t(`phonology.group.${g}`)}</span>
                 <div class="chips">
-                  {#each ps as p, pi (p.id)}
+                  {#each ps as p (p.id)}
                     <button
                       class="chip data"
                       class:active={selectedPhoneme === p.id}
+                      data-inventory-id={p.id}
+                      data-sort-over={hoveringPhoneme === p.id ? 'true' : undefined}
+                      data-sort-dragging={movingPhoneme?.source.id === p.id ? 'true' : undefined}
+                      draggable={!projectState.readOnly}
+                      ondragstart={(e) => startPhonemeDrag(e, p)}
+                      ondragend={clearPhonemeDrag}
                       use:deletable={{
                         selected: selectedPhoneme === p.id,
                         select: () => {
                           selectedPhoneme = p.id
                         },
+                        actions: inventoryGroups
+                          .filter((other) => other !== g)
+                          .map((other) => ({
+                            label: t('phonology.movePhoneme', {
+                              group: t(`phonology.group.${other}`)
+                            }),
+                            run: () => movePhoneme(p, other)
+                          })),
                         remove: () => removePhoneme(p)
                       }}
-                      {...sortable(`phonemes-${g}`, pi, (from, to) => {
-                        if (lang && moveById(lang.phonemes, ps[from].id, ps[to].id)) touch()
-                      })}
                       onclick={() => (selectedPhoneme = p.id)}>{p.symbol}</button
                     >
+                  {:else}
+                    <span class="empty-target small muted">{t('phonology.dropPhoneme')}</span>
                   {/each}
                 </div>
               </div>
@@ -1415,7 +1534,7 @@
     </div>
   {:else if tab === 'classes'}
     <div class="scroll" data-tour="phonology-classes">
-      <div class="row">
+      <div class="row definition-heading">
         <strong>{t('soundDefinitionScope.globalHeading')}</strong><HelpDot
           tip={t('soundDefinitionScope.globalHint')}
         /><span class="grow"></span>
@@ -1426,25 +1545,23 @@
         >
         <button
           class="btn primary sm"
+          bind:this={definitionButton}
           data-add-phonology-class
-          disabled={projectState.readOnly || definitionEditing}
-          onclick={() => (definitionChoice = true)}
+          aria-haspopup="dialog"
+          aria-expanded={definitionChoice}
+          disabled={projectState.readOnly || !!classEditor || !!featureEditor}
+          onclick={() => (definitionChoice = !definitionChoice)}
           ><Plus size={14} />{t('soundDefinitionScope.addDefinition')}</button
         >
       </div>
-      {#if definitionChoice}<div class="card row wrap" data-definition-kind-choice>
-          <span>{t('soundDefinitionScope.chooseKind')}</span>
-          <button class="btn" data-definition-class onclick={() => editClass()}
-            >{t('soundDefinitionScope.classKind')}</button
-          >
-          <button class="btn" data-definition-feature onclick={() => editFeature()}
-            >{t('soundDefinitionScope.featureKind')}</button
-          >
-          <span class="grow"></span><button
-            class="btn ghost"
-            onclick={() => (definitionChoice = false)}>{t('common.cancel')}</button
-          >
-        </div>{/if}
+      {#if definitionChoice && definitionButton}
+        <DefinitionKindPicker
+          anchor={definitionButton}
+          onclass={() => editClass()}
+          onfeature={() => editFeature()}
+          onclose={() => (definitionChoice = false)}
+        />
+      {/if}
       {#if classEditor?.isNew}{@render classForm()}{/if}
       {#if featureEditor?.isNew}{@render globalFeatureForm()}{/if}
       {#each lang.classes.filter((c) => classHit(c) || classEditor?.value.id === c.id) as c (c.id)}
@@ -2381,7 +2498,7 @@
       <span class="small muted">{t('phonology.features')}</span>
       {#each Object.keys(p.features) as k (k)}
         <div class="row kv">
-          <span class="dim small">{k}</span>
+          <span class="dim small" data-phoneme-feature={k}>{k}</span>
           <input class="input" list={`dl-${k}`} bind:value={p.features[k]} oninput={touch} />
           <datalist id={`dl-${k}`}
             >{#each valuesFor(k) as v (v)}<option value={v}></option>{/each}</datalist
@@ -2411,9 +2528,14 @@
       </div>
       <button
         class="btn ghost sm self-start"
+        data-infer-phoneme
+        disabled={projectState.readOnly}
         onclick={() => {
-          p.features = inferFeatures(p.symbol)
-          touch()
+          if (projectState.readOnly) return
+          projectState.transaction(() => {
+            p.features = reinferFeatures(p.symbol, p.features)
+            touch()
+          })
         }}><Wand2 size={14} />{t('phonology.inferFeatures')}</button
       >
     </div>
@@ -2639,6 +2761,36 @@
     display: flex;
     gap: 10px;
     align-items: flex-start;
+    border-radius: var(--radius-sm);
+    padding: 4px 6px;
+    margin-block: -3px;
+    min-block-size: 36px;
+    flex-wrap: nowrap;
+  }
+  .inv-row .chips {
+    min-inline-size: 0;
+    flex: 1;
+    align-self: stretch;
+  }
+  .inv-row .chip[draggable='true'] {
+    cursor: grab;
+  }
+  .inv-row.accepting,
+  .inv-row:has(.empty-target) {
+    outline: 1px dashed var(--border-strong);
+    outline-offset: -1px;
+  }
+  .inv-row.landing {
+    outline: 1px solid var(--accent);
+    outline-offset: -1px;
+    background: var(--accent-soft);
+  }
+  .inv-row.landing .lbl,
+  .inv-row.landing .empty-target {
+    color: var(--accent-text);
+  }
+  .empty-target {
+    padding-block: 4px;
   }
   .lbl {
     width: 60px;
@@ -2759,6 +2911,14 @@
   .wrap {
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .definition-heading {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  .definition-heading .btn {
+    white-space: normal;
+    text-align: start;
   }
   .cls {
     padding: 8px 12px;

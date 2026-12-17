@@ -23,7 +23,7 @@ export function applySkin(skin: Skin, theme: 'light' | 'dark'): void {
   for (const [k, v] of Object.entries(vars ?? {})) if (v) st.setProperty(k, v)
   for (const [slot, name] of Object.entries(FONT_VARS) as [keyof Skin['fonts'], string][]) {
     const v = skin.fonts?.[slot]
-    if (v && v.trim()) st.setProperty(name, v)
+    if (v && v.trim()) st.setProperty(name, `var(--font-modifier-capitals), ${v}`)
   }
   const bold = corpusBoldSettings(skin.corpusBold)
   const custom = bold.enabled && bold.mode === 'custom' && bold.font
