@@ -209,6 +209,9 @@
     ui.search.trim() ? matchingDocs : matchingDocs.filter((d) => folderOf(d) === folderId)
   )
   const selected = $derived(project.docs.find((d) => d.id === selectedId) ?? null)
+  let toolbarWidth = $state(1000)
+  const compactTools = $derived(!!selected && toolbarWidth < 820)
+  const iconModes = $derived(toolbarWidth < 630)
   let recentDocs = $state.raw<Id[]>(Array.isArray(memo.recentDocs) ? memo.recentDocs : [])
   $effect(() => {
     const id = selected?.id
@@ -1131,7 +1134,12 @@
 </script>
 
 <div class="page">
-  <div class="page-head row">
+  <div
+    class="page-head row file-toolbar"
+    bind:clientWidth={toolbarWidth}
+    class:compact={compactTools}
+    data-document-toolbar-row
+  >
     <h1>{t('docs.title')}</h1>
     <GuideLink section="docs" />
     <span class="grow"></span>
@@ -1139,27 +1147,44 @@
       <div class="seg" data-doc-modes>
         <button
           data-doc-mode="visual"
+          aria-label={t('docs.visualEditor')}
+          title={iconModes ? t('docs.visualEditor') : undefined}
           class:active={editorMode === 'visual'}
           aria-pressed={editorMode === 'visual'}
           onclick={() => editMode('visual')}
-          ><TextCursorInput size={14} />{t('docs.visualEditor')}</button
+          ><TextCursorInput size={14} />{#if !iconModes}{t('docs.visualEditor')}{/if}</button
         >
         <button
           data-doc-mode="source"
+          aria-label={t('docs.sourceEditor')}
+          title={iconModes ? t('docs.sourceEditor') : undefined}
           class:active={editorMode === 'source'}
           aria-pressed={editorMode === 'source'}
-          onclick={() => editMode('source')}><CodeXml size={14} />{t('docs.sourceEditor')}</button
+          onclick={() => editMode('source')}
+          ><CodeXml size={14} />{#if !iconModes}{t('docs.sourceEditor')}{/if}</button
         >
       </div>
       <div class="seg" data-tour="docs-views">
-        <button class:active={view === 'edit'} onclick={() => changeMode('edit')}
-          ><Pencil size={14} />{t('docs.edit')}</button
+        <button
+          class:active={view === 'edit'}
+          aria-label={t('docs.edit')}
+          title={iconModes ? t('docs.edit') : undefined}
+          onclick={() => changeMode('edit')}
+          ><Pencil size={14} />{#if !iconModes}{t('docs.edit')}{/if}</button
         >
-        <button class:active={view === 'split'} onclick={() => changeMode('split')}
-          ><Columns2 size={14} />{t('docs.split')}</button
+        <button
+          class:active={view === 'split'}
+          aria-label={t('docs.split')}
+          title={iconModes ? t('docs.split') : undefined}
+          onclick={() => changeMode('split')}
+          ><Columns2 size={14} />{#if !iconModes}{t('docs.split')}{/if}</button
         >
-        <button class:active={view === 'preview'} onclick={() => changeMode('preview')}
-          ><Eye size={14} />{t('docs.preview')}</button
+        <button
+          class:active={view === 'preview'}
+          aria-label={t('docs.preview')}
+          title={iconModes ? t('docs.preview') : undefined}
+          onclick={() => changeMode('preview')}
+          ><Eye size={14} />{#if !iconModes}{t('docs.preview')}{/if}</button
         >
       </div>
     {/if}
@@ -1172,17 +1197,25 @@
       bind:this={fileInput}
       onchange={(e) => void importFiles(e.currentTarget)}
     />
-    <button
-      class="btn"
-      data-doc-import
-      disabled={projectState.readOnly || reading}
-      onclick={() => fileInput.click()}
-    >
-      <Download size={15} />{t('docs.importPages')}
-    </button>
-    <button class="btn primary" data-tour="docs-add" disabled={projectState.readOnly} onclick={add}
-      ><Plus size={16} />{t('docs.add')}</button
-    >
+    <div class="row file-actions">
+      <button
+        class="btn"
+        class:icon={compactTools}
+        title={compactTools ? t('docs.importPages') : undefined}
+        aria-label={t('docs.importPages')}
+        data-doc-import
+        disabled={projectState.readOnly || reading}
+        onclick={() => fileInput.click()}
+      >
+        <Download size={15} />{#if !compactTools}{t('docs.importPages')}{/if}
+      </button>
+      <button
+        class="btn primary"
+        data-tour="docs-add"
+        disabled={projectState.readOnly}
+        onclick={add}><Plus size={16} />{t('docs.add')}</button
+      >
+    </div>
   </div>
   <ProjectDirectory
     kind="doc"
@@ -1288,6 +1321,7 @@
       {@const d = selected}
       <div
         class="editor"
+        data-directory-open-target="doc"
         class:split={view === 'split'}
         use:documentScripts={{
           project,
@@ -1413,7 +1447,7 @@
         {/if}
       </div>
     {:else}
-      <div class="grow center muted">{t('docs.select')}</div>
+      <div class="grow center muted" data-directory-open-target="doc">{t('docs.select')}</div>
     {/if}
   </div>
 </div>

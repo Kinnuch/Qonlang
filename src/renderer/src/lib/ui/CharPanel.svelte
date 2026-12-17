@@ -2,6 +2,7 @@
   /**
    * 全局字符面板：浮在所有页面之上，点符号插到最后聚焦的输入框光标处。
    */
+  import { featureLabel } from '$lib/ipa/featureLabels'
   import { chars, CHARACTER_TABS } from '$lib/state/chars.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { projectState } from '$lib/state/project.svelte'
@@ -247,15 +248,17 @@
               <table class="chart">
                 <thead>
                   <tr
-                    ><th></th>{#each PLACES as p (p.en)}<th
-                        >{i18n.locale.startsWith('zh') ? p.zh : p.en}</th
+                    ><th></th>{#each PLACES as p (p.en)}<th scope="col" title={p.en}
+                        >{featureLabel('place', p.en)}</th
                       >{/each}</tr
                   >
                 </thead>
                 <tbody>
                   {#each PULMONIC as row, mi (mi)}
                     <tr>
-                      <th>{i18n.locale.startsWith('zh') ? MANNERS[mi].zh : MANNERS[mi].en}</th>
+                      <th scope="row" title={MANNERS[mi].en}
+                        >{featureLabel('manner', MANNERS[mi].en)}</th
+                      >
                       {#each row as cell, pi (pi)}
                         <td>
                           {#if cell[0]}{@render symButton(cell[0], {
@@ -277,7 +280,7 @@
             {@render grid(OTHER_PULMONIC)}
           {:else if chars.tab === 'nonPulmonic'}
             {#each NON_PULMONIC as g (g.en)}
-              <h4>{i18n.locale.startsWith('zh') ? g.zh : g.en}</h4>
+              <h4 title={g.en}>{featureLabel('manner', g.en.toLowerCase())}</h4>
               {@render grid(g.items)}
             {/each}
           {:else if chars.tab === 'vowels'}
@@ -285,15 +288,17 @@
               <table class="chart">
                 <thead>
                   <tr
-                    ><th></th>{#each BACKNESS as b (b.en)}<th
-                        >{i18n.locale.startsWith('zh') ? b.zh : b.en}</th
+                    ><th></th>{#each BACKNESS as b (b.en)}<th scope="col" title={b.en}
+                        >{featureLabel('backness', b.en)}</th
                       >{/each}</tr
                   >
                 </thead>
                 <tbody>
                   {#each VOWELS as row, hi (hi)}
                     <tr>
-                      <th>{i18n.locale.startsWith('zh') ? HEIGHTS[hi].zh : HEIGHTS[hi].en}</th>
+                      <th scope="row" title={HEIGHTS[hi].en}
+                        >{featureLabel('height', HEIGHTS[hi].en)}</th
+                      >
                       {#each row as cell, bi (bi)}
                         <td>
                           {#if cell[0]}{@render symButton(cell[0], {

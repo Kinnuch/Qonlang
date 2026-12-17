@@ -85,6 +85,8 @@
     sampleSourceKey = '',
     sampleRunOptions = {},
     mappingTitle = '',
+    mappingHint = '',
+    mappingActions,
     mappingContent
   }: {
     text?: string
@@ -104,6 +106,8 @@
     sampleSource?: ExampleWordSource
     sampleSourceKey?: string
     mappingTitle?: string
+    mappingHint?: string
+    mappingActions?: Snippet
     mappingContent?: Snippet
     sampleRunOptions?: RunOptions
   } = $props()
@@ -1238,7 +1242,10 @@
                 <GripVertical size={15} />
               </span>
               <strong>{mappingTitle}</strong><code>{item.block.directive}</code>
-              <HelpDot tip={t('phonology.mappingOrderHint')} /><span class="grow"></span>
+              <HelpDot
+                tip={[mappingHint, t('phonology.mappingOrderHint')].filter(Boolean).join('\n')}
+              /><span class="grow"></span>
+              {@render mappingActions?.()}
               <button
                 class="btn ghost icon sm"
                 title={t('soundChanges.moveUp')}
@@ -1804,6 +1811,10 @@
     display: inline-flex;
     cursor: grab;
     color: var(--text-3);
+  }
+  .mapping-head {
+    flex-wrap: wrap;
+    row-gap: 6px;
   }
   .mapping-head code {
     color: var(--accent);

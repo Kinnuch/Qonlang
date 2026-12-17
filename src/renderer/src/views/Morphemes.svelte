@@ -79,6 +79,9 @@
   const sameLang = memo.lang === projectState.currentLanguageId
   let selectedId = $state<Id | null>(sameLang ? (memo.selectedId ?? null) : null)
   let multiIds = $state<Id[]>([])
+  let toolbarWidth = $state(1000)
+  const compactTools = $derived(toolbarWidth < 820)
+  const iconModes = $derived(toolbarWidth < 580)
   onDestroy(() => {
     if (multiIds.length > 1) ui.clearViewSelection('morphemes')
   })
@@ -523,7 +526,12 @@
 {/snippet}
 
 <div class="page">
-  <div class="page-head row">
+  <div
+    class="page-head row file-toolbar"
+    bind:clientWidth={toolbarWidth}
+    class:compact={compactTools}
+    data-morpheme-toolbar
+  >
     <h1>{t('morphemes.title')}</h1>
     <GuideLink section="morphemes" />
     <span class="badge">{t('morphemes.count', { n: list.length })}</span>
@@ -539,24 +547,41 @@
       <button
         class:active={!editMode}
         title={t('lexicon.modeView')}
-        onclick={() => (editMode = false)}><Eye size={14} />{t('lexicon.modeView')}</button
+        aria-label={t('lexicon.modeView')}
+        onclick={() => (editMode = false)}
+        ><Eye size={14} />{#if !iconModes}{t('lexicon.modeView')}{/if}</button
       >
       <button
         class:active={editMode}
         title={t('lexicon.modeEdit')}
-        onclick={() => (editMode = true)}><Pencil size={14} />{t('lexicon.modeEdit')}</button
+        aria-label={t('lexicon.modeEdit')}
+        onclick={() => (editMode = true)}
+        ><Pencil size={14} />{#if !iconModes}{t('lexicon.modeEdit')}{/if}</button
       >
     </div>
-    <span class="grow"></span>
-    <Menu label={t('lexicon.import')} icon={Download} tour="morphemes-io">
-      <button onclick={() => (mode = 'csv')}>{t('lexicon.importCsv')}</button>
-    </Menu>
-    <Menu label={t('common.export')} icon={Upload} tour="morphemes-io">
-      <button onclick={exportCsv}>{t('lexicon.exportMorphemesCsv')}</button>
-    </Menu>
-    <button class="btn primary" data-tour="morphemes-add" onclick={() => add()}
-      ><Plus size={16} />{t('morphemes.add')}</button
-    >
+    <div class="row file-actions">
+      <Menu
+        label={t('lexicon.import')}
+        icon={Download}
+        tour="morphemes-io"
+        floating
+        iconOnly={compactTools}
+      >
+        <button onclick={() => (mode = 'csv')}>{t('lexicon.importCsv')}</button>
+      </Menu>
+      <Menu
+        label={t('common.export')}
+        icon={Upload}
+        tour="morphemes-io"
+        floating
+        iconOnly={compactTools}
+      >
+        <button onclick={exportCsv}>{t('lexicon.exportMorphemesCsv')}</button>
+      </Menu>
+      <button class="btn primary" data-tour="morphemes-add" onclick={() => add()}
+        ><Plus size={16} />{t('morphemes.add')}</button
+      >
+    </div>
   </div>
   <Hint id="morphemes" text={t('morphemes.hint')} />
   <RecordClipboardTools
@@ -933,9 +958,20 @@
       <LocalizedInput bind:value={m.meaning} onchange={() => projectState.touch()} />
     </div>
     <div class="field">
-      <span class="small muted">{t('morphemes.allomorphs')}</span><HelpDot
-        tip={t('morphemes.environmentHint')}
-      />
+      <div class="row allomorph-head">
+        <span class="small muted"
+          >{t('morphemes.allomorphs')}<HelpDot tip={t('morphemes.environmentHint')} /></span
+        >
+        <button
+          class="btn ghost sm"
+          disabled={projectState.readOnly}
+          data-add-allomorph
+          onclick={() => {
+            m.allomorphs.push({ form: '', environment: '' })
+            projectState.touch()
+          }}><Plus size={14} />{t('morphemes.addAllomorph')}</button
+        >
+      </div>
       {#each m.allomorphs as a, i (i)}
         <div class="row allo">
           <input
@@ -1030,13 +1066,6 @@
           </div>
         {/if}
       {/each}
-      <button
-        class="btn ghost sm self-start"
-        onclick={() => {
-          m.allomorphs.push({ form: '', environment: '' })
-          projectState.touch()
-        }}><Plus size={14} />{t('morphemes.addAllomorph')}</button
-      >
     </div>
     {#if project.categories.length}
       <div class="field">
@@ -1301,8 +1330,23 @@
     padding-top: 3px;
     padding-bottom: 3px;
   }
-  .self-start {
-    align-self: flex-start;
+  .allomorph-head {
+    justify-content: space-between;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .allomorph-head > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .allomorph-head .btn {
+    margin-inline-start: auto;
+    white-space: normal;
+    text-align: end;
+  }
+  .allomorph-head .btn :global(svg) {
+    flex: none;
   }
   .chips {
     display: flex;

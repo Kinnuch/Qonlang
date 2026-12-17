@@ -1259,6 +1259,7 @@
     }
   }
   .form {
+    margin-block-end: 16px;
     padding: 20px;
     max-width: 520px;
   }

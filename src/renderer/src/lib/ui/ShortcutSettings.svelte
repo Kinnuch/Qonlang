@@ -1,17 +1,15 @@
 <script lang="ts">
-  import { onDestroy, tick } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import SettingItem from './SettingItem.svelte'
+  import { settingsLayout } from './settingsLayout'
   import { Keyboard, Plus, X, RotateCcw } from '@lucide/svelte'
   import { ui } from '$lib/state/ui.svelte'
   import { t } from '$lib/i18n/index.svelte'
   import { platform } from '$lib/platform'
-  import {
-    actionLabel,
-    setShortcutCapture,
-    shortcutBindings,
-    shortcutMac
-  } from '$lib/state/shortcuts.svelte'
+  import { actionLabel, setShortcutCapture, shortcutMac } from '$lib/state/shortcuts.svelte'
   import {
     SHORTCUT_ACTIONS,
+    shortcutBindings as bindings,
     eventShortcut,
     formatShortcut,
     normalizeShortcuts,
@@ -25,8 +23,15 @@
   } from '../../../../shared/shortcuts'
   import HelpDot from './HelpDot.svelte'
 
-  let query = $state(''),
-    scope = $state(''),
+  const layout = settingsLayout()
+  const statuses = ['all', 'assigned', 'custom', 'unassigned'] as const
+  type Status = (typeof statuses)[number]
+  const memo = ui.memo<{ shortcutQuery: string; shortcutScope: string; shortcutStatus: Status }>(
+    'settings'
+  )
+  let query = $state(layout.compact ? '' : (memo.shortcutQuery ?? '')),
+    scope = $state(layout.compact ? '' : (memo.shortcutScope ?? '')),
+    status = $state<Status>(layout.compact ? 'all' : (memo.shortcutStatus ?? 'all')),
     editing = $state<{ id: ShortcutAction; index: number | null } | null>(null),
     draft = $state(''),
     error = $state(''),
@@ -41,8 +46,25 @@
     'docs'
   ]
   const config = $derived(normalizeShortcuts(ui.prefs.shortcuts, shortcutMac()))
-  const statuses = ['all', 'assigned', 'custom', 'unassigned'] as const
-  let status = $state<(typeof statuses)[number]>('all')
+  const initial = untrack(() => config)
+  const shortcutBindings = (id: ShortcutAction): readonly string[] => bindings(id, config)
+  const formatKeys = (keys: readonly string[]): string =>
+    keys.map((key) => formatShortcut(key, shortcutMac())).join(' / ')
+  const scopeName = (action: (typeof SHORTCUT_ACTIONS)[number]): string =>
+    t(`shortcuts.scopes.${action.scope}`) +
+    (action.id === 'undo' || action.id === 'redo' ? ' / ' + t('shortcuts.scopes.glyph') : '')
+  const words = $derived(query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean))
+  $effect(() => {
+    if (!layout.compact)
+      Object.assign(memo, { shortcutQuery: query, shortcutScope: scope, shortcutStatus: status })
+  })
+  // 录制时只更新拟采用的按键，避免未保存的草稿改变筛选结果。
+  function proposal(id: ShortcutAction, keys: readonly string[]): string {
+    if (editing?.id !== id || !draft) return formatKeys(keys)
+    const next = [...keys]
+    next[editing.index ?? keys.length] = draft
+    return formatKeys(next)
+  }
   const filtered = $derived(
     SHORTCUT_ACTIONS.filter((action) => {
       const assigned = (config[action.id] ?? action.keys).length > 0
@@ -55,19 +77,28 @@
         !(scope === 'glyph' && (action.id === 'undo' || action.id === 'redo'))
       )
         return false
-      const words = (query || ui.search).toLocaleLowerCase().trim().split(/\s+/).filter(Boolean)
+      if (!words.length) return true
       const text = [
         actionLabel(action.id),
-        t(`shortcuts.scopes.${action.scope}`),
-        shortcutBindings(action.id)
-          .map((key) => formatShortcut(key, shortcutMac()))
-          .join(' ')
+        scopeName(action),
+        formatKeys(shortcutBindings(action.id))
       ]
         .join(' ')
         .toLocaleLowerCase()
       return words.every((word) => text.includes(word))
     })
   )
+  // 换项、筛选、收起检视器时结束录制，避免下一次按键落到已经隐藏的输入框。
+  $effect(() => {
+    if (!editing) return
+    const id = editing.id
+    if (
+      !filtered.some((a) => a.id === id) ||
+      (!layout.compact &&
+        (layout.selected !== 'shortcut-' + id || !ui.inspectorOpen || ui.syntaxOpen))
+    )
+      cancel()
+  })
   onDestroy(() => setShortcutCapture(false))
   function cancel(): void {
     editing = null
@@ -175,18 +206,22 @@
   }
 </script>
 
+{#snippet resetButton()}
+  <button
+    type="button"
+    class="btn ghost sm"
+    data-shortcut-restore-all
+    disabled={saving}
+    onclick={restoreAll}><RotateCcw size={14} />{t('shortcuts.restoreAll')}</button
+  >
+{/snippet}
+
 <section class="card shortcut-settings" data-shortcut-settings>
   <div class="row heading">
     <h3 class="grow">
       <Keyboard size={16} />{t('shortcuts.title')}<HelpDot tip={t('shortcuts.hint')} />
     </h3>
-    <button
-      type="button"
-      class="btn ghost sm"
-      data-shortcut-restore-all
-      disabled={saving}
-      onclick={restoreAll}><RotateCcw size={14} />{t('shortcuts.restoreAll')}</button
-    >
+    {#if layout.compact}{@render resetButton()}{/if}
   </div>
   <div class="row filters">
     <input
@@ -220,98 +255,152 @@
     {/each}
   </div>
   {#if error}<p class="small warn" role="status">{error}</p>{/if}
-  <div class="shortcut-rows">
+  <div class="shortcut-rows" class:settings-grid={!layout.compact}>
     {#each filtered as action (action.id)}
       {@const keys = shortcutBindings(action.id)}
       {@const unavailable = 'desktop' in action && action.desktop && platform.kind !== 'electron'}
-      <div class="shortcut-row" data-shortcut-action={action.id}>
-        <div class="label">
-          <strong>{actionLabel(action.id)}</strong><span class="small muted"
-            >{t(
-              `shortcuts.scopes.${action.scope}`
-            )}{#if action.id === 'undo' || action.id === 'redo'}
-              / {t('shortcuts.scopes.glyph')}{/if}</span
-          >{#if unavailable}<span class="small muted">{t('shortcuts.desktopOnly')}</span>{/if}
-        </div>
-        <div class="bindings">
-          {#each keys as key, index (index)}<span
-              class="key"
-              class:conflicting={shortcutConflicts(action.id, key, config, shortcutMac()).length >
-                0}
-            >
-              <button
-                type="button"
-                class="key-label"
-                data-shortcut-change={index}
-                title={t('shortcuts.change')}
-                disabled={saving || unavailable}
-                onclick={() => start(action.id, index)}
-                ><kbd>{formatShortcut(key, shortcutMac())}</kbd></button
+      <SettingItem
+        id={'shortcut-' + action.id}
+        label={actionLabel(action.id) + ' · ' + scopeName(action)}
+        keywords={formatKeys(keys)}
+        before={formatKeys(bindings(action.id, initial))}
+        value={proposal(action.id, keys)}
+        format={(value) => String(value) || t('shortcuts.unbound')}
+      >
+        {#snippet preview(value)}
+          {#if value}
+            <div class="preview-keys">
+              {#each String(value).split(' / ') as key, index (index)}
+                <kbd>{key}</kbd>
+              {/each}
+            </div>
+          {:else}<span class="small muted">{t('shortcuts.unbound')}</span>{/if}
+        {/snippet}
+        <div
+          class="shortcut-row"
+          class:in-detail={!layout.compact}
+          data-shortcut-action={action.id}
+        >
+          <div class="label" data-shortcut-label>
+            <strong>{actionLabel(action.id)}</strong>
+            <span class="small muted">{layout.compact ? '' : '· '}{scopeName(action)}</span>
+          </div>
+          {#if unavailable}<span class="small muted">{t('shortcuts.desktopOnly')}</span>{/if}
+          <div class="bindings">
+            {#each keys as key, index (index)}<span
+                class="key"
+                class:conflicting={shortcutConflicts(action.id, key, config, shortcutMac()).length >
+                  0}
               >
-              <button
-                type="button"
-                class="key-remove"
-                data-shortcut-remove={index}
-                aria-label={t('shortcuts.remove')}
-                disabled={saving || unavailable}
-                onclick={() => remove(action.id, index)}><X size={12} /></button
-              >
-            </span>{:else}<span class="small muted">{t('shortcuts.unbound')}</span>{/each}
-          <button
-            type="button"
-            class="btn ghost icon sm"
-            data-shortcut-add
-            aria-label={t('shortcuts.add')}
-            title={t('shortcuts.add')}
-            disabled={saving || unavailable || keys.length >= 8}
-            onclick={() => start(action.id, null)}><Plus size={14} /></button
-          >
-        </div>
-        <div class="row row-tools">
-          <button
-            type="button"
-            class="btn ghost sm"
-            data-shortcut-clear
-            disabled={saving || unavailable}
-            onclick={() => clear(action.id)}>{t('shortcuts.clear')}</button
-          ><button
-            type="button"
-            class="btn ghost sm"
-            data-shortcut-restore
-            disabled={saving}
-            onclick={() => restore(action.id)}>{t('shortcuts.restore')}</button
-          >
-        </div>
-        {#if editing?.id === action.id}<div class="recording">
-            <input
-              class="input recorder"
-              data-shortcut-recorder
-              readonly
-              value={draft ? formatShortcut(draft, shortcutMac()) : t('shortcuts.press')}
-              aria-label={t('shortcuts.press')}
-              onkeydown={record}
-              onfocus={() => setShortcutCapture(true)}
-              onblur={() => setShortcutCapture(false)}
-            />
+                <button
+                  type="button"
+                  class="key-label"
+                  data-shortcut-change={index}
+                  title={t('shortcuts.change')}
+                  disabled={saving || unavailable}
+                  onclick={() => start(action.id, index)}
+                  ><kbd>{formatShortcut(key, shortcutMac())}</kbd></button
+                >
+                <button
+                  type="button"
+                  class="key-remove"
+                  data-shortcut-remove={index}
+                  aria-label={t('shortcuts.remove')}
+                  disabled={saving || unavailable}
+                  onclick={() => remove(action.id, index)}><X size={12} /></button
+                >
+              </span>{:else}<span class="small muted">{t('shortcuts.unbound')}</span>{/each}
             <button
               type="button"
-              class="btn primary sm"
-              data-shortcut-apply
-              disabled={!draft || !!draftError || saving}
-              onclick={save}>{t('common.save')}</button
-            ><button type="button" class="btn sm" data-shortcut-cancel onclick={cancel}
-              >{t('common.cancel')}</button
+              class="btn ghost icon sm"
+              data-shortcut-add
+              aria-label={t('shortcuts.add')}
+              title={t('shortcuts.add')}
+              disabled={saving || unavailable || keys.length >= 8}
+              onclick={() => start(action.id, null)}><Plus size={14} /></button
             >
-            {#if draftError}<span class="small warn" role="status" data-shortcut-error
-                >{draftError}</span
-              >{/if}
-          </div>{/if}
-      </div>
+          </div>
+          <div class="row row-tools">
+            <button
+              type="button"
+              class="btn ghost sm"
+              data-shortcut-clear
+              disabled={saving || unavailable}
+              onclick={() => clear(action.id)}>{t('shortcuts.clear')}</button
+            ><button
+              type="button"
+              class="btn ghost sm"
+              data-shortcut-restore
+              disabled={saving}
+              onclick={() => restore(action.id)}>{t('shortcuts.restore')}</button
+            >
+          </div>
+          {#if editing?.id === action.id}<div class="recording">
+              <input
+                class="input recorder"
+                data-shortcut-recorder
+                readonly
+                value={draft ? formatShortcut(draft, shortcutMac()) : t('shortcuts.press')}
+                aria-label={t('shortcuts.press')}
+                onkeydown={record}
+                onfocus={() => setShortcutCapture(true)}
+                onblur={() => setShortcutCapture(false)}
+              />
+              <button
+                type="button"
+                class="btn primary sm"
+                data-shortcut-apply
+                disabled={!draft || !!draftError || saving}
+                onclick={save}>{t('common.save')}</button
+              ><button type="button" class="btn sm" data-shortcut-cancel onclick={cancel}
+                >{t('common.cancel')}</button
+              >
+              {#if draftError}<span class="small warn" role="status" data-shortcut-error
+                  >{draftError}</span
+                >{/if}
+            </div>{/if}
+        </div>
+      </SettingItem>
     {:else}<p class="small muted">{t('shortcuts.empty')}</p>{/each}
+    {#if !layout.compact}
+      <SettingItem id="shortcut-reset-all" label={t('shortcuts.restoreAll')}>
+        <p class="small muted">{t('shortcuts.restoreBody')}</p>
+        {@render resetButton()}
+      </SettingItem>
+    {/if}
   </div>
 </section>
 
 <style>
+  .preview-keys {
+    max-inline-size: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .preview-keys kbd {
+    display: block;
+    font: 12px var(--font-mono);
+    padding: 3px 5px;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    background: var(--bg-elev);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+  .shortcut-rows.settings-grid {
+    margin-block-start: 10px;
+  }
+  .filters select {
+    min-inline-size: 0;
+    inline-size: auto;
+    max-inline-size: 100%;
+  }
+  [data-shortcut-filters] {
+    flex-wrap: wrap;
+  }
   .filter-chip {
     border-radius: 999px;
   }
@@ -421,8 +510,35 @@
       grid-column: 2;
       grid-row: 1;
     }
-    .filters select {
-      max-width: 100%;
-    }
+  }
+  .shortcut-row.in-detail {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    min-inline-size: 0;
+    gap: 12px;
+    padding: 0;
+    border: none;
+  }
+  .in-detail .label {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 5px;
+  }
+  .in-detail .row-tools {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .in-detail .key,
+  .in-detail .key-label {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
+  .in-detail .recorder {
+    flex: 1 0 100%;
+    min-inline-size: 0;
+    max-inline-size: 100%;
   }
 </style>

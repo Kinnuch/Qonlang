@@ -1,6 +1,19 @@
 # Changelog
 
-## 1.3.5-beta.2 · In development
+## 1.3.5-beta.2 · Local test build
+
+### Folders and settings
+
+- In Documents, Corpus and Phrases, drag a single record from the folder view on the right into the main area to open it. Dropping it on the folder tree still moves it. The empty document view no longer points to a collapsed directory.
+- In a project, browse settings and their current values on the left. Edit the selected setting and compare its previous and current values or appearance in the inspector. Search, shortcut recording and analysis previews are available. Start page settings remain editable in place.
+- In Interface translation, browse languages, groups and entries on the left. Edit language options, wordmarks and translations in the inspector with before-and-after previews.
+
+### Interface refinements
+
+- The glyph toolbar keeps Add visible and groups secondary actions under More in narrow windows. Primary actions stay on the right in Morphemes and Documents. The sound change test bench aligns language and stage selectors in pairs.
+- Removed the duplicate spelling table heading and help in Orthography. IPA chart headers in Phonology and the character panel follow the interface language. Hover to see the original English terms.
+- Kept one heading for import previews, aligned CSV paste areas with phrase imports and widened the lexicon import menu.
+- Aligned the allomorph controls and folder settings, improved spacing below the project form and distinguished the Sage prompt from the answer. Checkboxes follow the theme color. The custom language color picker now uses a circular eyedropper button.
 
 - The four games on the start page now have individual icons and short instructions. The menu switches to a single column in narrow windows.
 - Built-in phoneme features and class filters follow the interface language. Hover to see the original English names and values. Enter or search for either form. English identifiers and custom project features are preserved.

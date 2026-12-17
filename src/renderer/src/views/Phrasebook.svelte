@@ -1028,7 +1028,7 @@
           {#if !list.length}<p class="small muted">{t('phrasebook.empty')}</p>{/if}
         </nav>
       </aside>{/if}
-    <div class="phrase-main">
+    <div class="phrase-main" data-directory-open-target="phrase">
       {#if importOpen && language}
         <div class="scroll">
           {#key importNonce}

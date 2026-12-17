@@ -184,8 +184,8 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'editorPositions'
   ],
   skin: ['tab', 'preview'],
-  settings: ['section'],
-  uiTranslate: ['code', 'group', 'onlyTodo'],
+  settings: ['section', 'selected', 'shortcutQuery', 'shortcutScope', 'shortcutStatus'],
+  uiTranslate: ['code', 'group', 'onlyTodo', 'onlyStale', 'query', 'sourceLocale', 'selectedKey'],
   studyExport: ['languageId', 'tab', 'audioKind']
 }
 const record = (value: unknown): value is Record<string, unknown> =>

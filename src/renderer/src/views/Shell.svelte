@@ -747,15 +747,29 @@
     color: var(--accent);
   }
   /* 纯欣赏模式：藏起编辑入口，检视器里的输入框只读 */
-  .shell.readonly :global(.btn.primary),
-  .shell.readonly :global(.btn.danger) {
+  .shell.readonly
+    :global(
+      .btn.primary:not(
+          [data-local-setting] *,
+          [data-translation-panel] *,
+          [data-translation-view] *
+        )
+    ),
+  .shell.readonly
+    :global(
+      .btn.danger:not([data-local-setting] *, [data-translation-panel] *, [data-translation-view] *)
+    ) {
     display: none;
   }
-  .shell.readonly :global(.inspector input),
-  .shell.readonly :global(.inspector textarea),
-  .shell.readonly :global(.inspector select),
-  .shell.readonly :global(.inspector .btn.ghost.sm),
-  .shell.readonly :global(.inspector .btn.ghost.icon) {
+  .shell.readonly :global(.inspector input:not([data-local-setting] *, [data-translation-panel] *)),
+  .shell.readonly
+    :global(.inspector textarea:not([data-local-setting] *, [data-translation-panel] *)),
+  .shell.readonly
+    :global(.inspector select:not([data-local-setting] *, [data-translation-panel] *)),
+  .shell.readonly
+    :global(.inspector .btn.ghost.sm:not([data-local-setting] *, [data-translation-panel] *)),
+  .shell.readonly
+    :global(.inspector .btn.ghost.icon:not([data-local-setting] *, [data-translation-panel] *)) {
     pointer-events: none;
     opacity: 0.75;
   }

@@ -344,7 +344,7 @@
   }
 </script>
 
-<div class="wizard">
+<div class="wizard card">
   <div class="row head">
     <h2 class="grow">{t('csv.title')}</h2>
     <button
@@ -886,7 +886,8 @@
   .wizard {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+    padding: 14px 16px;
     max-width: 980px;
   }
   .grid2 {
@@ -972,7 +973,8 @@
     color: var(--accent-text);
   }
   .paste {
-    max-width: 640px;
+    min-inline-size: 0;
+    margin-block-end: 0;
   }
   .mono {
     font-family: var(--font-mono);

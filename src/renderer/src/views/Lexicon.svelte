@@ -1827,6 +1827,7 @@
         label={t('lexicon.import')}
         icon={Download}
         tour="lexicon-io"
+        wide
         floating
         iconOnly={compactTools}
       >

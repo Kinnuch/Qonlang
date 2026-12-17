@@ -385,18 +385,19 @@
 {/snippet}
 
 <div class="ip">
-  <div class="ip-head">
-    <strong class="grow">{t('importPreview.title')}</strong>
-    {#if kind === 'lines'}
-      <span class="small muted">{t('importPreview.lines', { total })}</span>
-    {:else if total}
-      <span class="small muted"
-        >{shown < total
-          ? t('importPreview.count', { n: shown, total })
-          : t('importPreview.countAll', { total })}</span
-      >
-    {/if}
-  </div>
+  {#if kind === 'lines' || total}
+    <div class="ip-head">
+      {#if kind === 'lines'}
+        <span class="small muted">{t('importPreview.lines', { total })}</span>
+      {:else if total}
+        <span class="small muted"
+          >{shown < total
+            ? t('importPreview.count', { n: shown, total })
+            : t('importPreview.countAll', { total })}</span
+        >
+      {/if}
+    </div>
+  {/if}
   {#if !shown}<p class="small muted">{t('importPreview.empty')}</p>{/if}
 
   {@render items(main, kind, armedFor === source)}

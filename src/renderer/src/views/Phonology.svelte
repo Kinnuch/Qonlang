@@ -1495,13 +1495,17 @@
             <table class="chart">
               <thead
                 ><tr
-                  ><th></th>{#each PLACES as p (p.en)}<th>{zh ? p.zh : p.en}</th>{/each}</tr
+                  ><th></th>{#each PLACES as p (p.en)}<th scope="col" title={p.en}
+                      >{featureLabel('place', p.en)}</th
+                    >{/each}</tr
                 ></thead
               >
               <tbody>
                 {#each PULMONIC as row, mi (mi)}
                   <tr>
-                    <th>{zh ? MANNERS[mi].zh : MANNERS[mi].en}</th>
+                    <th scope="row" title={MANNERS[mi].en}
+                      >{featureLabel('manner', MANNERS[mi].en)}</th
+                    >
                     {#each row as cell, pi (pi)}<td
                         >{@render consonantSlot(cell[0], mi, pi, false)}{@render consonantSlot(
                           cell[1],
@@ -1520,7 +1524,8 @@
           </div>
           {#each NON_PULMONIC as g (g.en)}
             <div class="row wrap">
-              <span class="small muted lbl">{zh ? g.zh : g.en}</span
+              <span class="small muted lbl nonpulmonic-group" title={g.en}
+                >{featureLabel('manner', g.en.toLowerCase())}</span
               >{#each g.items.filter((x) => x.s.length === 1) as s (s.s)}{@render chartCell(
                   s.s
                 )}{/each}
@@ -1536,13 +1541,17 @@
             <table class="chart">
               <thead
                 ><tr
-                  ><th></th>{#each BACKNESS as b (b.en)}<th>{zh ? b.zh : b.en}</th>{/each}</tr
+                  ><th></th>{#each BACKNESS as b (b.en)}<th scope="col" title={b.en}
+                      >{featureLabel('backness', b.en)}</th
+                    >{/each}</tr
                 ></thead
               >
               <tbody>
                 {#each VOWELS as row, hi (hi)}
                   <tr>
-                    <th>{zh ? HEIGHTS[hi].zh : HEIGHTS[hi].en}</th>
+                    <th scope="row" title={HEIGHTS[hi].en}
+                      >{featureLabel('height', HEIGHTS[hi].en)}</th
+                    >
                     {#each row as cell, bi (bi)}<td
                         >{@render chartCell(cell[0])}{@render chartCell(cell[1])}</td
                       >{/each}
@@ -1758,23 +1767,29 @@
           </div>
           <HelpDot tip={t('phonology.orthoRulesHint')} />
         </div>
+        {#snippet spellingActions()}
+          <button
+            class="btn sm"
+            data-generate-spelling-rules
+            disabled={projectState.readOnly || !spellingRows.length}
+            onclick={generateSpellingRules}>{t('phonology.generateSpellingRules')}</button
+          >
+        {/snippet}
         {#snippet spellingMappings()}
           <section
-            class="card spelling-rules"
+            class="spelling-rules"
+            class:card={orthoView === 'source'}
             data-phoneme-spelling-rules
             data-direction={orthoDir}
           >
-            <div class="row wrap">
-              <h3 class="grow">
-                {t('phonology.spellingRules')}<HelpDot tip={t('phonology.spellingRulesHint')} />
-              </h3>
-              <button
-                class="btn sm"
-                data-generate-spelling-rules
-                disabled={projectState.readOnly || !spellingRows.length}
-                onclick={generateSpellingRules}>{t('phonology.generateSpellingRules')}</button
-              >
-            </div>
+            {#if orthoView === 'source'}
+              <div class="row wrap">
+                <h3 class="grow">
+                  {t('phonology.spellingRules')}<HelpDot tip={t('phonology.spellingRulesHint')} />
+                </h3>
+                {@render spellingActions()}
+              </div>
+            {/if}
             {#if !spellingManaged && spellingRows.length}<p class="small muted">
                 {t('phonology.spellingPreview')}
               </p>{/if}
@@ -1878,6 +1893,8 @@
                   bind:text={orthographyRuleText, setOrthographyRuleText}
                   bind:selectedLine={orthographySelectedLine}
                   mappingTitle={t('phonology.spellingRules')}
+                  mappingHint={t('phonology.spellingRulesHint')}
+                  mappingActions={spellingActions}
                   mappingContent={spellingMappings}
                   program={orthoProgram}
                   onchange={touch}
@@ -1904,6 +1921,8 @@
                 bind:text={orthographyRuleText, setOrthographyRuleText}
                 bind:selectedLine={orthographySelectedLine}
                 mappingTitle={t('phonology.spellingRules')}
+                mappingHint={t('phonology.spellingRulesHint')}
+                mappingActions={spellingActions}
                 mappingContent={spellingMappings}
                 program={orthoProgram}
                 onchange={touch}
@@ -2729,7 +2748,7 @@
   .class-summary-main > .data {
     overflow-wrap: anywhere;
   }
-  .spelling-rules {
+  .spelling-rules.card {
     padding: 14px;
     flex: none;
   }
@@ -2870,6 +2889,12 @@
     width: 60px;
     flex: none;
     padding-top: 6px;
+  }
+  .lbl.nonpulmonic-group {
+    width: auto;
+    min-inline-size: 60px;
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
   }
   .chips {
     display: flex;

@@ -97,7 +97,11 @@
   </ol>
 
   <div class="draft row" class:wrong>
-    <b class="data grow">{letters || t('games.sage.tapLetters')}</b>
+    {#if letters}
+      <b class="data grow">{letters}</b>
+    {:else}
+      <span class="grow muted draft-hint">{t('games.sage.tapLetters')}</span>
+    {/if}
     <button class="btn ghost sm" onclick={() => (chosen = [])}><Eraser size={13} /></button>
     <button class="btn primary sm" disabled={!chosen.length} onclick={submit}
       >{t('games.sage.check')}</button
@@ -163,6 +167,10 @@
   }
   .draft.wrong {
     border-color: var(--danger);
+  }
+  .draft-hint {
+    font-size: 13px;
+    overflow-wrap: anywhere;
   }
   .draft b {
     font-size: 20px;

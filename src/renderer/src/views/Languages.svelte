@@ -1,5 +1,6 @@
 <script lang="ts">
   import { paradigmLanguage, setParadigmLanguage } from '$lib/core/paradigmBindings'
+  import { Pipette } from '@lucide/svelte'
   import { untrack } from 'svelte'
   import { matchQuery, parseQuery } from '$lib/core/query'
   import { SEARCH_FIELDS } from '$lib/core/searchFields'
@@ -811,12 +812,21 @@
             }}
           ></button>
         {/each}
-        <input
-          type="color"
+        <label
           class="swatch custom"
-          bind:value={lang.color}
-          oninput={() => projectState.touch()}
-        />
+          class:active={!LANGUAGE_COLORS.some((c) => c === lang.color)}
+          style:--picked={lang.color}
+          title={t('languages.customColor')}
+        >
+          <Pipette size={13} />
+          <input
+            type="color"
+            aria-label={t('languages.customColor')}
+            disabled={projectState.readOnly}
+            bind:value={lang.color}
+            oninput={() => projectState.touch()}
+          />
+        </label>
       </div>
     </div>
     <div class="field">
@@ -977,10 +987,31 @@
     border-color: var(--text);
   }
   .swatch.custom {
-    width: 26px;
-    height: 26px;
-    border: 1px solid var(--border);
-    background: none;
+    position: relative;
+    display: grid;
+    place-items: center;
+    background: var(--bg-elev);
+    color: var(--text-2);
+    border: 1px solid var(--border-strong);
+  }
+  .swatch.custom.active {
+    background: color-mix(in srgb, var(--picked) 20%, var(--bg-elev));
+    border: 2px solid var(--picked);
+    color: var(--text);
+  }
+  .swatch.custom:hover,
+  .swatch.custom:focus-within {
+    box-shadow: var(--ring);
+    border-color: var(--accent);
+  }
+  .swatch.custom input {
+    position: absolute;
+    inset: 0;
+    inline-size: 100%;
+    block-size: 100%;
+    opacity: 0;
+    cursor: pointer;
+    padding: 0;
   }
   .lineage {
     display: flex;

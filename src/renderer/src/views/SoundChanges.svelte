@@ -638,40 +638,44 @@
         <p class="small muted">{t('soundChanges.noStages')}</p>
       {:else}
         {#each stageNames(rs) as m (m)}
-          <label class="row binding">
-            <span class="mono grow">{m}</span>
-            <select
-              class="select"
-              value={rs.stageLanguages[m] ?? ''}
-              onchange={(e) => {
-                rs.stageLanguages[m] = (e.currentTarget as HTMLSelectElement).value || null
-                // 换了语言，原来挑的阶段不一定还在
-                if (rs.stageLanguageStages) delete rs.stageLanguageStages[m]
-                touch(rs)
-              }}
-            >
-              <option value="">{t('soundChanges.unbound')}</option>
-              {#each project.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
-            </select>
-            {#if project.languages.find((l) => l.id === rs.stageLanguages[m])?.stages?.length}
-              {@const bl = project.languages.find((l) => l.id === rs.stageLanguages[m])!}
+          <div class="binding" role="group" aria-label={m}>
+            <span class="mono binding-name">{m}</span>
+            <div class="binding-fields">
               <select
-                class="select stage-sel"
-                title={t('soundChanges.stageOfLanguage')}
-                value={rs.stageLanguageStages?.[m] ?? ''}
+                class="select"
+                aria-label={m + ' · ' + t('soundChanges.stageBindings')}
+                value={rs.stageLanguages[m] ?? ''}
                 onchange={(e) => {
-                  const v = (e.currentTarget as HTMLSelectElement).value || null
-                  rs.stageLanguageStages = { ...(rs.stageLanguageStages ?? {}), [m]: v }
+                  rs.stageLanguages[m] = (e.currentTarget as HTMLSelectElement).value || null
+                  // 换了语言，原来挑的阶段不一定还在
+                  if (rs.stageLanguageStages) delete rs.stageLanguageStages[m]
                   touch(rs)
                 }}
               >
-                <option value="">{t('soundChanges.anyStage')}</option>
-                {#each bl.stages ?? [] as st (st.id)}<option value={st.id}
-                    >{st.abbr ? `${st.abbr} · ${st.name}` : st.name}</option
-                  >{/each}
+                <option value="">{t('soundChanges.unbound')}</option>
+                {#each project.languages as l (l.id)}<option value={l.id}>{l.name}</option>{/each}
               </select>
-            {/if}
-          </label>
+              {#if project.languages.find((l) => l.id === rs.stageLanguages[m])?.stages?.length}
+                {@const bl = project.languages.find((l) => l.id === rs.stageLanguages[m])!}
+                <select
+                  class="select stage-sel"
+                  aria-label={m + ' · ' + t('soundChanges.stageOfLanguage')}
+                  title={t('soundChanges.stageOfLanguage')}
+                  value={rs.stageLanguageStages?.[m] ?? ''}
+                  onchange={(e) => {
+                    const v = (e.currentTarget as HTMLSelectElement).value || null
+                    rs.stageLanguageStages = { ...(rs.stageLanguageStages ?? {}), [m]: v }
+                    touch(rs)
+                  }}
+                >
+                  <option value="">{t('soundChanges.anyStage')}</option>
+                  {#each bl.stages ?? [] as st (st.id)}<option value={st.id}
+                      >{st.abbr ? `${st.abbr} · ${st.name}` : st.name}</option
+                    >{/each}
+                </select>
+              {/if}
+            </div>
+          </div>
         {/each}
       {/if}
     </div>
@@ -853,17 +857,24 @@
     margin-top: 8px;
   }
   .binding {
-    gap: 8px;
-    margin: 4px 0;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    margin-block: 4px;
   }
-  .binding .select.stage-sel {
-    width: 130px;
+  .binding-name {
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .binding-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+    align-items: stretch;
+    gap: 6px;
   }
   .binding .select {
-    width: 180px;
-    padding-top: 3px;
-    padding-bottom: 3px;
+    min-inline-size: 0;
+    padding-block: 4px;
   }
   .rule-import-wrap {
     flex: 1;

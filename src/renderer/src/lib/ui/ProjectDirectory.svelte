@@ -30,7 +30,8 @@
     MessageCircle,
     HardDrive
   } from '@lucide/svelte'
-  import { tick, untrack } from 'svelte'
+  import { onDestroy, tick, untrack } from 'svelte'
+  import { directoryOpenDrag } from './directoryOpenDrag'
   import { projectState } from '$lib/state/project.svelte'
   import { ui } from '$lib/state/ui.svelte'
   import DirectoryBatchBar, { type DirectoryAction } from './DirectoryBatchBar.svelte'
@@ -476,20 +477,44 @@
     if (target === null || projectState.project !== owner || projectState.readOnly) return
     if (moveProjectRecords(owner, [ref], target)) projectState.touch()
   }
+  let stopOpening: (() => void) | undefined
+  onDestroy(() => stopOpening?.())
   function fileStart(event: DragEvent, ref: ProjectRecordRef): void {
-    if (projectState.readOnly || !event.dataTransfer) {
+    stopOpening?.()
+    const key = directoryKey(ref)
+    const canOpen = inInspector && ref.kind === kind
+    const multi = selected.length > 1 && selection.keys.has(key)
+    if (!event.dataTransfer || batchBusy || (projectState.readOnly && (!canOpen || multi))) {
       event.preventDefault()
       return
     }
-    if (batchStart(event, directoryKey(ref))) return
+    if (batchStart(event, key)) return
     const mime =
       ref.kind === 'sentence'
         ? 'text/x-qonlang-sentence'
         : ref.kind === 'phrase'
           ? 'text/x-qonlang-phrase'
           : 'text/x-qonlang-doc'
-    event.dataTransfer.setData(mime, JSON.stringify({ projectId: project.meta.id, id: ref.id }))
-    event.dataTransfer.effectAllowed = 'move'
+    const owner = project
+    const payload = JSON.stringify({ projectId: owner.meta.id, id: ref.id })
+    event.dataTransfer.setData(mime, payload)
+    event.dataTransfer.effectAllowed = !canOpen
+      ? 'move'
+      : projectState.readOnly
+        ? 'link'
+        : 'linkMove'
+    if (canOpen) {
+      stopOpening = directoryOpenDrag(
+        event.currentTarget as HTMLElement,
+        kind,
+        mime,
+        payload,
+        t('sharedFolders.dropToOpen'),
+        () => {
+          if (projectState.project === owner) openFile(ref)
+        }
+      )
+    }
   }
   const formats = $derived(
     kind === 'sentence' ? ['csv', 'json', 'leipzig', 'markdown', 'html', 'latex'] : ['csv', 'json']
@@ -690,6 +715,7 @@
     if (!id && !rootTarget && event.dataTransfer.types.includes('text/x-qonlang-project-folder'))
       return
     overRoot = rootTarget
+    event.dataTransfer.dropEffect = 'move'
     event.preventDefault()
     event.stopPropagation()
     over = id
@@ -1238,7 +1264,7 @@
             data-directory-file={file.id}
             data-directory-kind={file.kind}
             onfocusin={() => (clipboardRef = { kind: file.kind, id: file.id })}
-            draggable={!projectState.readOnly}
+            draggable={!projectState.readOnly || (inInspector && file.kind === kind)}
             ondragstart={(event) => fileStart(event, file)}
             oncontextmenu={(event) => fileContext(event, file)}
           >
@@ -1315,6 +1341,37 @@
 />
 
 <style>
+  :global([data-directory-opening]) {
+    position: relative;
+  }
+  :global([data-directory-opening])::before,
+  :global([data-directory-opening])::after {
+    position: absolute;
+    pointer-events: none;
+    border-radius: var(--radius);
+    z-index: 50;
+  }
+  :global([data-directory-opening])::before {
+    content: '';
+    inset: 0;
+    border: 2px dashed var(--accent);
+    background: color-mix(in srgb, var(--accent-soft) 52%, transparent);
+  }
+  :global([data-directory-opening])::after {
+    content: attr(data-directory-opening);
+    inset-block-start: 16px;
+    inset-inline: 8px;
+    margin-inline: auto;
+    inline-size: fit-content;
+    max-inline-size: calc(100% - 16px);
+    padding: 6px 12px;
+    border: 1px solid var(--accent);
+    background: var(--bg-elev);
+    color: var(--accent-text);
+    box-shadow: var(--shadow);
+    font-size: 13px;
+    font-weight: 600;
+  }
   .directory:not(.compact) .folder-grid {
     user-select: none;
     align-content: start;

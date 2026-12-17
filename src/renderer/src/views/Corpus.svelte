@@ -1624,7 +1624,7 @@
       >
         {@render folderPanel(true)}
       </aside>{/if}
-    <div class="corpus-main">
+    <div class="corpus-main" data-directory-open-target="sentence">
       {#if mode === 'entries'}<RecordClipboardTools
           controls={false}
           {project}

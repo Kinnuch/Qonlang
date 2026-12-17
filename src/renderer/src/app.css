@@ -553,6 +553,13 @@ kbd {
 
 /* 滑块：跟着主题色走（原生滑块用的是系统色，换主题不变、悬停时还会变成刺眼的亮青）。
    已拖过的一段按 --fill 涂主题色，用 rangeFill 动作写进去 */
+@media (forced-colors: none) {
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--accent);
+  }
+}
+
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
@@ -672,4 +679,28 @@ html.ink-switch::view-transition-new(root) {
     textarea.scr
   ) {
   line-height: var(--project-reading-height);
+}
+
+/* 语素与文档工具栏按主区实宽收起次要图标的文字，主操作始终靠末端。 */
+.page-head.file-toolbar.compact,
+.file-toolbar.compact .file-actions {
+  gap: 4px;
+}
+.file-toolbar.compact .guide {
+  margin-inline-start: 0;
+  padding: 6px;
+}
+.file-toolbar.compact .guide span {
+  display: none;
+}
+.file-toolbar .seg {
+  flex: none;
+}
+.file-toolbar.compact .seg button {
+  padding: 6px 7px;
+}
+.file-toolbar .file-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }

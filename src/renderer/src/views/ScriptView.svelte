@@ -97,6 +97,7 @@
     FileType,
     ImagePlus,
     ClipboardPaste,
+    Ellipsis,
     Wand2,
     List,
     Code,
@@ -208,6 +209,12 @@
     script: Script
     files: File[]
   } | null>(null)
+  let glyphToolsWidth = $state(0)
+  // 同一工具栏的译文长度可相差一倍，按当前字体实测文字，并为图标、内边距和间隙留位。
+  let importLabelWidth = $state(0)
+  let mainLabelWidth = $state(0)
+  const compactTools = $derived(glyphToolsWidth < importLabelWidth + mainLabelWidth + 356)
+  const iconTools = $derived(glyphToolsWidth < mainLabelWidth + 226)
   let pasteOpen = $state(false)
   let pasteText = $state('')
   /** 粘贴的字符表逐行拆开：字符、转写、名称 */
@@ -1190,8 +1197,20 @@
   {:else if !script}
     <p class="muted">{t('script.empty')}</p>
   {:else if tab === 'glyphs'}
+    {@const drawLabel = componentMode ? t('glyphEditor.drawComponent') : t('script.drawGlyph')}
+    {@const addLabel = componentMode ? t('glyphEditor.addComponent') : t('script.addGlyph')}
     <div class="scroll" data-multiselect-active={multiGlyphs.length > 1} use:navScroll={'script'}>
-      <div class="row wrap tools" data-tour="script-glyph-tools">
+      <div class="row wrap tools" data-tour="script-glyph-tools" bind:clientWidth={glyphToolsWidth}>
+        <span class="tool-measures" aria-hidden="true">
+          <span bind:offsetWidth={importLabelWidth}
+            >{t('glyphPad.fromImage')}{t('script.importFromFont')}{t('script.importText')}{t(
+              'script.autoCategorize'
+            )}</span
+          >
+          <span bind:offsetWidth={mainLabelWidth}
+            >{t('common.moreActions')}{t('script.exportFont')}{drawLabel}{addLabel}</span
+          >
+        </span>
         <input
           hidden
           type="file"
@@ -1201,36 +1220,54 @@
           data-glyph-image-file
           onchange={pickGlyphImage}
         />
-        <button
-          class="btn sm"
-          data-glyph-image-open
-          title={t('glyphPad.imageHint')}
-          disabled={componentMode || projectState.readOnly}
-          onclick={() => imageInput?.click()}
-          ><ImagePlus size={14} />{t('glyphPad.fromImage')}</button
-        >
-        <button
-          class="btn sm"
-          data-font-import-open
-          disabled={componentMode || projectState.readOnly}
-          onclick={() => importFont(true)}
-          ><FileType size={14} />{t('script.importFromFont')}</button
-        >
-        <button
-          class="btn sm"
-          disabled={componentMode}
-          onclick={() => {
-            importGeneration++
-            imagePending = null
-            pasteOpen = !pasteOpen
-            clearFontPending()
-          }}><ClipboardPaste size={14} />{t('script.importText')}</button
-        >
-        <button class="btn ghost sm" disabled={componentMode} onclick={autoCategorize}
-          ><Wand2 size={14} />{t('script.autoCategorize')}</button
-        >
+        {#snippet glyphActions()}
+          <button
+            class={compactTools ? 'glyph-action' : 'btn sm'}
+            data-glyph-image-open
+            title={t('glyphPad.imageHint')}
+            disabled={componentMode || projectState.readOnly}
+            onclick={() => imageInput?.click()}
+            ><ImagePlus size={14} />{t('glyphPad.fromImage')}</button
+          >
+          <button
+            class={compactTools ? 'glyph-action' : 'btn sm'}
+            data-font-import-open
+            disabled={componentMode || projectState.readOnly}
+            onclick={() => importFont(true)}
+            ><FileType size={14} />{t('script.importFromFont')}</button
+          >
+          <button
+            class={compactTools ? 'glyph-action' : 'btn sm'}
+            disabled={componentMode}
+            onclick={() => {
+              importGeneration++
+              imagePending = null
+              pasteOpen = !pasteOpen
+              clearFontPending()
+            }}><ClipboardPaste size={14} />{t('script.importText')}</button
+          >
+          <button
+            class={compactTools ? 'glyph-action' : 'btn ghost sm'}
+            disabled={componentMode}
+            onclick={autoCategorize}><Wand2 size={14} />{t('script.autoCategorize')}</button
+          >
+        {/snippet}
+        {#if compactTools}
+          <Menu
+            small
+            wide
+            floating
+            iconOnly={iconTools}
+            label={t('common.moreActions')}
+            icon={Ellipsis}
+          >
+            {@render glyphActions()}
+          </Menu>
+        {:else}
+          {@render glyphActions()}
+        {/if}
         <span class="grow"></span>
-        <Menu small label={t('script.exportFont')} icon={FileOutput}>
+        <Menu small floating iconOnly={iconTools} label={t('script.exportFont')} icon={FileOutput}>
           <button title={t('script.exportFontHint')} onclick={() => exportFont('ttf')}
             >{t('script.exportTtf')}</button
           >
@@ -1243,20 +1280,20 @@
         </Menu>
         <button
           class="btn sm"
+          class:icon={iconTools}
           data-draw-script-item
+          aria-label={drawLabel}
           disabled={projectState.readOnly}
           title={componentMode ? t('glyphEditor.componentsHint') : t('script.drawGlyphHint')}
           onclick={drawNewGlyph}
-          ><PenTool size={14} />{componentMode
-            ? t('glyphEditor.drawComponent')
-            : t('script.drawGlyph')}</button
+          ><PenTool size={14} />{#if !iconTools}{drawLabel}{/if}</button
         >
         <button
           class="btn primary sm"
+          data-add-script-item
+          disabled={projectState.readOnly}
           onclick={() => (componentMode ? (padComponentId = 'new') : addGlyph())}
-          ><Plus size={14} />{componentMode
-            ? t('glyphEditor.addComponent')
-            : t('script.addGlyph')}</button
+          ><Plus size={14} />{addLabel}</button
         >
       </div>
       <div class="seg item-modes" data-script-item-modes>
@@ -1393,7 +1430,7 @@
           </div>
         {/if}
         {#if categories.length > 1}
-          <div class="row wrap">
+          <div class="row glyph-categories">
             <button class="chip" class:active={catFilter === ''} onclick={() => (catFilter = '')}
               >{t('script.allCategories')}</button
             >
@@ -2208,9 +2245,57 @@
     gap: 12px;
     padding-inline-end: 4px;
   }
+  .tool-measures {
+    position: absolute;
+    visibility: hidden;
+    overflow: hidden;
+    inline-size: 0;
+    block-size: 0;
+    font-size: 13px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .tool-measures span {
+    display: block;
+    inline-size: max-content;
+  }
+  .tools > .btn,
+  .tools :global(.menu > .btn) {
+    min-block-size: 28px;
+  }
+  .glyph-categories {
+    flex-wrap: wrap;
+  }
+  .glyph-categories .chip {
+    max-inline-size: 100%;
+    overflow-wrap: anywhere;
+  }
   .tools {
+    flex-wrap: wrap;
     gap: 8px;
   }
+  .tools .btn {
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+  }
+  .tools .btn :global(svg),
+  .glyph-action :global(svg) {
+    flex: none;
+  }
+  .tools .btn.primary {
+    margin-inline-start: auto;
+  }
+  .glyph-action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .glyph-action:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+
   .paste {
     padding: 12px 14px;
     display: flex;
