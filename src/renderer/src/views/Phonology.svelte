@@ -39,6 +39,8 @@
     OTHER_VOWELS,
     symbolInfo
   } from '$lib/ipa/data'
+  import PhonemeFeatureValue from '$lib/ui/PhonemeFeatureValue.svelte'
+  import { dimensionKey, dimensionLabel, featureLabel } from '$lib/ipa/featureLabels'
   import { inferFeatures, reinferFeatures } from '$lib/ipa/features'
   import {
     groupOf,
@@ -208,7 +210,12 @@
   const pq = $derived(parseQuery(ui.search, SEARCH_FIELDS.phonology))
   const phonemeHit = (p: (typeof lang.phonemes)[number]): boolean =>
     matchQuery(pq, (f) => {
-      const feats = Object.values(p.features).map((v) => v ?? '')
+      const feats = Object.entries(p.features).flatMap(([key, value]) => [
+        key,
+        value,
+        dimensionLabel(key),
+        featureLabel(key, value)
+      ])
       if (f === 'symbol') return [p.symbol]
       if (f === 'feature') return feats
       if (f === 'note') return [p.notes]
@@ -427,8 +434,10 @@
     manualSymbol = ''
   }
   function addDimension(): void {
-    if (!phoneme || !newDimension.trim()) return
-    phoneme.features[newDimension.trim()] = ''
+    if (projectState.readOnly || !phoneme || !newDimension.trim()) return
+    const key = dimensionKey(newDimension.trim())
+    if (key in phoneme.features) return
+    phoneme.features[key] = ''
     newDimension = ''
     touch()
   }
@@ -1300,11 +1309,11 @@
         <span class="muted">{t('phonology.byFeature')}</span>
         {#if c.featureQuery}
           {#each Object.entries(c.featureQuery) as [k, v] (k)}
-            <span class="chip"
-              >{k}={v}<button
+            <span class="chip" title={k + '=' + v}
+              >{dimensionLabel(k)}={featureLabel(k, v)}<button
                 type="button"
                 class="x"
-                aria-label={`${t('common.delete')} ${k}=${v}`}
+                aria-label={`${t('common.delete')} ${dimensionLabel(k)}=${featureLabel(k, v)}`}
                 onclick={() => {
                   delete c.featureQuery![k]
                   if (!Object.keys(c.featureQuery!).length) c.featureQuery = null
@@ -1317,14 +1326,26 @@
             ><RefreshCw size={13} />{t('phonology.refresh')}</button
           >
         {/if}
-        <select class="select tiny" aria-label={t('phonology.dimension')} bind:value={queryDim}
+        <select
+          class="select tiny"
+          aria-label={t('phonology.dimension')}
+          title={queryDim}
+          bind:value={queryDim}
+          onchange={() => (queryVal = '')}
           ><option value="">{t('phonology.dimension')}</option>{#each dimensions as d (d)}<option
-              value={d}>{d}</option
+              value={d}
+              title={d}>{dimensionLabel(d)}</option
             >{/each}</select
         >
-        <select class="select tiny" aria-label={t('phonology.value')} bind:value={queryVal}
+        <select
+          class="select tiny"
+          aria-label={t('phonology.value')}
+          title={queryVal}
+          bind:value={queryVal}
           ><option value="">{t('phonology.value')}</option
-          >{#each valuesFor(queryDim) as v (v)}<option value={v}>{v}</option>{/each}</select
+          >{#each valuesFor(queryDim) as v (v)}<option value={v} title={v}
+              >{featureLabel(queryDim, v)}</option
+            >{/each}</select
         >
         <button
           type="button"
@@ -1376,23 +1397,27 @@
   {:else if tab === 'phonemes'}
     <div class="scroll" use:navScroll={'phonology'}>
       <section class="block">
-        <div class="row">
+        <div class="row inventory-heading">
           <h3 class="grow">
             {t('phonology.inventory')} <span class="badge">{lang.phonemes.length}</span>
           </h3>
-          <input
-            class="input data manual"
-            data-phoneme-manual
-            placeholder={t('phonology.manualAdd')}
-            bind:value={manualSymbol}
-            onkeydown={(e) => e.key === 'Enter' && addManual()}
-          />
-          <button
-            class="btn sm"
-            data-add-phoneme
-            disabled={projectState.readOnly}
-            onclick={addManual}><Plus size={14} />{t('common.add')}</button
-          >
+          <div class="manual-add">
+            <input
+              class="input data manual"
+              data-phoneme-manual
+              aria-label={t('phonology.manualAdd')}
+              disabled={projectState.readOnly}
+              placeholder={t('phonology.manualAdd')}
+              bind:value={manualSymbol}
+              onkeydown={(e) => !e.isComposing && e.key === 'Enter' && addManual()}
+            />
+            <button
+              class="btn sm"
+              data-add-phoneme
+              disabled={projectState.readOnly}
+              onclick={addManual}><Plus size={14} />{t('common.add')}</button
+            >
+          </div>
         </div>
         {#if lang.phonemes.length === 0}
           <p class="small muted">{t('phonology.inventoryEmpty')}</p>
@@ -1611,8 +1636,9 @@
             </div>
             {#if c.featureQuery}<div class="row small query">
                 <span class="muted">{t('phonology.byFeature')}</span
-                >{#each Object.entries(c.featureQuery) as [k, v] (k)}<span class="chip"
-                    >{k}={v}</span
+                >{#each Object.entries(c.featureQuery) as [k, v] (k)}<span
+                    class="chip"
+                    title={k + '=' + v}>{dimensionLabel(k)}={featureLabel(k, v)}</span
                   >{/each}
               </div>{/if}
           </div>
@@ -2498,13 +2524,23 @@
       <span class="small muted">{t('phonology.features')}</span>
       {#each Object.keys(p.features) as k (k)}
         <div class="row kv">
-          <span class="dim small" data-phoneme-feature={k}>{k}</span>
-          <input class="input" list={`dl-${k}`} bind:value={p.features[k]} oninput={touch} />
-          <datalist id={`dl-${k}`}
-            >{#each valuesFor(k) as v (v)}<option value={v}></option>{/each}</datalist
+          <span class="dim small feature-dimension" data-phoneme-feature={k} title={k}
+            >{dimensionLabel(k)}</span
           >
+          <PhonemeFeatureValue
+            dimension={k}
+            value={p.features[k]}
+            suggestions={valuesFor(k)}
+            disabled={projectState.readOnly}
+            onchange={(raw) => {
+              p.features[k] = raw
+              touch()
+            }}
+          />
           <button
             class="btn ghost icon sm"
+            disabled={projectState.readOnly}
+            aria-label={t('common.delete') + ' ' + dimensionLabel(k)}
             onclick={() => {
               delete p.features[k]
               touch()
@@ -2516,15 +2552,26 @@
         <input
           class="input"
           placeholder={t('phonology.newDimension')}
+          disabled={projectState.readOnly}
+          title={dimensionKey(newDimension.trim())}
           bind:value={newDimension}
           list="dl-dims"
-          onkeydown={(e) => e.key === 'Enter' && addDimension()}
+          onkeydown={(e) => !e.isComposing && e.key === 'Enter' && addDimension()}
         />
         <datalist id="dl-dims"
-          >{#each dimensions.filter((d) => !(d in p.features)) as d (d)}<option value={d}
+          >{#each dimensions.filter((d) => !(d in p.features)) as d (d)}<option
+              value={dimensionLabel(d)}
+              title={d}
             ></option>{/each}</datalist
         >
-        <button class="btn ghost sm" onclick={addDimension}><Plus size={14} /></button>
+        <button
+          class="btn ghost sm"
+          aria-label={t('phonology.newDimension')}
+          disabled={projectState.readOnly ||
+            !newDimension.trim() ||
+            dimensionKey(newDimension.trim()) in p.features}
+          onclick={addDimension}><Plus size={14} /></button
+        >
       </div>
       <button
         class="btn ghost sm self-start"
@@ -2754,9 +2801,36 @@
     flex-direction: column;
     gap: 8px;
   }
-  .manual {
-    width: 160px;
+  .inventory-heading {
+    flex-wrap: wrap;
   }
+  .inventory-heading h3 {
+    flex-basis: max-content;
+  }
+  .manual-add {
+    display: flex;
+    align-items: stretch;
+    max-inline-size: 100%;
+    gap: 6px;
+    margin-inline-start: auto;
+  }
+  .manual-add > .btn,
+  .manual {
+    min-block-size: 28px;
+  }
+  .manual {
+    inline-size: 160px;
+    min-inline-size: 0;
+    padding: 2px 8px;
+    font-size: 15px;
+    line-height: 1.35;
+  }
+  .manual::placeholder {
+    font-family: var(--font-ui);
+    font-size: 13px;
+    color: var(--text-3);
+  }
+
   .inv-row {
     display: flex;
     gap: 10px;
@@ -2981,10 +3055,18 @@
     margin-bottom: 4px;
   }
   .dim {
-    width: 90px;
+    inline-size: clamp(76px, 30%, 112px);
     flex: none;
     color: var(--text-2);
+    overflow-wrap: anywhere;
     font-family: var(--font-mono);
+  }
+  .feature-dimension {
+    font-family: var(--font-ui);
+    line-height: 1.35;
+  }
+  .kv :global(.input) {
+    min-inline-size: 0;
   }
   .num {
     width: 80px;

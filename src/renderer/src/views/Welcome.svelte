@@ -40,6 +40,11 @@
     User,
     Link2,
     ChevronDown,
+    ChevronRight,
+    GalleryVerticalEnd,
+    Blocks,
+    WholeWord,
+    Grid3X3,
     ExternalLink,
     BookOpen,
     Globe,
@@ -254,7 +259,12 @@
   }
 
   /** 小游戏：点一个玩法，面板里先挑项目、再挑语言 */
-  const GAMES: GameId[] = ['flashcard', 'sage', 'wordle', 'crossword']
+  const games = [
+    { id: 'flashcard', icon: GalleryVerticalEnd },
+    { id: 'sage', icon: Blocks },
+    { id: 'wordle', icon: WholeWord },
+    { id: 'crossword', icon: Grid3X3 }
+  ] as const
   let game = $state<GameId | null>(null)
 
   /** 极简 Markdown：标题、列表、段落；界面不是中文时显示英文的更新日志 */
@@ -559,11 +569,15 @@
 
       <h2>{t('games.title')}</h2>
       <p class="small muted games-hint">{t('games.hint')}</p>
-      <div class="templates games" data-tour="welcome-games">
-        {#each GAMES as g (g)}
-          <button class="tpl card" onclick={() => (game = g)}>
-            <strong>{t(`games.${g}.name`)}</strong>
-            <span class="muted small">{t(`games.${g}.desc`)}</span>
+      <div class="card games" data-tour="welcome-games">
+        {#each games as { id, icon: Icon } (id)}
+          <button type="button" class="game-choice" data-game={id} onclick={() => (game = id)}>
+            <span class="game-icon"><Icon size={19} /></span>
+            <span class="game-copy">
+              <strong>{t(`games.${id}.name`)}</strong>
+              <span class="small">{t(`games.${id}.desc`)}</span>
+            </span>
+            <ChevronRight size={16} />
           </button>
         {/each}
       </div>
@@ -1034,10 +1048,11 @@
   h2 {
     margin-bottom: 8px;
   }
-  .templates {
+  .games {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 10px;
+    padding: 6px;
+    gap: 4px 10px;
     margin-bottom: 16px;
   }
   /* 最近项目：按满两排（8 张）留位子，底下的小游戏不会因为项目多少上下跳 */
@@ -1175,21 +1190,73 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .tpl {
-    text-align: start;
-    padding: 11px 14px;
+  .game-choice {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
+    align-items: center;
+    gap: 12px;
+    padding: 10px;
+    text-align: start;
+    background: transparent;
     cursor: pointer;
-    transition: border-color 0.12s;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    transition:
+      background 0.12s,
+      border-color 0.12s;
   }
-  .tpl:hover:not(:disabled) {
-    border-color: var(--accent);
+  .game-icon {
+    flex: none;
+    display: grid;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-text);
   }
-  .tpl:disabled {
-    opacity: 0.55;
-    cursor: default;
+  .game-copy {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .game-copy strong,
+  .game-copy .small {
+    display: block;
+  }
+  .game-copy .small {
+    color: var(--text-2);
+    margin-block-start: 2px;
+    line-height: 1.45;
+  }
+  .game-choice > :global(svg) {
+    flex: none;
+    color: var(--text-3);
+  }
+  .game-choice:is(:hover, :focus-visible) {
+    background: var(--accent-soft);
+    border-color: var(--border);
+    outline-offset: -2px;
+  }
+  .game-choice:is(:hover, :focus-visible) .game-icon {
+    background: var(--bg-elev);
+  }
+  .game-choice:is(:hover, :focus-visible) > :global(svg) {
+    color: var(--accent-text);
+  }
+  @container welcome-main (max-width: 620px) {
+    .game-choice {
+      gap: 8px;
+      padding-inline: 6px;
+    }
+    .game-icon {
+      inline-size: 30px;
+      block-size: 30px;
+    }
+  }
+  @container welcome-main (max-width: 510px) {
+    .games {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
   .form {
     padding: 20px;
@@ -1229,9 +1296,6 @@
       font-size: 12px;
       padding: 5px 2px;
     }
-    .games {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   @media (max-height: 880px) {
     .recent-item {
@@ -1255,7 +1319,7 @@
     .projects {
       margin-bottom: 12px;
     }
-    .tpl {
+    .game-choice {
       padding: 8px 10px;
     }
   }
@@ -1269,7 +1333,7 @@
     .games {
       margin-bottom: 6px;
     }
-    .tpl {
+    .game-choice {
       padding: 6px 9px;
     }
     .footer {

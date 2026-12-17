@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.5-beta.2 · In development
+
+- The four games on the start page now have individual icons and short instructions. The menu switches to a single column in narrow windows.
+- Built-in phoneme features and class filters follow the interface language. Hover to see the original English names and values. Enter or search for either form. English identifiers and custom project features are preserved.
+- The manual phoneme field and Add button now have the same height. Pressing Enter to confirm an input method composition no longer adds an unfinished symbol.
+
 ## 1.3.5-beta.1 · Local test build
 
 ### Phonology and rules
