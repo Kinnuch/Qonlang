@@ -298,18 +298,21 @@
         </button>
       {/each}
       {#each BUILTIN_PLUGINS.filter((b) => ui.builtinOn(b.id)) as b (b.id)}
-        <button
-          class="nav-btn"
-          class:active={ui.section === b.section}
-          title={t(b.nameKey)}
-          data-module-nav={b.section}
-          use:moduleDrag={b.section}
-          oncontextmenu={(event) => moduleContext(event, b.section)}
-          onclick={() => ui.go(b.section)}
-        >
-          <LanguagesIcon size={20} />
-          <span class="nav-label">{t(b.nameKey)}</span>
-        </button>
+        {#if b.section}
+          {@const section = b.section}
+          <button
+            class="nav-btn"
+            class:active={ui.section === section}
+            title={t(b.nameKey)}
+            data-module-nav={section}
+            use:moduleDrag={section}
+            oncontextmenu={(event) => moduleContext(event, section)}
+            onclick={() => ui.go(section)}
+          >
+            <LanguagesIcon size={20} />
+            <span class="nav-label">{t(b.nameKey)}</span>
+          </button>
+        {/if}
       {/each}
       {#each pluginPages as pv (pv.id)}
         <button

@@ -1,3 +1,4 @@
+import { texLinkAt } from './latexSyntax'
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { closesMarkdownFence, markdownFence } from './markdownTable'
 import { documentFormat } from './documentFormat'
@@ -11,6 +12,7 @@ export function sourceLinkAt(
   labelOnly = false
 ): string | undefined {
   const source = page.markdown
+  if (page.format === 'latex') return texLinkAt(source, start, end, labelOnly)
   const contains = (a: number, b: number): boolean => a <= start && end <= b
   function token(text: string, base: number, markdown: boolean): string | undefined {
     const pattern = markdown

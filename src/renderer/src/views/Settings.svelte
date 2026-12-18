@@ -43,6 +43,7 @@
   import { AudioLines } from '@lucide/svelte'
   import { stressSymbols } from '$lib/core/stressSymbols'
   import SettingItem from '$lib/ui/SettingItem.svelte'
+  import FieldSheetExport from '$lib/ui/FieldSheetExport.svelte'
   import Portal from '$lib/ui/Portal.svelte'
   import { pluginHost } from '$lib/plugins/host.svelte'
   import { BUILTIN_PLUGINS } from '$lib/plugins/builtin'
@@ -913,6 +914,13 @@
               >
               <span class="small muted">{t('settings.exportCsvDesc')}</span>
             </div>
+          </SettingItem>
+          <SettingItem id="export-field-sheet" label={t('fieldSheet.title')} keywords="Excel XLSX">
+            {#if projectState.readOnly}
+              <p class="small muted">{t('readonly.exportBlocked')}</p>
+            {:else}
+              <FieldSheetExport {project} />
+            {/if}
           </SettingItem>
           <SettingItem id="export-readonly" label={t('readonly.export')}>
             <div class="row">

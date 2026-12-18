@@ -74,7 +74,13 @@
     {/each}
   </div>
   {#if doc}
-    <div class="small muted">{doc.sourcePath} · {doc.format === 'html' ? 'HTML' : 'Markdown'}</div>
+    <div class="small muted">
+      {doc.sourcePath} · {doc.format === 'latex'
+        ? 'LaTeX'
+        : doc.format === 'html'
+          ? 'HTML'
+          : 'Markdown'}
+    </div>
     <div
       class="sample md-body"
       data-doc-sample

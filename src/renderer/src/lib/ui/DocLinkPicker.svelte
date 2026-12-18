@@ -10,17 +10,23 @@
     type EmbedCandidate,
     type DocEmbedKind
   } from '$lib/core/docEmbeds'
-  import { Search, CornerDownLeft } from '@lucide/svelte'
+  import { Search, CornerDownLeft, Plus, ChevronRight } from '@lucide/svelte'
+  import { tick } from 'svelte'
+  import DocEmbedCreate from './DocEmbedCreate.svelte'
 
   let {
     onpick,
     onclose,
     embed = false,
+    oncreate,
+    folderId,
     languageId
   }: {
     onpick: (text: string) => void
     onclose: () => void
     embed?: boolean
+    oncreate?: (add: () => string) => void
+    folderId?: string
     languageId?: string | null
   } = $props()
 
@@ -44,6 +50,13 @@
   const kinds = $derived<DocEmbedKind[]>(
     embed ? [...KINDS.slice(0, 3), 'phoneme', 'orthography', ...KINDS.slice(3)] : KINDS
   )
+  let creating = $state(false)
+  async function cancelCreate(): Promise<void> {
+    creating = false
+    await tick()
+    inputEl?.focus()
+    inputEl?.select()
+  }
   let word = $state('')
   let invalid = $state(false)
   let limit = $state(50)
@@ -82,6 +95,7 @@
     return rows
   })
   const list = $derived(matches.slice(0, limit))
+  const canCreate = $derived(embed && !!oncreate && !projectState.readOnly && !matches.length)
   $effect(() => {
     if (cursor >= list.length) cursor = Math.max(0, list.length - 1)
   })
@@ -115,6 +129,7 @@
       e.preventDefault()
       const c = list[cursor]
       if (c) choose(c)
+      else if (canCreate) creating = true
     }
   }
 </script>
@@ -127,78 +142,165 @@
   data-doc-picker={embed ? 'embed' : 'link'}
   aria-label={t(embed ? 'docs.embed' : 'docs.insertLink')}
 >
-  <div class="row head">
-    <Search size={16} />
-    <input
-      bind:this={inputEl}
-      class="q"
-      placeholder={t(embed ? 'docs.embedSearch' : 'docs.linkSearch')}
-      bind:value={query}
-      onkeydown={onKey}
-      oninput={reset}
+  {#if creating && oncreate && embed}
+    <DocEmbedCreate
+      {project}
+      {kind}
+      label={kindLabel(kind)}
+      {query}
+      {word}
+      {languageId}
+      {folderId}
+      {oncreate}
+      oncancel={cancelCreate}
+      {onclose}
     />
-    <span class="kbd">Esc</span>
-  </div>
-  <div class="row kinds">
-    {#each kinds as k (k)}
-      <button
-        class="chip"
-        data-doc-kind={k}
-        class:active={kind === k}
-        onclick={() => {
-          kind = k
-          reset()
-          word = ''
-          inputEl?.focus()
-        }}>{kindLabel(k)}</button
-      >
-    {/each}
-  </div>
-  {#if embed && kind === 'ruleSet'}
-    <div class="word">
-      <label
-        >{t('docs.embedCompare')}<input
-          class="input"
-          type="text"
-          maxlength="256"
-          data-doc-compare-word
-          bind:value={word}
-          onkeydown={onKey}
-          oninput={() => (invalid = false)}
-          placeholder={t('docs.embedWord')}
-        /></label
-      >
-      {#if invalid}<span role="alert" class="small">{t('docs.embedNoEffect')}</span>{/if}
+  {:else}
+    <div class="row head">
+      <Search size={16} />
+      <input
+        bind:this={inputEl}
+        class="q"
+        placeholder={t(embed ? 'docs.embedSearch' : 'docs.linkSearch')}
+        bind:value={query}
+        onkeydown={onKey}
+        oninput={reset}
+      />
+      <span class="kbd">Esc</span>
     </div>
-  {/if}
-  <ul class="list">
-    {#each list as c, i (c)}
-      <li>
+    <div class="row kinds">
+      {#each kinds as k (k)}
         <button
-          class="item"
-          data-doc-candidate={c.id}
-          data-doc-rule={c.option?.rule}
-          class:active={i === cursor}
-          onmouseenter={() => (cursor = i)}
-          onclick={() => choose(c)}
+          class="chip"
+          data-doc-kind={k}
+          class:active={kind === k}
+          onclick={() => {
+            kind = k
+            reset()
+            word = ''
+            inputEl?.focus()
+          }}>{kindLabel(k)}</button
         >
-          <span class="grow ellip"
-            ><span class="ttl" class:data={DATA_KINDS.has(c.kind)}
-              >{c.name}{#if c.sub}<span class="sep"> › </span>{c.sub}{/if}</span
-            >{#if c.detail}<span class="sub">{c.detail}</span>{/if}</span
+      {/each}
+    </div>
+    {#if embed && kind === 'ruleSet'}
+      <div class="word">
+        <label
+          >{t('docs.embedCompare')}<input
+            class="input"
+            type="text"
+            maxlength="256"
+            data-doc-compare-word
+            bind:value={word}
+            onkeydown={onKey}
+            oninput={() => (invalid = false)}
+            placeholder={t('docs.embedWord')}
+          /></label
+        >
+        {#if invalid}<span role="alert" class="small">{t('docs.embedNoEffect')}</span>{/if}
+      </div>
+    {/if}
+    <ul class="list">
+      {#each list as c, i (c)}
+        <li>
+          <button
+            class="item"
+            data-doc-candidate={c.id}
+            data-doc-rule={c.option?.rule}
+            class:active={i === cursor}
+            onmouseenter={() => (cursor = i)}
+            onclick={() => choose(c)}
           >
-          {#if i === cursor}<CornerDownLeft size={13} />{/if}
-        </button>
-      </li>
-    {/each}
-    {#if matches.length > list.length}<li>
-        <button class="btn sm ghost" onclick={() => (limit += 50)}>{t('docs.embedMore')}</button>
-      </li>{/if}
-    {#if list.length === 0}<li class="none muted small">{t('common.none')}</li>{/if}
-  </ul>
+            <span class="grow ellip"
+              ><span class="ttl" class:data={DATA_KINDS.has(c.kind)}
+                >{c.name}{#if c.sub}<span class="sep"> › </span>{c.sub}{/if}</span
+              >{#if c.detail}<span class="sub">{c.detail}</span>{/if}</span
+            >
+            {#if i === cursor}<CornerDownLeft size={13} />{/if}
+          </button>
+        </li>
+      {/each}
+      {#if matches.length > list.length}<li>
+          <button class="btn sm ghost" onclick={() => (limit += 50)}>{t('docs.embedMore')}</button>
+        </li>{/if}
+      {#if canCreate}
+        <li class="create-empty">
+          {#if query.trim()}<span class="small muted">{t('common.noResults')}</span>{/if}
+          <button
+            class="create"
+            data-doc-create={kind}
+            type="button"
+            onclick={() => (creating = true)}
+          >
+            <span class="plus"><Plus size={16} /></span>
+            <span class="grow">
+              <strong>{t('docCreate.add', { kind: kindLabel(kind) })}</strong>
+              {#if query.trim()}<span class="small hint"
+                  >{t('docCreate.hint', { name: query.trim() })}</span
+                >{/if}
+            </span>
+            <ChevronRight size={15} />
+          </button>
+        </li>
+      {:else if !list.length}<li class="none muted small">{t('common.none')}</li>{/if}
+    </ul>
+  {/if}
 </div>
 
 <style>
+  .create-empty {
+    display: grid;
+    gap: 8px;
+    padding: 8px;
+  }
+  .create-empty > .small {
+    padding-inline-start: 2px;
+  }
+  .create {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    inline-size: 100%;
+    text-align: start;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--bg-elev);
+    padding: 11px 12px;
+    cursor: pointer;
+  }
+  .create:hover,
+  .create:focus-visible {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .plus {
+    inline-size: 32px;
+    block-size: 32px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--radius-sm);
+    background: var(--accent-soft);
+    color: var(--accent-text);
+    flex: none;
+  }
+  .create:hover .plus,
+  .create:focus-visible .plus {
+    background: var(--bg-elev);
+  }
+  .create .hint {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    color: var(--text-2);
+    margin-block-start: 3px;
+    overflow-wrap: anywhere;
+  }
+  .create > :global(svg) {
+    color: var(--text-3);
+    flex: none;
+  }
   .backdrop {
     position: fixed;
     inset: 0;

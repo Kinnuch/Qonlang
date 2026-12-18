@@ -91,7 +91,11 @@
       <SettingItem
         id="doc-format"
         label={t('docs.defaultFormat')}
-        value={ui.prefs.defaultDocFormat === 'html' ? 'HTML' : 'Markdown'}
+        value={ui.prefs.defaultDocFormat === 'latex'
+          ? 'LaTeX'
+          : ui.prefs.defaultDocFormat === 'html'
+            ? 'HTML'
+            : 'Markdown'}
       >
         <div class="field">
           <label for="s-doc-format"
@@ -103,11 +107,18 @@
             data-default-document-format
             value={ui.prefs.defaultDocFormat ?? 'markdown'}
             onchange={(e) => {
-              ui.prefs.defaultDocFormat = e.currentTarget.value === 'html' ? 'html' : 'markdown'
+              ui.prefs.defaultDocFormat =
+                e.currentTarget.value === 'latex'
+                  ? 'latex'
+                  : e.currentTarget.value === 'html'
+                    ? 'html'
+                    : 'markdown'
               void ui.savePrefs()
             }}
           >
-            <option value="markdown">Markdown</option><option value="html">HTML</option>
+            <option value="markdown">Markdown</option><option value="html">HTML</option><option
+              value="latex">LaTeX</option
+            >
           </select>
         </div>
       </SettingItem>

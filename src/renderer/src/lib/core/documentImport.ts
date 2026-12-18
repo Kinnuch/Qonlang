@@ -1,3 +1,5 @@
+import { texTitle } from './latexSyntax'
+import { MAX_DOCUMENT_IMAGE, documentImage } from './documentMedia'
 import { parse, serialize, type DefaultTreeAdapterTypes } from 'parse5'
 import { createDoc, newId } from './factory'
 import type { DocPage, DocFont, Id } from './model'
@@ -196,11 +198,16 @@ export function importDocumentSource(
   acceptedFonts: DocFont[] = []
 ): DocPage {
   const name = filename.split(/[\\/]/).at(-1) ?? filename
-  if (!/\.(?:md|markdown|html?)$/i.test(name)) throw new Error('Unsupported document extension')
+  if (!/\.(?:md|markdown|html?|tex|latex)$/i.test(name))
+    throw new Error('Unsupported document extension')
   const text = source.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n')
   const doc = createDoc(languageId, name.replace(/\.[^.]+$/, '') || name)
   doc.sourcePath = filename
-  if (/\.html?$/i.test(name)) {
+  if (/\.(?:la)?tex$/i.test(name)) {
+    doc.format = 'latex'
+    doc.markdown = text
+    doc.title = texTitle(text) || doc.title
+  } else if (/\.html?$/i.test(name)) {
     const parsed = bodyOf(text, styles, acceptedFonts)
     if (parsed.origin) doc.sourcePath = parsed.origin
     doc.format = 'html'
@@ -243,6 +250,7 @@ export async function readDocumentFiles(
 ): Promise<DocumentBatch> {
   const docs: DocPage[] = [],
     errors: string[] = []
+  const images = new Map<string, string>()
   const styles = new Map<string, string>()
   const group = files.length > 1 ? newId() : undefined
   const fontsByPage = new Map<Id, DocFont[]>(),
@@ -256,6 +264,23 @@ export async function readDocumentFiles(
     try {
       const buffer = await file.arrayBuffer()
       signal?.throwIfAborted()
+      if (/\.(?:png|jpg|jpeg|gif|webp)$/i.test(file.name)) {
+        if (buffer.byteLength > MAX_DOCUMENT_IMAGE) throw new Error('image size')
+        const bytes = new Uint8Array(buffer)
+        const chunks: string[] = []
+        for (let i = 0; i < bytes.length; i += 8192)
+          chunks.push(String.fromCharCode(...bytes.subarray(i, i + 8192)))
+        const url =
+          'data:image/' +
+          file.name.split('.').at(-1)!.toLowerCase().replace(/^jpg$/, 'jpeg') +
+          ';base64,' +
+          btoa(chunks.join(''))
+        if (!documentImage(url) || images.has(file.name))
+          throw new Error('invalid or ambiguous image')
+        images.set(file.name, url)
+        report?.(++done)
+        continue
+      }
       const text = decoder.decode(buffer)
       if (/\.css$/i.test(file.name)) styles.set(file.name, text)
       else {
@@ -282,6 +307,26 @@ export async function readDocumentFiles(
     report?.(++done)
   }
   signal?.throwIfAborted()
+  const used = new Set<string>()
+  for (const doc of docs) {
+    if (doc.format !== 'latex') continue
+    for (const hit of doc.markdown.matchAll(
+      /\\includegraphics(?:\[[^\]\n]*\])?\{([^{}\r\n]+)\}/g
+    )) {
+      const path = hit[1],
+        base = path.split('/').at(-1)!
+      const data = images.get(base)
+      if (
+        data &&
+        /^(?:[\p{L}\p{N}_. -]+\/)*[\p{L}\p{N}_. -]+$/u.test(path) &&
+        !path.split('/').some((p) => p === '.' || p === '..')
+      ) {
+        ;(doc.latexImages ??= {})[path] = data
+        used.add(base)
+      }
+    }
+  }
+  for (const key of images.keys()) if (!used.has(key)) errors.push(key)
   if (!docs.length && !errors.length) errors.push(...styles.keys())
   return { docs, errors, fontsByPage }
 }

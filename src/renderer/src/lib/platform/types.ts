@@ -77,7 +77,7 @@ export interface Prefs {
   locale: string
   theme: 'system' | 'light' | 'dark'
   /** 仅文档页新建页面的默认格式，不转换已有文档或导入内容。 */
-  defaultDocFormat?: 'markdown' | 'html'
+  defaultDocFormat?: 'markdown' | 'html' | 'latex'
   autosaveSeconds: number
   backupCount: number
   defaultProjectDirectory?: string

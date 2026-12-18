@@ -21,7 +21,7 @@ function stylesheet(source: string): Root | undefined {
 
 // 以解析器给出的原文偏移量替换真正的 style 属性。正文、示例代码和注释里出现的属性字样不参与。
 function inlineStyles(doc: Page): Inline[] {
-  if (!/\bstyle\s*=/i.test(doc.markdown)) return []
+  if (doc.format === 'latex' || !/\bstyle\s*=/i.test(doc.markdown)) return []
   const html =
     doc.format === 'html' ? doc.markdown : mdToHtml(doc.markdown, { rich: (value) => value })
   const stack = parseFragment(html, { sourceCodeLocationInfo: true }).childNodes.slice()

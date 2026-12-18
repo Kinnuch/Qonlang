@@ -120,6 +120,8 @@
   import CsvImportWizard from '$lib/ui/CsvImportWizard.svelte'
   import DictExport from '$lib/ui/DictExport.svelte'
   import Menu from '$lib/ui/Menu.svelte'
+  import LexemeAudioButton from '$lib/ui/LexemeAudioButton.svelte'
+  import LexemeAudioEditor from '$lib/ui/LexemeAudioEditor.svelte'
   import ImageCropper from '$lib/ui/ImageCropper.svelte'
   import { prepareImage } from '$lib/core/images'
   import { newId } from '$lib/core/factory'
@@ -813,6 +815,7 @@
       for (const r of other.relations)
         if (!target.relations.some((x) => x.kind === r.kind && x.lexemeId === r.lexemeId))
           target.relations.push(r)
+      if (!target.recording && other.recording) target.recording = other.recording
       if (other.images?.length) target.images = [...(target.images ?? []), ...other.images]
       if (other.notes) target.notes = target.notes ? `${target.notes}\n${other.notes}` : other.notes
       if (target.etymology.type === 'unknown' && other.etymology.type !== 'unknown')
@@ -947,6 +950,8 @@
     if (langCol && !cols.some((c) => c.key === 'language')) cols.unshift(langCol)
     return cols
   })
+  const voiceSupport = $derived(ui.builtinOn('voice-support'))
+  const audioByHeadword = $derived(voiceSupport && !activeColumns.some((c) => c.key === 'pron'))
   function toggleColumn(key: string): void {
     const cur = project.settings.lexiconColumns.length
       ? [...project.settings.lexiconColumns]
@@ -2359,14 +2364,19 @@
                   >
                 {/if}
               </td>
-              <td class="lemma data"
-                >{#if l.marked}<span class="mark" title={t('lexicon.marked')}>{markSymbol}</span
-                  >{/if}{l.lemma || '—'}{#if noDefIds.has(l.id)}<span
-                    class="nodef"
-                    title={t('lexicon.noDefinition')}><AlertCircle size={12} /></span
-                  >{/if}{#if isDup(l)}<span class="dup" title={t('lexicon.duplicate')}
-                    ><AlertTriangle size={12} /></span
-                  >{/if}</td
+              <td class="lemma data">
+                <span class:with-audio={audioByHeadword}>
+                  <span class:word-value={audioByHeadword}
+                    >{#if l.marked}<span class="mark" title={t('lexicon.marked')}>{markSymbol}</span
+                      >{/if}{l.lemma || '—'}{#if noDefIds.has(l.id)}<span
+                        class="nodef"
+                        title={t('lexicon.noDefinition')}><AlertCircle size={12} /></span
+                      >{/if}{#if isDup(l)}<span class="dup" title={t('lexicon.duplicate')}
+                        ><AlertTriangle size={12} /></span
+                      >{/if}</span
+                  >
+                  {#if audioByHeadword}<LexemeAudioButton lexeme={l} />{/if}
+                </span></td
               >
               {#each activeColumns as c (c.key)}
                 {#if c.key === 'pos'}
@@ -2393,6 +2403,14 @@
                     dir={sc?.direction === 'rtl' ? 'rtl' : 'ltr'}
                     ><ScriptText script={sc} text={cell(l, c.key)} /></td
                   >
+                {:else if c.key === 'pron' && voiceSupport}
+                  <td class="data">
+                    <span class="with-audio"
+                      ><span class="word-value">{cell(l, c.key)}</span><LexemeAudioButton
+                        lexeme={l}
+                      /></span
+                    >
+                  </td>
                 {:else}
                   <td class:data={dataCol(c.key)} class:def={c.key.startsWith('def:')}
                     >{cell(l, c.key)}</td
@@ -3013,6 +3031,9 @@
             >
           </div>
         {/each}
+        {#if voiceSupport}
+          {#key l.id}<LexemeAudioEditor lexeme={l} />{/key}
+        {/if}
         {#if !selLang.prosody.toneSystem?.enabled}<LexemePitchEditor
             language={selLang}
             value={l.pitchAccent}
@@ -3487,6 +3508,17 @@
   .tbl.fixed {
     /* 宽度由脚本按表格所在区域铺满后各列之和给出，见 fitted / tableWidth */
     table-layout: fixed;
+  }
+  .with-audio {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .word-value {
+    min-inline-size: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .tbl.fixed td {
     overflow: hidden;

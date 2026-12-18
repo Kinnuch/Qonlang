@@ -1,3 +1,4 @@
+import { texNotes, texNote } from './latexSyntax'
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import { closesMarkdownFence, markdownFence } from './markdownTable'
 import type { DocPage } from './model'
@@ -94,6 +95,7 @@ function htmlNotes(source: string): Array<DocumentNote & { start: number; end: n
   return out
 }
 export function notesIn(page: Page): Map<string, DocumentNote> {
+  if (page.format === 'latex') return new Map(texNotes(page.markdown).map((n) => [n.id, n]))
   return page.format === 'html'
     ? new Map(htmlNotes(page.markdown).map((n) => [n.id, n]))
     : markdownNotes(page.markdown)
@@ -117,6 +119,15 @@ export function appendDefinition(source: string, n: DocumentNote): string {
 }
 export function changeNote(page: Page, id: string, text: string | null): string {
   const source = page.markdown
+  if (page.format === 'latex') {
+    const n = texNotes(source).find((n) => n.id === id)
+    if (n && text === n.text) return source
+    return n
+      ? source.slice(0, n.start) +
+          (text === null ? '' : texNote(n.kind, text)) +
+          source.slice(n.end)
+      : source
+  }
   if (page.format === 'html') {
     let next = source
     for (const note of htmlNotes(source).reverse()) {

@@ -151,6 +151,7 @@ export function directoryFiles(
         project.settings.readingLineHeight,
         project.settings.documentFonts
       )
+      if (doc.format === 'latex') files[prefix + base + '.tex'] = doc.markdown
       if (documentFormat(doc) === 'markdown') {
         files[prefix + base + '.md'] = doc.markdown
         if (doc.css?.trim()) files[prefix + base + '.css'] = doc.css

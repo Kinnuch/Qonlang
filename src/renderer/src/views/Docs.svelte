@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { documentLatex, latexImageName, latexProjectZip } from '$lib/core/documentLatex'
+  import { texPreamble, texText, texHref } from '$lib/core/latexSyntax'
+  import { latexEdit, latexTableAt } from '$lib/ui/documentLatexSource'
   import { Download } from '@lucide/svelte'
   import { sourceLinkAt } from '$lib/core/documentSourceLink'
   import { markdownImage } from '$lib/core/documentMarkdownSyntax'
@@ -37,6 +40,7 @@
   import {
     documentFormat,
     escapeDocumentText,
+    showDocumentTitle,
     renderDocument,
     documentHtmlPage,
     documentMarkdown
@@ -183,7 +187,7 @@
     memo.lang === projectState.currentLanguageId ? (memo.selectedId ?? null) : null
   )
   // 打开文档页默认看预览；新建文档时自动切到编辑
-  let editorMode = $state<'visual' | 'source'>(memo.editorMode ?? 'visual')
+  let preferredEditor = $state<'visual' | 'source'>(memo.editorMode ?? 'visual')
   let view = $state<'edit' | 'split' | 'preview'>(memo.view ?? 'preview')
   let folderId = $state<Id>(memo.folderId ?? '')
   let folderView = $state(memo.folderView ?? false)
@@ -209,6 +213,8 @@
     ui.search.trim() ? matchingDocs : matchingDocs.filter((d) => folderOf(d) === folderId)
   )
   const selected = $derived(project.docs.find((d) => d.id === selectedId) ?? null)
+  const latex = $derived(selected?.format === 'latex')
+  const editorMode = $derived(latex ? 'source' : preferredEditor)
   let toolbarWidth = $state(1000)
   const compactTools = $derived(!!selected && toolbarWidth < 820)
   const iconModes = $derived(toolbarWidth < 630)
@@ -467,7 +473,7 @@
       lang: projectState.currentLanguageId,
       id: selectedId,
       docView: view,
-      docEditor: editorMode,
+      docEditor: preferredEditor,
       docFolder: folderId,
       root: directoryRoot ? '1' : '',
       folders: folderView ? '1' : ''
@@ -485,7 +491,7 @@
     folderView = v.folders === '1'
     folderId = v.docFolder ?? (selected ? docFolderOf(project, selected) : '')
     if (v.docView === 'edit' || v.docView === 'split' || v.docView === 'preview') view = v.docView
-    if (v.docEditor === 'source' || v.docEditor === 'visual') editorMode = v.docEditor
+    if (v.docEditor === 'source' || v.docEditor === 'visual') preferredEditor = v.docEditor
     const { reading } = r
     if (reading && v.id) {
       const id = v.id
@@ -499,7 +505,7 @@
     Object.assign(memo, {
       lang: projectState.currentLanguageId,
       selectedId,
-      editorMode,
+      editorMode: preferredEditor,
       view,
       folderId,
       folderView,
@@ -636,12 +642,13 @@
     if (projectState.readOnly) return
     const d = createDoc(langId, t('docs.untitled'))
     if (folderId && validDocFolder(project, folderId)) d.folderId = folderId
-    if (ui.prefs.defaultDocFormat === 'html') d.format = 'html'
+    if (ui.prefs.defaultDocFormat === 'html' || ui.prefs.defaultDocFormat === 'latex')
+      d.format = ui.prefs.defaultDocFormat
     project.docs.unshift(d)
     selectedId = d.id
     folderView = false
     directoryRoot = false
-    view = 'edit'
+    view = d.format === 'latex' ? 'split' : 'edit'
     touch()
     queueMicrotask(() => document.getElementById('doc-title')?.focus())
   }
@@ -703,6 +710,45 @@
   function changeLanguage(d: DocPage): void {
     if (langId && d.languageId) projectState.currentLanguageId = d.languageId
     touch(d)
+  }
+  async function exportTex(d: DocPage, bundle = false): Promise<void> {
+    const data = documentLatex(d, { resolve: resolveLink })
+    const name = d.title || 'doc'
+    if (bundle || Object.keys(data.images).length) {
+      await platform.saveBinaryFile(name + '.zip', latexProjectZip(data))
+    } else await platform.saveTextFile(name + '.tex', data.source)
+  }
+  function changeFormat(d: DocPage, format: string): void {
+    if (projectState.readOnly || selected !== d) return
+    if (format !== 'latex' && format !== 'html' && format !== 'markdown') return
+    if (documentFormat(d) === format) return
+    active = []
+    inTable = false
+    bookmark = null
+    scriptPosition = null
+    d.format = format
+    if (format === 'latex') view = 'split'
+    touch(d)
+  }
+  function addTemplate(): void {
+    if (!selected || !field || projectState.readOnly || !latex) return
+    const text = field.value,
+      source = texPreamble(text, selected.title)
+    if (source === text) return
+    const open = '\\begin{document}'
+    const offset = text.includes(open)
+      ? source.length - text.length
+      : source.indexOf('\n', source.indexOf(open) + open.length) +
+        1 +
+        (selected.title ? '\\maketitle\n'.length : 0)
+    rememberSelection()
+    sourceCommand({
+      from: 0,
+      to: text.length,
+      text: source,
+      start: offset + field.selectionStart,
+      end: offset + field.selectionEnd
+    })
   }
   async function exportMd(d: DocPage): Promise<void> {
     await platform.saveTextFile(
@@ -854,7 +900,19 @@
     const html = editorMode === 'visual' || documentFormat(state.page) === 'html'
     void command({
       kind: 'insert',
-      value: state.marker ? formatBookmark(label, html) : formatAnchorLink(href, label, html),
+      value: latex
+        ? state.marker
+          ? '\\hypertarget{' + texText(label) + '}{}'
+          : href.startsWith('#')
+            ? '\\hyperlink{' +
+              texText(decodeURIComponent(href.slice(1))) +
+              '}{' +
+              texText(label) +
+              '}'
+            : texHref(href, label)
+        : state.marker
+          ? formatBookmark(label, html)
+          : formatAnchorLink(href, label, html),
       beforeSelection: state.marker
     })
   }
@@ -916,6 +974,10 @@
     }
   }
   function checkTable(): void {
+    if (field && latex) {
+      inTable = !!latexTableAt(field.value, field.selectionStart)
+      return
+    }
     if (field)
       inTable = !!sourceTable(
         field.value,
@@ -953,6 +1015,21 @@
     ta.scrollTop = top
     ta.scrollLeft = left
     checkTable()
+  }
+  function createAndInsert(add: () => string): void {
+    if (
+      !selected ||
+      !pickerOpen ||
+      projectState.readOnly ||
+      view === 'preview' ||
+      (!visual && !field)
+    )
+      return
+    if (field && bookmark && (selected.id !== bookmark.id || field.value !== bookmark.value)) return
+    projectState.transaction(() => {
+      const token = add()
+      if (token) void command({ kind: 'insert', value: token })
+    })
   }
   async function command(item: InsertCommand): Promise<void> {
     const doc = selected,
@@ -996,20 +1073,27 @@
         ui.toast(t('docs.tools.imageError'), { kind: 'error' })
         return
       }
-      item = {
-        kind: 'insert',
-        value:
-          mode === 'source' && documentFormat(doc) === 'markdown'
-            ? markdownImage(file.name, url)
-            : '<img src="' + url + '" alt="' + escapeDocumentText(file.name) + '">'
-      }
+      if (latex) {
+        let n = 1
+        while (doc.latexImages?.[latexImageName(url, n)]) n++
+        const name = latexImageName(url, n)
+        ;(doc.latexImages ??= {})[name] = url
+        item = { kind: 'insert', value: '\\includegraphics[width=\\linewidth]{' + name + '}' }
+      } else
+        item = {
+          kind: 'insert',
+          value:
+            mode === 'source' && documentFormat(doc) === 'markdown'
+              ? markdownImage(file.name, url)
+              : '<img src="' + url + '" alt="' + escapeDocumentText(file.name) + '">'
+        }
     }
     if (
       mode === 'source' &&
       item.kind === 'insert' &&
       item.value.startsWith('[[') &&
       item.value.endsWith(']]') &&
-      documentFormat(doc) === 'html'
+      (latex || documentFormat(doc) === 'html')
     ) {
       item = { ...item, label: resolveLink(item.value.slice(2, -2)).text }
     }
@@ -1017,20 +1101,17 @@
       if (visual?.execute(item) === false && item.kind === 'tableEdit')
         ui.toast(t('docs.tools.tableError'))
     } else if (field) {
-      if (item.kind === 'sup' || item.kind === 'sub') {
+      if (!latex && (item.kind === 'sup' || item.kind === 'sub')) {
         sourceCommand(null, item.kind)
         return
       }
       const pos = bookmark?.id === doc.id && bookmark.value === field.value ? bookmark : null
-      const edit = sourceEdit(
-        field.value,
-        pos?.start ?? field.selectionStart,
-        item.kind === 'insert' && item.beforeSelection
-          ? (pos?.start ?? field.selectionStart)
-          : (pos?.end ?? field.selectionEnd),
-        documentFormat(doc) === 'html',
-        item
-      )
+      const start = pos?.start ?? field.selectionStart
+      const end =
+        item.kind === 'insert' && item.beforeSelection ? start : (pos?.end ?? field.selectionEnd)
+      const edit = latex
+        ? latexEdit(field.value, start, end, item)
+        : sourceEdit(field.value, start, end, documentFormat(doc) === 'html', item)
       if (!edit && item.kind === 'tableEdit') ui.toast(t('docs.tools.tableError'))
       sourceCommand(edit)
     }
@@ -1043,7 +1124,7 @@
     const run = positionRun
     const restore = transferReading(page.id, page.markdown, view, editorMode, next, mode)
     view = next
-    editorMode = mode
+    if (!latex) preferredEditor = mode
     const apply = (): void => {
       if (
         run === positionRun &&
@@ -1114,10 +1195,12 @@
       const label =
         field.value.slice(field.selectionStart, field.selectionEnd) || t('docs.insertLink')
       const html = documentFormat(selected) === 'html'
-      const link = html
-        ? '<a href="https://">' + escapeDocumentText(label) + '</a>'
-        : '[' + label + '](https://)'
-      const start = html ? '<a href="'.length : label.length + 3
+      const link = latex
+        ? texHref('https://', label)
+        : html
+          ? '<a href="https://">' + escapeDocumentText(label) + '</a>'
+          : '[' + label + '](https://)'
+      const start = latex ? '\\href{'.length : html ? '<a href="'.length : label.length + 3
       rememberSelection()
       const at = field.selectionStart
       sourceCommand({
@@ -1144,26 +1227,30 @@
     <GuideLink section="docs" />
     <span class="grow"></span>
     {#if selected}
-      <div class="seg" data-doc-modes>
-        <button
-          data-doc-mode="visual"
-          aria-label={t('docs.visualEditor')}
-          title={iconModes ? t('docs.visualEditor') : undefined}
-          class:active={editorMode === 'visual'}
-          aria-pressed={editorMode === 'visual'}
-          onclick={() => editMode('visual')}
-          ><TextCursorInput size={14} />{#if !iconModes}{t('docs.visualEditor')}{/if}</button
-        >
-        <button
-          data-doc-mode="source"
-          aria-label={t('docs.sourceEditor')}
-          title={iconModes ? t('docs.sourceEditor') : undefined}
-          class:active={editorMode === 'source'}
-          aria-pressed={editorMode === 'source'}
-          onclick={() => editMode('source')}
-          ><CodeXml size={14} />{#if !iconModes}{t('docs.sourceEditor')}{/if}</button
-        >
-      </div>
+      {#if latex}
+        <span class="latex-mode badge" data-doc-mode="latex"><CodeXml size={14} />LaTeX</span>
+      {:else}
+        <div class="seg" data-doc-modes>
+          <button
+            data-doc-mode="visual"
+            aria-label={t('docs.visualEditor')}
+            title={iconModes ? t('docs.visualEditor') : undefined}
+            class:active={editorMode === 'visual'}
+            aria-pressed={editorMode === 'visual'}
+            onclick={() => editMode('visual')}
+            ><TextCursorInput size={14} />{#if !iconModes}{t('docs.visualEditor')}{/if}</button
+          >
+          <button
+            data-doc-mode="source"
+            aria-label={t('docs.sourceEditor')}
+            title={iconModes ? t('docs.sourceEditor') : undefined}
+            class:active={editorMode === 'source'}
+            aria-pressed={editorMode === 'source'}
+            onclick={() => editMode('source')}
+            ><CodeXml size={14} />{#if !iconModes}{t('docs.sourceEditor')}{/if}</button
+          >
+        </div>
+      {/if}
       <div class="seg" data-tour="docs-views">
         <button
           class:active={view === 'edit'}
@@ -1192,7 +1279,7 @@
       hidden
       type="file"
       multiple
-      accept=".md,.markdown,.htm,.html,.css"
+      accept=".md,.markdown,.htm,.html,.tex,.latex,.css,.png,.jpeg,.jpg,.gif,.webp"
       data-doc-files
       bind:this={fileInput}
       onchange={(e) => void importFiles(e.currentTarget)}
@@ -1230,7 +1317,13 @@
   />
   <Hint
     id="docs"
-    text={t(selected && documentFormat(selected) === 'html' ? 'docs.htmlSyntax' : 'docs.hint')}
+    text={t(
+      latex
+        ? 'texDocs.hint'
+        : selected && documentFormat(selected) === 'html'
+          ? 'docs.htmlSyntax'
+          : 'docs.hint'
+    )}
   />
   <RecordClipboardTools
     controls={false}
@@ -1351,6 +1444,9 @@
           <div class="pane">
             {#key d.id}
               <DocumentToolbar
+                {latex}
+                ontemplate={addTemplate}
+                hasTemplate={/^[ \t]*\\documentclass\b/m.test(d.markdown)}
                 {inTable}
                 activeScript={scriptPosition}
                 {active}
@@ -1420,7 +1516,11 @@
                 onclick={onSourceClick}
                 data-document-source={documentFormat(d)}
                 placeholder={t(
-                  documentFormat(d) === 'html' ? 'docs.htmlPlaceholder' : 'docs.placeholder'
+                  latex
+                    ? 'texDocs.placeholder'
+                    : documentFormat(d) === 'html'
+                      ? 'docs.htmlPlaceholder'
+                      : 'docs.placeholder'
                 )}
               ></textarea>
             {/if}
@@ -1436,11 +1536,12 @@
             onclick={onPreviewClick}
             onkeydown={onPreviewKey}
           >
-            {#if !d.sourcePath}<h1>{d.title}</h1>{/if}
+            {#if showDocumentTitle(d)}<h1>{d.title}</h1>{/if}
             <div
               class="preview-body"
               data-doc-content
-              class:styled={!!customStyle.css}
+              class:styled={latex || !!customStyle.css}
+              class:tex-preview={latex}
               use:previewBody={{ id: d.id, html }}
             ></div>
           </div>
@@ -1504,9 +1605,11 @@
 
 {#if pickerOpen && selected}
   <DocLinkPicker
+    folderId={selected.folderId}
     embed={embedding}
     languageId={selected.languageId ?? langId}
     onpick={(text) => void command({ kind: 'insert', value: text })}
+    oncreate={createAndInsert}
     onclose={() => {
       pickerOpen = false
       embedding = false
@@ -1603,19 +1706,18 @@
     </div>
 
     <div class="field">
-      <label for="doc-format">{t('docs.format')}<HelpDot tip={t('docs.formatHint')} /></label>
+      <label for="doc-format">{t('docs.format')}<HelpDot tip={t('texDocs.formatHint')} /></label>
       <select
         id="doc-format"
         class="select"
         data-document-format
         value={documentFormat(d)}
         disabled={projectState.readOnly}
-        onchange={(e) => {
-          d.format = e.currentTarget.value === 'html' ? 'html' : 'markdown'
-          touch(d)
-        }}
+        onchange={(e) => changeFormat(d, e.currentTarget.value)}
       >
-        <option value="markdown">Markdown</option><option value="html">HTML</option>
+        <option value="markdown">Markdown</option><option value="html">HTML</option><option
+          value="latex">LaTeX</option
+        >
       </select>
     </div>
     {#key d.id}
@@ -1623,7 +1725,7 @@
         css={d.css}
         invalid={customStyle.invalid}
         readOnly={projectState.readOnly}
-        title={d.sourcePath ? '' : d.title}
+        title={showDocumentTitle(d) ? d.title : ''}
         body={() => html}
         onchange={(value) => {
           if (projectState.readOnly || selected !== d || (d.css ?? '') === value) return
@@ -1632,14 +1734,24 @@
         }}
       />
     {/key}
-    <div class="row wrap">
+    <div class="row wrap doc-exports">
       <button class="btn sm" onclick={() => exportMd(d)}><Upload size={14} />Markdown</button>
       <button class="btn sm" data-document-export-html onclick={() => exportHtml(d)}
         ><Upload size={14} />HTML</button
       >
+      <button class="btn sm" data-document-export-latex onclick={() => exportTex(d)}
+        ><Upload size={14} />LaTeX</button
+      >
       <button class="btn sm" onclick={() => exportPdf(d)}><Upload size={14} />PDF</button>
     </div>
-    <p class="small muted">{t(documentFormat(d) === 'html' ? 'docs.htmlSyntax' : 'docs.syntax')}</p>
+    {#if latex}<button class="btn sm" data-document-tex-project onclick={() => exportTex(d, true)}
+        ><Upload size={14} />{t('texDocs.project')}</button
+      >{/if}
+    <p class="small muted">
+      {t(
+        latex ? 'texDocs.syntax' : documentFormat(d) === 'html' ? 'docs.htmlSyntax' : 'docs.syntax'
+      )}
+    </p>
     <button class="btn sm danger" disabled={projectState.readOnly} onclick={() => remove(d)}
       ><Trash2 size={14} />{t('common.delete')}</button
     >
@@ -1647,6 +1759,52 @@
 {/if}
 
 <style>
+  .tex-preview {
+    display: block;
+    overflow-x: auto;
+    line-height: 1.68;
+  }
+  .tex-preview :global(h1),
+  .tex-preview :global(h2),
+  .tex-preview :global(h3) {
+    margin-block: 1em 0.45em;
+  }
+  .tex-preview :global(h1:first-child) {
+    margin-block-start: 0;
+  }
+  .tex-preview :global(h1) {
+    font-size: 1.4em;
+  }
+  .tex-preview :global(h2) {
+    font-size: 1.22em;
+  }
+  .tex-preview :global(ul),
+  .tex-preview :global(ol),
+  .tex-preview :global(table),
+  .tex-preview :global(pre) {
+    margin-block: 0.7em;
+  }
+  .tex-preview :global([data-qon-formula]) {
+    overflow-wrap: anywhere;
+  }
+  .latex-mode {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    padding: 4px 9px;
+  }
+  .doc-exports {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .md[data-document-source='latex'] {
+    font-family: var(--font-mono);
+    line-height: 1.6;
+    tab-size: 2;
+    white-space: pre-wrap;
+  }
   .doc-tags {
     max-inline-size: 40%;
   }

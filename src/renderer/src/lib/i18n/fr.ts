@@ -1064,9 +1064,9 @@ export default {
     galleryNext: 'Suivante',
     exampleDesc: {
       aelith:
-        'Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire. Le graphe permet de suivre un son ancien ou de retrouver les origines d’un son moderne. Comparez une croix pleine et un losange creux. Essayez les phrases intégrées, les exposants et les indices dans Documents. Essayez de modifier le tableau et la formule dans la présentation de cet exemple. Essayez six styles de page et exportez plusieurs éléments à la fois. Dans la présentation, suivez les liens vers les titres et les signets, puis survolez les notes de bas de page et les notes en marge pour les lire. Avec MCP, consultez et modifiez les exemples et prévisualisez les modifications groupées. Faites glisser les phonèmes pour les classer et ouvrez les caractères favoris avec Ctrl+I. Faites glisser une fiche vers la zone principale pour l’ouvrir et comparez les réglages dans l’inspecteur. Jouez au clavier et nommez vos phonèmes.',
+        'Découvrez l’exemple LaTeX, la création intégrée, les exports groupés, le classeur de terrain et les enregistrements. Langue a priori agglutinante : nœud de famille et statistiques par groupe, stades historiques internes à une langue et chaîne des formes anciennes de chaque entrée, famille allant de la proto-langue à la langue moderne avec une langue sœur (le graphe de relations compare les changements phonétiques et les sens des cognats), règles de changement phonétique à deux voies selon que l’environnement est rempli ou non, traits et règles d’accentuation, frontière de syllabe σ, accent personnalisé, harmonie vocalique, les neuf étapes du paradigme en pipeline (y compris un paradigme dans un paradigme), variantes et héritage, emplacements hérités et emplacements qui modifient la prononciation, choix des allomorphes selon les valeurs des catégories, plusieurs paradigmes pour une même classe de mots, plusieurs paradigmes pour une même entrée, lettres qui changent selon le genre, sonorisation de liaison reconstituée à rebours, composés écrits d’un seul tenant et segmentés automatiquement, classes de mots composées, modules de l’inspecteur, chaînes étymologiques, entrée créée à partir d’un paradigme, corpus glosé, inscriptions runiques et glyphe tracé à la main, favoris et marques, classes de sons écrites dans une étape d’ajustement, fusion de deux sons en un seul, phrases ponctuées. Les classes ponctuelles se correspondent par position, et les exemples de règles utilisent des entrées du lexique qui changent réellement. Des commentaires peuvent être ajoutés entre les règles. Les phrases du corpus renvoient aux pages HTML qui les citent. Le tutoriel sur les signes vocaliques et les dictionnaires Rime est accessible depuis Écriture. L’atelier reconnaît une expression à trou et le mot qui la complète. Le graphe propose un parcours à quatre niveaux, des nœuds fixés par déplacement et des réglages indépendants de forces et de couleurs. Essayez les sauts par lettre et le tri depuis la fin des mots. L’atelier range les alternatives d’un même emplacement dans la traduction ; glissez-les à nouveau pour changer de choix. Essayez les composants dessinés, la grille prédéfinie et les dossiers partagés entre corpus, locutions et documents. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Essayez un ajustement personnalisé sur un mot composé ou ouvrez les gloses avec Modifier sur une fiche du corpus. Essayez de colorer les types et les étiquettes de morphèmes, de déplacer des sens et d’associer les traductions ligne par ligne. Dans Merun, comparez la répartition équilibrée des groupes consonantiques et une exception à trois consonnes. Une phrase existante écrite sans espace permet de pratiquer la fixation, le déverrouillage et la correction de chaque composant. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Comparez un trait général avec sa redéfinition dans le jeu de règles actif. Comparez une racine héritée et des antonymes réciproques. Essayez les signes attachés et le crénage, ou sélectionnez un mot dans un document pour le consulter. Comparez les groupes de crénage avec une exception par paire. Le graphe permet de suivre un son ancien ou de retrouver les origines d’un son moderne. Comparez une croix pleine et un losange creux. Essayez les phrases intégrées, les exposants et les indices dans Documents. Essayez de modifier le tableau et la formule dans la présentation de cet exemple. Essayez six styles de page et exportez plusieurs éléments à la fois. Dans la présentation, suivez les liens vers les titres et les signets, puis survolez les notes de bas de page et les notes en marge pour les lire. Avec MCP, consultez et modifiez les exemples et prévisualisez les modifications groupées. Faites glisser les phonèmes pour les classer et ouvrez les caractères favoris avec Ctrl+I. Faites glisser une fiche vers la zone principale pour l’ouvrir et comparez les réglages dans l’inspecteur. Jouez au clavier et nommez vos phonèmes.',
       tsahun:
-        'Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil. Filtrez par « Autre » pour trouver un classificateur. Essayez de modifier le tableau et la formule dans la présentation de cet exemple. Essayez six styles de page et exportez plusieurs éléments à la fois. Dans la présentation, suivez les liens vers les titres et les signets, puis survolez les notes de bas de page et les notes en marge pour les lire. Avec MCP, consultez et modifiez les exemples et prévisualisez les modifications groupées. Faites glisser les phonèmes pour les classer et ouvrez les caractères favoris avec Ctrl+I. Faites glisser une fiche vers la zone principale pour l’ouvrir et comparez les réglages dans l’inspecteur. Jouez au clavier et nommez vos phonèmes.'
+        'Découvrez l’exemple LaTeX, la création intégrée, les exports groupés, le classeur de terrain et les enregistrements. Langue isolante à tons : cinq tons et sandhi tonal, double orthographe latine et cyrillique (syllabation suivant la graphie et correspondances graphème–phonème modifiables), composition et disposition verticale d’un syllabaire, écriture logographique écrite mot à mot d’après les codes de glyphes, paradigmes de redoublement, formes fléchies contenant des espaces, candidats homographes, module des variantes graphiques affiché dans la police de l’écriture. Les classes ponctuelles associent les numéros de ton à plusieurs chiffres à des séquences complètes de lettres de ton. Un paradigme facultatif utilise les emplacements de morphèmes de chaque entrée pour reproduire des combinaisons de particules du corpus. Essayez les couleurs des étiquettes et des catégories grammaticales, puis consultez les totaux incluant les sous-dossiers à la racine du projet. Comparez les barres de hauteur, les courbes intégrées et les lettres de ton IPA pour les cinq tons existants. Exercez-vous à fixer une fiche de survol ; consultez Aelith pour plusieurs composants. Dans une copie, essayez les modèles à classes phonologiques nommées et vérifiez séparément la graphie générée et l’API. Survolez un glyphe du corpus pour voir le texte source correspondant. Essayez de mettre à jour un exemple sur place, puis d’y revenir avec Annuler. Détachez un module ou ramenez-le dans la fenêtre principale. Les réglages d’analyse indiquent les valeurs de segmentation et de recherche conseillées pour cet appareil. Filtrez par « Autre » pour trouver un classificateur. Essayez de modifier le tableau et la formule dans la présentation de cet exemple. Essayez six styles de page et exportez plusieurs éléments à la fois. Dans la présentation, suivez les liens vers les titres et les signets, puis survolez les notes de bas de page et les notes en marge pour les lire. Avec MCP, consultez et modifiez les exemples et prévisualisez les modifications groupées. Faites glisser les phonèmes pour les classer et ouvrez les caractères favoris avec Ctrl+I. Faites glisser une fiche vers la zone principale pour l’ouvrir et comparez les réglages dans l’inspecteur. Jouez au clavier et nommez vos phonèmes.'
     },
     coffee: 'Offrez-moi un café',
     changelog: 'Journal des modifications',
@@ -2921,6 +2921,82 @@ export default {
     actions: 'Actions du dossier',
     expand: 'Développer le dossier',
     collapse: 'Réduire le dossier'
+  },
+  batchExamples: {
+    format: 'Format d’exportation',
+    combined: 'Un seul fichier',
+    blank: 'Une ligne vide entre les exemples.',
+    separate: 'Un fichier par exemple',
+    zip: 'Fichiers numérotés dans une archive ZIP.',
+    all: 'Toute la sélection',
+    only: 'Exemples uniquement ({n})',
+    mixed:
+      'La sélection contient d’autres éléments. Les formats d’exemples n’exportent que les phrases.',
+    empty: 'Aucun exemple à exporter.',
+    large: 'Fichier trop volumineux. Exportez en plusieurs lots.',
+    standalone: 'Chaque fichier contient ses propres en-têtes ou sa structure de données.',
+    structured: 'Conserver la structure du tableau ou des données.',
+    leipzig: 'Glose de Leipzig'
+  },
+  voiceSupport: {
+    title: 'Prononciation audio',
+    pluginHint:
+      'Écoutez les fichiers joints aux entrées du lexique. Les enregistrements restent dans le projet même si vous désactivez le module.',
+    recording: 'Enregistrement de l’entrée',
+    add: 'Joindre un fichier audio',
+    replace: 'Remplacer l’audio',
+    remove: 'Retirer l’audio',
+    play: 'Écouter « {word} »',
+    stop: 'Arrêter la lecture',
+    missing: 'Joignez d’abord un fichier audio dans l’éditeur du lexique.',
+    unavailable: 'Aucun enregistrement pour cette entrée.',
+    invalid: 'Choisissez un fichier MP3, WAV, M4A, OGG, Opus, WebM ou FLAC lisible.',
+    failed: 'Lecture impossible. Vérifiez le fichier ou remplacez-le.',
+    loading: 'Chargement de l’audio…',
+    sharing: 'Les enregistrements sont enregistrés et partagés avec le projet.'
+  },
+  fieldSheet: {
+    title: 'Fiche de terrain',
+    save: 'Exporter vers Excel',
+    counts: '{words} entrées · {sentences} phrases',
+    hint: 'Deux feuilles regroupent le lexique et le corpus de toutes les langues. Un exemple lié ou non ambigu est proposé pour chaque entrée. Vous pouvez choisir une autre phrase de la même langue pour cette session. La recherche filtre uniquement l’aperçu.',
+    language: 'Langue',
+    word: 'Graphie',
+    meaning: 'Définition courte',
+    sentence: 'Exemple',
+    translation: 'Traduction',
+    source: 'Source',
+    findWord: 'Chercher une graphie, un sens ou l’API',
+    findSentence: 'Chercher dans les phrases, traductions ou sources de cette langue',
+    automatic: 'Automatique',
+    unspecified: 'Laisser vide',
+    missing: 'Entrées sans exemple uniquement',
+    reset: 'Rétablir le choix automatique',
+    more: 'Afficher plus',
+    done: 'Fiche de terrain exportée.',
+    tooLong:
+      'La limite de lignes ou de caractères par cellule d’Excel est dépassée. Réduisez les données et réessayez.',
+    empty: 'Aucune phrase disponible dans cette langue.'
+  },
+  texDocs: {
+    hint: 'Modifiez le code LaTeX en vue fractionnée ou insérez un modèle complet.',
+    placeholder: 'Utilisez la barre d’outils ou collez du code LaTeX…',
+    template: 'Modèle de document',
+    project: 'Exporter le projet LaTeX (ZIP)',
+    syntax:
+      'L’aperçu affiche les commandes usuelles et les formules sans exécuter de paquets. Utilisez XeLaTeX pour la composition finale. Les images sont incluses dans le ZIP.',
+    formatHint:
+      'Changer de format conserve le code source. Modifiez le code LaTeX ou importez un fichier .tex avec ses images.'
+  },
+  docCreate: {
+    add: 'Ajouter · {kind}',
+    submit: 'Créer et intégrer',
+    hint: 'Ajouter « {name} » au projet et l’intégrer ici.',
+    rules: 'Règles de changement phonétique',
+    exists:
+      'Ce symbole existe déjà. Modifiez-le ou revenez à la recherche pour choisir le phonème existant.',
+    stale: 'Le point d’insertion a changé. Sélectionnez-le à nouveau.',
+    ipa: 'Prononciation (API)'
   },
   docs: {
     visualEditor: 'Visuel',

@@ -28,6 +28,7 @@
   import { platform } from '$lib/platform'
   import TableImportDialog from '$lib/ui/TableImportDialog.svelte'
   import { guideUrl } from '$lib/core/guide'
+  import { exportSentenceSelection } from '$lib/state/sentenceExport.svelte'
   import { toCsv } from '$lib/core/csv'
   import { normalizeSentence } from '$lib/core/sentenceDedup'
   import { splitTextLines } from '$lib/core/textLines'
@@ -39,8 +40,7 @@
     guessColumns,
     sentenceFields,
     sentencesToJson,
-    sentencesToRows,
-    sentencesToText
+    sentencesToRows
   } from '$lib/importers/corpusIO'
   import { matchQuery, parseQuery } from '$lib/core/query'
   import { SEARCH_FIELDS } from '$lib/core/searchFields'
@@ -107,6 +107,7 @@
     Check,
     Sparkles,
     Merge,
+    Upload,
     PencilRuler,
     Pencil
   } from '@lucide/svelte'
@@ -333,6 +334,15 @@
       ui.error(String(error))
     }
   }
+  function exportPicked(ids: readonly Id[]): Promise<void> {
+    const chosen = new Set(ids)
+    const entries = list.filter((row) => chosen.has(row.id))
+    return exportSentenceSelection(
+      project,
+      entries,
+      (language?.name ?? project.meta.name) + '-corpus'
+    )
+  }
   const sentenceClipboardActions = $derived([
     {
       label: t('clipboard.copy'),
@@ -363,6 +373,11 @@
       label: t('clipboard.confirmSelected'),
       disabled: projectState.readOnly,
       run: () => confirmBatch(clipboardSentenceIds)
+    },
+    {
+      label: t('sharedFolders.batchExport'),
+      disabled: projectState.readOnly,
+      run: () => exportPicked(clipboardSentenceIds)
     }
   ])
   const selectionScope = $derived(JSON.stringify([langId, folderId, query]))
@@ -1015,7 +1030,7 @@
     collapsedId = selectedId
     explicitEditorId = null
   }
-  /** 导出当前列表里的例句（跟着当前语言与搜索走） */
+  /** 文件夹菜单按当前语言、目标目录和子目录开关导出；列表多选则仅取筛选后可见的选中项。 */
   async function exportSentences(
     kind: CorpusExportKind,
     target: Id | null = folderId,
@@ -1037,13 +1052,7 @@
         '\ufeff' + toCsv(sentencesToRows(project, entries, glossLangs))
       )
     else if (kind === 'json') await platform.saveTextFile(`${base}.json`, sentencesToJson(entries))
-    else {
-      const ext = { leipzig: 'txt', markdown: 'md', html: 'html', latex: 'tex' }[kind]
-      await platform.saveTextFile(
-        `${base}.${ext}`,
-        sentencesToText(project, entries, kind, i18n.locale)
-      )
-    }
+    else await exportSentenceSelection(project, entries, base, kind)
   }
   function openImport(
     jsonFirst: boolean,
@@ -1661,6 +1670,13 @@
             disabled={projectState.readOnly}
             onclick={() => confirmBatch(selectedVisibleIds)}
             >{t('clipboard.confirmSelected')}</button
+          >
+          <button
+            class="btn ghost sm"
+            data-corpus-bulk-export
+            disabled={projectState.readOnly}
+            onclick={() => exportPicked(selectedVisibleIds)}
+            ><Upload size={14} />{t('sharedFolders.batchExport')}</button
           >
           <button
             class="btn ghost sm"
@@ -2460,6 +2476,10 @@
 {/if}
 
 <style>
+  .corpus-bulk {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
   .syntax-result {
     overflow-wrap: anywhere;
     max-inline-size: 16rem;

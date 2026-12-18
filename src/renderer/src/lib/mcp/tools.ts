@@ -587,6 +587,7 @@ function toolGetEntry(): McpToolDef {
         languageId: l.languageId,
         language: lang?.name ?? '',
         lemma: l.lemma,
+        ...(l.recording ? { recording: { name: l.recording.name } } : {}),
         pos: posLabel(project, l),
         tags: l.tags,
         notes: l.notes,

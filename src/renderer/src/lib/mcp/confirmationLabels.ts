@@ -520,6 +520,7 @@ const fields: Labels = {
   guides: '@glyphEditor.gridGuides',
   axis: '@glyphEditor.guideAxis',
   audio: '@studyExport.tabs.audio',
+  recording: '@voiceSupport.recording',
   highlightDuplicates: '@settings.highlightDuplicates',
   showHelpDots: '@settings.showHelpDots',
   examplesShowScript: '@settings.examplesShowScript',
@@ -655,6 +656,7 @@ function literal(text: string): string {
 
 const formats: Labels = {
   markdown: literal('Markdown'),
+  latex: literal('LaTeX'),
   html: literal('HTML'),
   pdf: literal('PDF'),
   csv: literal('CSV'),
@@ -690,7 +692,7 @@ const values: Record<string, Labels> = {
     fold: '忽略附加符号|忽略附加符號|Ignore diacritics|補助記号を無視|발음 구별 기호 무시|Ignorer les signes diacritiques|Ignorar los diacríticos|Без учёта диакритики|تجاهل العلامات الإضافية'
   },
   format: formats,
-  defaultDocFormat: { markdown: formats.markdown, html: formats.html },
+  defaultDocFormat: { markdown: formats.markdown, html: formats.html, latex: formats.latex },
   action: {
     copy: '@sharedFolders.copy',
     move: '移动|移動|Move|移動|이동|Déplacer|Mover|Переместить|نقل',

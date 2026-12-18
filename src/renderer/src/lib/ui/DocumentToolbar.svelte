@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { latexHeadings } from './documentLatexSource'
+  import { FileCode2 } from '@lucide/svelte'
   import { tick } from 'svelte'
   import { Check, ChevronDown, Link, X } from '@lucide/svelte'
   import { t } from '$lib/i18n/index.svelte'
@@ -20,12 +22,18 @@
   import DocumentTableMenu from './DocumentTableMenu.svelte'
 
   let {
+    latex = false,
+    ontemplate,
+    hasTemplate = false,
     inTable = false,
     activeScript = null,
     active = [],
     onprepare,
     oncommand
   }: {
+    latex?: boolean
+    ontemplate?: () => void
+    hasTemplate?: boolean
     inTable?: boolean
     activeScript?: 'sup' | 'sub' | null
     active?: DocumentTool[]
@@ -35,9 +43,11 @@
 
   const tools = $derived(documentTools(ui.prefs.documentToolbar))
   const scripts = $derived(
-    (projectState.project?.languages ?? []).flatMap((l) =>
-      l.scripts.map((script) => ({ script, language: l.name }))
-    )
+    latex
+      ? []
+      : (projectState.project?.languages ?? []).flatMap((l) =>
+          l.scripts.map((script) => ({ script, language: l.name }))
+        )
   )
   const fonts = $derived(
     [
@@ -197,6 +207,18 @@
     role="group"
     aria-label={t('docs.tools.layout')}
   >
+    {#if latex && !hasTemplate}
+      <button
+        type="button"
+        class="btn ghost sm"
+        disabled={projectState.readOnly}
+        data-doc-template
+        title={t('texDocs.template')}
+        aria-label={t('texDocs.template')}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={ontemplate}><FileCode2 size={16} />{t('texDocs.template')}</button
+      >
+    {/if}
     {#each tools as tool (tool)}
       {@const Icon = toolIcon[tool]}
       {@const label = t(`docs.tools.${tool}`)}
@@ -233,7 +255,7 @@
       hidden
       type="file"
       bind:this={fileInput}
-      accept="image/jpeg,image/png,image/gif,image/webp"
+      accept={latex ? 'image/jpeg,image/png' : 'image/jpeg,image/png,image/gif,image/webp'}
       onchange={chooseImage}
       data-doc-image
     />
@@ -251,7 +273,16 @@
     bind:this={popup}
     use:anchoredFloating={{
       anchor,
-      width: menu === 'heading' ? 192 : menu === 'table' ? 318 : menu === 'size' ? 238 : 296,
+      width:
+        menu === 'heading'
+          ? latex
+            ? 250
+            : 192
+          : menu === 'table'
+            ? 318
+            : menu === 'size'
+              ? 238
+              : 296,
       gap: 5,
       onAnchorHidden: () => close()
     }}
@@ -268,10 +299,10 @@
       >
     </div>
     {#if menu === 'table'}
-      <DocumentTableMenu inTable={wasInTable} oncommand={apply} />
+      <DocumentTableMenu {latex} inTable={wasInTable} oncommand={apply} />
     {:else if menu === 'heading'}
       <div class="choices">
-        {#each [1, 2, 3, 4, 5, 6] as level (level)}
+        {#each latex ? [1, 2, 3, 4, 5] : [1, 2, 3, 4, 5, 6] as level (level)}
           <button
             class="btn ghost sm"
             data-doc-heading={level}
@@ -279,7 +310,9 @@
           >
             <span class="muted small">H{level}</span>
             <strong style:font-size={21 - level * 1.35 + 'px'}
-              >{t('docs.tools.level', { n: level })}</strong
+              >{latex
+                ? '\\' + latexHeadings[level - 1]
+                : t('docs.tools.level', { n: level })}</strong
             >
           </button>
         {/each}

@@ -2744,6 +2744,23 @@
         },
         "description": "orthographyId → 发音"
       },
+      "recording": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "dataUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "dataUrl"
+        ],
+        "additionalProperties": false,
+        "description": "词库的发声支持。每个词条一份本地录音，内嵌在工程中，不保存文件路径。"
+      },
       "scriptForms": {
         "type": "object",
         "additionalProperties": {
@@ -4253,9 +4270,17 @@
       "format": {
         "enum": [
           "markdown",
-          "html"
+          "html",
+          "latex"
         ],
         "description": "缺失时仍按 Markdown 读取；正文沿用 markdown 字段，避免改旧工程结构。"
+      },
+      "latexImages": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        },
+        "description": "LaTeX 相对图片路径对应的内嵌位图，不从磁盘或网络自动取图。"
       },
       "markdown": {
         "type": "string"

@@ -1,3 +1,4 @@
+import { texHref, texText, texNote, texNotes } from '$lib/core/latexSyntax'
 import type { DocPage, Project } from '$lib/core/model'
 import type { MdLink } from '$lib/core/markdown'
 import {
@@ -62,7 +63,7 @@ function revision(d: DocPage): string {
 
 interface DocInfo {
   docId: string
-  format: 'html' | 'markdown'
+  format: 'html' | 'markdown' | 'latex'
   sourceLength: number
   revision: string
 }
@@ -270,7 +271,7 @@ export function documentWorkflowTools(): McpToolDef[] {
       {
         docId,
         source: str('可选的临时正文，省略时预览当前文档。', 100000, true),
-        format: choice('临时源码格式，默认沿用文档格式。', ['markdown', 'html']),
+        format: choice('临时源码格式，默认沿用文档格式。', ['markdown', 'html', 'latex']),
         ...chunkFields
       },
       ['docId'],
@@ -375,7 +376,12 @@ export function documentWorkflowTools(): McpToolDef[] {
         )({ kind: a.kind, id: a.targetId, ...option })
         if (!hit) fail('找不到目标或子项，或所选规则无法试算。')
         const token = formatDocEmbed(a.kind, a.targetId, option)
-        const fragment = d.format === 'html' ? htmlProjectLink(token, hit.text) : token
+        const fragment =
+          d.format === 'latex'
+            ? texHref(token.slice(2, -2), hit.text)
+            : d.format === 'html'
+              ? htmlProjectLink(token, hit.text)
+              : token
         const next = splice(d, a.position, fragment)
         const end = a.position + fragment.length
         if (sourceLinkAt({ ...d, markdown: next }, a.position, end) !== fragment)
@@ -404,17 +410,27 @@ export function documentWorkflowTools(): McpToolDef[] {
           if (a.targetDocId || a.label) fail('新建书签时不能指定链接目标或显示文字。')
           if (documentAnchors(d).some((anchor) => anchor.key === a.key)) fail('已经存在同名锚点。')
           fragment = formatBookmark(a.key, html)
+          if (fragment && d.format === 'latex') fragment = '\\hypertarget{' + texText(a.key) + '}{}'
           if (!fragment) fail('书签名应为 1 至 96 个字母、数字或 _ . : -。')
         } else {
           const target = a.targetDocId ? doc(p, a.targetDocId) : d
           const anchor = findDocumentAnchor(target, a.key)
           if (!anchor || anchor.key !== a.key) fail('目标锚点不存在或有重名，请核对锚点键。')
           if (target.id === d.id) localTarget = anchor
-          fragment = formatAnchorLink(
-            anchorHref(d.id, target.id, anchor.key),
-            a.label ?? anchor.title,
-            html
-          )
+          fragment =
+            d.format === 'latex'
+              ? target.id === d.id
+                ? '\\hyperlink{' +
+                  texText(anchor.key) +
+                  '}{' +
+                  texText(a.label ?? anchor.title) +
+                  '}'
+                : texHref(anchorHref(d.id, target.id, anchor.key), a.label ?? anchor.title)
+              : formatAnchorLink(
+                  anchorHref(d.id, target.id, anchor.key),
+                  a.label ?? anchor.title,
+                  html
+                )
         }
         const next = splice(d, a.position, fragment)
         const draft = { ...d, markdown: next },
@@ -457,12 +473,23 @@ export function documentWorkflowTools(): McpToolDef[] {
             fail('新增注释请给出 position、text，ID 由应用分配。')
           const note = newNote(d, a.kind ?? 'footnote', a.text)
           const html = d.format === 'html'
-          const fragment = html ? htmlNote(note) : '[^' + note.id + ']'
+          const fragment =
+            d.format === 'latex'
+              ? texNote(note.kind, note.text)
+              : html
+                ? htmlNote(note)
+                : '[^' + note.id + ']'
           const inserted = splice(d, a.position, fragment)
-          const next = html
-            ? inserted
-            : editNoteLines(inserted, (body) => appendDefinition(body, note))
+          const next =
+            html || d.format === 'latex'
+              ? inserted
+              : editNoteLines(inserted, (body) => appendDefinition(body, note))
           const draft = { ...d, markdown: next }
+          if (d.format === 'latex') {
+            const created = texNotes(next).find((n) => n.start === a.position)
+            if (!created) fail('注释只能插入正文。')
+            note.id = created.id
+          }
           if (
             !notesIn(draft).has(note.id) ||
             !renderDocument(draft, { exportLinks: true }).includes('data-note-id="' + note.id + '"')
@@ -482,12 +509,16 @@ export function documentWorkflowTools(): McpToolDef[] {
           fail('修改注释需要填写 text，删除时请省略。')
         const id = a.noteId
         const next =
-          d.format === 'html'
+          d.format === 'html' || d.format === 'latex'
             ? changeNote(d, id, a.text ?? null)
             : editNoteLines(d.markdown, (markdown) => changeNote({ markdown }, id, a.text ?? null))
         const saved = notesIn({ ...d, markdown: next }).get(a.noteId)
         if (
-          a.action === 'remove' ? !!saved : saved?.text !== a.text!.trim().replace(/[\r\n]+/g, ' ')
+          a.action === 'remove'
+            ? d.format === 'latex'
+              ? texNotes(next).length >= texNotes(d.markdown).length
+              : !!saved
+            : saved?.text !== a.text!.trim().replace(/[\r\n]+/g, ' ')
         )
           fail('注释格式异常，请先核对源码及注释定义。')
         return { ...save(ctx, d, next), noteId: a.noteId, removed: a.action === 'remove' }

@@ -1,3 +1,4 @@
+import { latexPreview } from './latexPreview'
 import { exportScriptText } from '../ui/documentScripts'
 import {
   NoteRenderer,
@@ -35,8 +36,17 @@ const dropped = new Set(
 )
 export const escapeDocumentText = (s: string): string =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
-export const documentFormat = (doc: Pick<DocPage, 'format'>): 'markdown' | 'html' =>
-  doc.format === 'html' ? 'html' : 'markdown'
+export const documentFormat = (doc: Pick<DocPage, 'format'>): NonNullable<DocPage['format']> =>
+  doc.format === 'latex' ? 'latex' : doc.format === 'html' ? 'html' : 'markdown'
+
+export function showDocumentTitle(
+  doc: Pick<DocPage, 'format' | 'sourcePath' | 'markdown'>
+): boolean {
+  return (
+    !doc.sourcePath &&
+    !(doc.format === 'latex' && /\\(?:maketitle|documentclass)\b/.test(doc.markdown))
+  )
+}
 
 function textWithLinks(text: string, opts: MdOptions): string {
   const out: string[] = []
@@ -226,10 +236,11 @@ export function safeDocumentHtml(source: string, opts: MdOptions = {}, styled = 
 }
 
 export function renderDocument(
-  doc: Pick<DocPage, 'format' | 'markdown' | 'css' | 'sourcePath'>,
+  doc: Pick<DocPage, 'format' | 'markdown' | 'css' | 'sourcePath' | 'latexImages'>,
   opts: MdOptions = {}
 ): string {
-  const html = documentFormat(doc) === 'html'
+  const latex = doc.format === 'latex'
+  const html = latex || documentFormat(doc) === 'html'
   const notes = new NoteRenderer(
     html ? '' : doc.markdown,
     !!opts.visual,
@@ -239,7 +250,7 @@ export function renderDocument(
   const options = { ...opts, notes }
   const body = html
     ? safeDocumentHtml(
-        doc.markdown,
+        latex ? latexPreview(doc.markdown, doc.latexImages) : doc.markdown,
         { ...options, addressable: true },
         !!(doc.css || doc.sourcePath)
       )
@@ -249,7 +260,7 @@ export function renderDocument(
 
 /** HTML 导出只含净化过的正文；标题也转义，不让文档标题进入HTML语法。 */
 export function documentHtmlPage(
-  doc: Pick<DocPage, 'title' | 'format' | 'markdown' | 'css' | 'sourcePath'>,
+  doc: Pick<DocPage, 'title' | 'format' | 'markdown' | 'css' | 'sourcePath' | 'latexImages'>,
   opts: MdOptions = {},
   lineHeight?: number,
   fonts?: DocFont[]
@@ -270,11 +281,13 @@ export function documentHtmlPage(
     !/^https?:\/\/[^/]*@/i.test(doc.sourcePath)
       ? ' data-qon-origin="' + escapeDocumentText(doc.sourcePath.split(/[?#]/)[0]) + '"'
       : ''
-  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${NOTE_CSS}${scriptFonts}${faceStyles}</style><style data-qon-css="${escapeDocumentText(css)}">${pageStyles(doc.css).css}</style></head><body><div data-doc-content data-qon-document="1"${origin}>${doc.sourcePath ? '' : '<h1>' + escapeDocumentText(doc.title) + '</h1>'}${rendered}</div></body></html>`
+  return `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:"><title>${escapeDocumentText(doc.title)}</title><style>@page{size:A4;margin:20mm}body{font-family:'Gentium Plus','Noto Serif SC',serif;font-size:11pt;line-height:${leading};padding:24px}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #999;padding:3px 8px}code{font-family:Consolas,monospace;background:#f2f2f2;padding:0 3px}pre{background:#f4f4f4;padding:8px;white-space:pre-wrap}blockquote{border-inline-start:3px solid #bbb;margin:0;padding-inline-start:10px;color:#555}a{color:inherit}.wl{text-decoration:none;border-bottom:1px solid #bbb}${EMBED_STYLES}${NOTE_CSS}${scriptFonts}${faceStyles}</style><style data-qon-css="${escapeDocumentText(css)}">${pageStyles(doc.css).css}</style></head><body><div data-doc-content data-qon-document="1"${origin}>${showDocumentTitle(doc) ? '<h1>' + escapeDocumentText(doc.title) + '</h1>' : ''}${rendered}</div></body></html>`
 }
 
 /** HTML 页导出 Markdown：按安全正文的结构转换，项目链接原样留下；不执行用户HTML。 */
-export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): string {
+export function documentMarkdown(
+  doc: Pick<DocPage, 'format' | 'markdown' | 'latexImages'>
+): string {
   if (documentFormat(doc) === 'markdown') return doc.markdown
   const notes = new Map<string, DocumentNote>()
   const walk = (node: Node, depth = 0): string => {
@@ -352,7 +365,9 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
     if (node.tagName === 'td' || node.tagName === 'th') return `${body} | `
     return body
   }
-  let result = parseFragment(doc.markdown)
+  let result = parseFragment(
+    doc.format === 'latex' ? latexPreview(doc.markdown, doc.latexImages) : doc.markdown
+  )
     .childNodes.map((node) => walk(node))
     .join('')
     .trim()
@@ -361,9 +376,13 @@ export function documentMarkdown(doc: Pick<DocPage, 'format' | 'markdown'>): str
 }
 
 /** 词条例句检索只读HTML可见文字，不把标签或属性误当作造语正文。 */
-export function documentTextLines(doc: Pick<DocPage, 'format' | 'markdown'>): string[] {
+export function documentTextLines(
+  doc: Pick<DocPage, 'format' | 'markdown' | 'latexImages'>
+): string[] {
   if (documentFormat(doc) === 'markdown') return doc.markdown.split(/\n+/)
-  const root = parseFragment(safeDocumentHtml(doc.markdown))
+  const root = parseFragment(
+    doc.format === 'latex' ? renderDocument(doc) : safeDocumentHtml(doc.markdown)
+  )
   const text = (node: Node): string =>
     node.nodeName === '#text'
       ? (node as DefaultTreeAdapterTypes.TextNode).value

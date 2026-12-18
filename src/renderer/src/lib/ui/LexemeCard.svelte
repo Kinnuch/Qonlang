@@ -27,6 +27,7 @@
   import { ensureScriptFont, fontCss } from '$lib/script/fonts'
   import { registerShort } from '$lib/core/register'
   import { posStemSlotList, posText, sensePos } from '$lib/core/pos'
+  import LexemeAudioButton from './LexemeAudioButton.svelte'
   import { pronunciationOf } from '$lib/core/pronounce'
   import { displayStressSymbols, stressSymbols } from '$lib/core/stressSymbols'
   import PitchContour from './PitchContour.svelte'
@@ -278,6 +279,7 @@
             )}{#if (lang?.orthographies.length ?? 0) > 1}<span class="tiny">{p.name}</span
               >{/if}</span
           >{/each}
+        {#if ui.builtinOn('voice-support')}<LexemeAudioButton lexeme={l} />{/if}
       </div>
       {#if features.length || dialects.length}
         <div class="chips">

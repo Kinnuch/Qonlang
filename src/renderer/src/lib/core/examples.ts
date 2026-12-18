@@ -46,6 +46,8 @@ const PUNCT =
 
 const norm = (s: string): string => canonicalG(s.replace(PUNCT, '').normalize('NFC').toLowerCase())
 
+export { norm as normalizedExampleForm }
+
 /** 词条能在原文里整词认出来的形式：词头（黏着形式除外）、屈折形（一格里写了几个的拆开） */
 export function lexemeForms(l: Lexeme): Set<string> {
   const out = new Set<string>()

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0-beta.1 · Local test build
+
+### Documents
+
+- If Embed finds no matches, create and insert a record directly from your search. All eleven record types are supported. The reference replaces the original selection. Cancel leaves the project unchanged and one undo reverses both changes.
+- LaTeX is now a document format and an optional default. Import .tex or .latex files and images, edit source alongside the preview and insert native commands or a complete template. Export .tex or a ZIP containing main.tex and its images for use in Overleaf.
+- The local preview handles common commands, lists, tables, math, links, footnotes and margin notes. It does not run packages or external commands. Check final typesetting with XeLaTeX. The project preserves the source.
+
+### Corpus, lexicon and export
+
+- Export selected sentences as Leipzig glosses, Markdown, HTML or LaTeX. Combine them in one file with a blank line between examples or create one file per example in a ZIP. CSV and JSON remain available.
+- In Settings → Project settings → Export, the fieldwork reference sheet creates an Excel workbook containing the full project lexicon and corpus. Review each spelling, IPA pronunciation, short meaning and suggested example. Pick a different sentence in the same language or leave it blank.
+- The built-in voice support plugin is off by default. Enable it to attach, preview, replace or remove recordings in the lexicon editor and use the speaker to play them. Recordings travel with the project and survive disabling the plugin.
+
 ## 1.3.5 · 2026-12-17
 
 ### New features

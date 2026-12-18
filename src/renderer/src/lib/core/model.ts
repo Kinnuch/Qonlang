@@ -736,6 +736,8 @@ export interface Lexeme {
   hiddenPronunciationIds?: Id[]
   /** orthographyId → 发音 */
   pronunciations: Record<Id, Pronunciation>
+  /** 词库的发声支持。每个词条一份本地录音，内嵌在工程中，不保存文件路径。 */
+  recording?: { name: string; dataUrl: string }
   /** scriptId → 手工指定的文字写法（覆盖自动映射）；缺省时按文字规则自动生成 */
   scriptForms: Record<Id, string>
   /** 哪些文字的固定写法也用于本词登记的屈折形。 */
@@ -1117,7 +1119,9 @@ export interface DocPage {
   languageId: Id | null
   title: string
   /** 缺失时仍按 Markdown 读取；正文沿用 markdown 字段，避免改旧工程结构。 */
-  format?: 'markdown' | 'html'
+  format?: 'markdown' | 'html' | 'latex'
+  /** LaTeX 相对图片路径对应的内嵌位图，不从磁盘或网络自动取图。 */
+  latexImages?: Record<string, string>
   markdown: string
   updatedAt: string
 }

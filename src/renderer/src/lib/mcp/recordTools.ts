@@ -14,6 +14,7 @@ import { projectIssues } from './recordChecks'
 import {
   clone,
   integer,
+  isObj,
   mergeFields,
   object,
   recordSchema,
@@ -238,13 +239,18 @@ function get(ctx: McpContext, args: Obj, c: Collection): Obj {
   const { row, owner, index } = locate(p, c, id, ownerFor(c, args.ownerId))
   const field = args.field !== undefined ? text(args.field, 'field') : undefined
   if (field && !Object.hasOwn(row, field)) throw Error('记录中没有字段 ' + field)
+  // 只向客户端返回词条录音的文件名。对录音的局部更新保留原有文件数据。
+  const view =
+    c.name === 'lexemes' && isObj(row.recording)
+      ? { ...row, recording: { name: row.recording.name } }
+      : row
   return {
     ...pageInfo(ctx),
     collection: c.name,
     id,
     ownerId: owner?.id,
     index,
-    ...boundedRead(field ? row[field] : row, args.offset, args.limit)
+    ...boundedRead(field ? view[field] : view, args.offset, args.limit)
   }
 }
 function describe(p: Project, c: Collection): Obj {
@@ -272,7 +278,11 @@ function recordTool(mode: string, entry?: [Collection, string, string]): McpTool
     mode === 'list' ? 'list_' + plural : (mode === 'create' && c ? 'add' : mode) + '_' + single
   const info: Record<string, string> = {
     list: '列出' + label + '，可筛选、搜索及分页，返回稳定 ID 和版本号。',
-    get: '读取' + label + '的完整内容或指定字段。大结果分片返回。',
+    get:
+      '读取' +
+      label +
+      '的完整内容或指定字段。大结果分片返回。' +
+      (!c || c.name === 'lexemes' ? '词条录音只返回文件名。' : ''),
     create: '新增' + label + '，返回新记录 ID。',
     update: '按稳定 ID 局部修改' + label + '，未提供的字段保持原样。',
     delete: '删除' + label + '，默认保护引用。删除目录会保留子目录和记录并移至上级。',

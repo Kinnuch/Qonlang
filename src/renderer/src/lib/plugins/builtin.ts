@@ -10,8 +10,8 @@ export interface BuiltinPlugin {
   /** 名字与说明的文案键 */
   nameKey: string
   hintKey: string
-  /** 开了之后在左侧导航里多出来的模块 */
-  section: Section
+  /** 拥有独立页面时加入左侧导航，内嵌在现有模块中的插件不需要这一项。 */
+  section?: Section
 }
 
 export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
@@ -20,6 +20,11 @@ export const BUILTIN_PLUGINS: BuiltinPlugin[] = [
     nameKey: 'uiTranslate.title',
     hintKey: 'uiTranslate.pluginHint',
     section: 'uiTranslate'
+  },
+  {
+    id: 'voice-support',
+    nameKey: 'voiceSupport.title',
+    hintKey: 'voiceSupport.pluginHint'
   }
 ]
 

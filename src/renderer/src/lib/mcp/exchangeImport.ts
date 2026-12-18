@@ -103,10 +103,10 @@ function documents(raw: unknown, lang: Language): Prepared {
     if (
       typeof name !== 'string' ||
       name.length > 180 ||
-      !/^[^/\\:*?"<>|\p{Cc}]+\.(?:md|markdown|html?)$/iu.test(name) ||
+      !/^[^/\\:*?"<>|\p{Cc}]+\.(?:md|markdown|html?|tex|latex)$/iu.test(name) ||
       names.has(name.toLowerCase())
     )
-      throw new Error('请提供不重复的 Markdown 或 HTML 文件名，不含路径。')
+      throw new Error('请提供不重复的 Markdown、HTML 或 LaTeX 文件名，不含路径。')
     names.add(name.toLowerCase())
     if (typeof content !== 'string' || !content.trim() || (length += content.length) > MAX_TEXT)
       throw new Error('文档内容不能为空，合计最多 ' + MAX_TEXT + ' 个字符。')

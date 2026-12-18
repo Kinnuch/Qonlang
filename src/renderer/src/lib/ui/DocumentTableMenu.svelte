@@ -6,8 +6,11 @@
   import { tableIcon } from './documentToolIcons'
   import { Table2, TableProperties } from '@lucide/svelte'
 
-  let { inTable, oncommand }: { inTable: boolean; oncommand: (command: DocumentCommand) => void } =
-    $props()
+  let {
+    latex = false,
+    inTable,
+    oncommand
+  }: { latex?: boolean; inTable: boolean; oncommand: (command: DocumentCommand) => void } = $props()
   let selecting = false
   let rows = $state(3),
     columns = $state(3),
@@ -36,7 +39,7 @@
 {/if}
 {#if editing}
   <div class="actions">
-    {#each TABLE_ACTIONS as action (action)}
+    {#each TABLE_ACTIONS.filter((a) => !latex || !/^(merge|split)/.test(a)) as action (action)}
       {@const Icon = tableIcon[action]}
       <button
         type="button"

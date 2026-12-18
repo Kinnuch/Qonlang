@@ -187,6 +187,11 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
   const markdown = (): boolean => field?.dataset.documentSource === 'markdown'
   function refresh(): void {
     if (!field || composing) return
+    if (field.dataset.documentSource === 'latex') {
+      pending = null
+      show(null)
+      return
+    }
     const { selectionStart: start, selectionEnd: end, value } = field
     if (pending && (pending.at !== start || start !== end || value !== pending.source))
       pending = null
@@ -225,7 +230,15 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
   }
   function beforeInput(event: Event): void {
     const input = event as InputEvent
-    if (!field || composing || input.isComposing || !input.cancelable || field.readOnly) return
+    if (
+      !field ||
+      field.dataset.documentSource === 'latex' ||
+      composing ||
+      input.isComposing ||
+      !input.cancelable ||
+      field.readOnly
+    )
+      return
     refresh()
     if (!pending || !input.inputType.startsWith('insert') || !input.data) return
     const { source, at, kind } = pending
@@ -235,6 +248,7 @@ export function scriptTyping(show: (kind: ScriptPosition | null) => void): Typin
     refresh()
   }
   function onKey(event: KeyboardEvent): void {
+    if (field?.dataset.documentSource === 'latex') return
     if (
       !field ||
       event.isComposing ||

@@ -9,6 +9,7 @@ import {
 } from '$lib/core/directoryBatch'
 import { collectDirectoryExport, directoryFiles, directoryJson } from '$lib/core/directoryExport'
 import { t } from '$lib/i18n/index.svelte'
+import { sentenceExport, saveSentenceSelection } from './sentenceExport.svelte'
 import { platform } from '$lib/platform'
 import { projectState } from './project.svelte'
 import { ui } from './ui.svelte'
@@ -128,16 +129,37 @@ export async function exportDirectorySelection(
   const picks = refs.map((ref) => ({ ...ref }))
   if (!directorySelectionCounts(project, picks)) return rejected()
   const revision = projectState.calculationRevision
-  const format = await ui.choose(t('common.export'), t('directoryBatch.exportHint'), [
-    { value: 'cancel', label: t('common.cancel') },
-    { value: 'json', label: 'JSON' },
-    { value: 'files', label: t('directoryBatch.files'), primary: true }
-  ])
-  if (format !== 'json' && format !== 'files') return false
-  if (!writable(project) || revision !== projectState.calculationRevision) return rejected()
   try {
     const selection = collectDirectoryExport(project, picks)
     if (!selection) return rejected()
+    const { sentences, docs, phrases } = selection.all
+    let format: string | null
+    if (sentences.length) {
+      const mixed = !!(docs.length || phrases.length)
+      const choice = await sentenceExport.ask(project, sentences.length, {
+        directory: true,
+        entire: mixed || !!selection.folders.length,
+        mixed
+      })
+      if (!choice) return false
+      if (!writable(project) || revision !== projectState.calculationRevision) return rejected()
+      if (typeof choice === 'object') {
+        // 目录快照会移除未选中的父目录 ID。使用原记录解析文字作用域，并保持语料列表的顺序。
+        const ids = new Set(sentences.map((s) => s.id))
+        const entries = project.sentences.filter((s) => ids.has(s.id))
+        if (entries.length !== sentences.length) return rejected()
+        return saveSentenceSelection(project, entries, project.meta.name + '-corpus', choice)
+      }
+      format = choice === 'directory-json' ? 'json' : 'files'
+    } else {
+      format = await ui.choose(t('common.export'), t('directoryBatch.exportHint'), [
+        { value: 'cancel', label: t('common.cancel') },
+        { value: 'json', label: 'JSON' },
+        { value: 'files', label: t('directoryBatch.files'), primary: true }
+      ])
+      if (format !== 'json' && format !== 'files') return false
+      if (!writable(project) || revision !== projectState.calculationRevision) return rejected()
+    }
     // 一个独立子目录，避免同一输出目录多次导出无提示地覆盖旧内容。
     const root = 'Qonlang-' + new Date().toISOString().slice(0, 10) + '-' + newId().slice(0, 12)
     const ok =

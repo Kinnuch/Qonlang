@@ -36,7 +36,7 @@ export const prefsFields: Record<string, Obj> = {
     '内置配色方案 ID',
     SKIN_PRESETS.map((x) => x.id)
   ),
-  defaultDocFormat: choice('新文档默认格式', ['markdown', 'html']),
+  defaultDocFormat: choice('新文档默认格式', ['markdown', 'html', 'latex']),
   defaultFolderView: choice('默认文件夹视图', ['icons', 'details']),
   defaultFolderMetadata: strings(
     '目录详情显示列',
@@ -297,7 +297,16 @@ export function workspaceTools(): McpToolDef[] {
     'export_project',
     '通过桌面系统对话框导出整个工程、纯欣赏副本、学习包或单篇文档。由用户选择保存位置。',
     {
-      format: choice('导出格式', ['folder', 'csv', 'readOnly', 'study', 'html', 'markdown', 'pdf']),
+      format: choice('导出格式', [
+        'folder',
+        'csv',
+        'readOnly',
+        'study',
+        'html',
+        'markdown',
+        'latex',
+        'pdf'
+      ]),
       id: str('导出单篇文档时的文档 ID')
     },
     { ...sensitive, required: ['format'] }

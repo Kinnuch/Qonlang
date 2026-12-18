@@ -1,3 +1,4 @@
+import { documentLatex, latexProjectZip } from '$lib/core/documentLatex'
 /** 只调用应用原有的界面命令与文件选择器，不接收路径、命令行、脚本或任意偏好键。 */
 import { projectState as state } from '$lib/state/project.svelte'
 import { ui, type Section } from '$lib/state/ui.svelte'
@@ -210,7 +211,18 @@ async function exportProject(args: Obj): Promise<Obj> {
     const doc = p.docs.find((d) => d.id === args.id)
     if (!doc) throw Error('请选择需要导出的文档 ID')
     const title = (doc.title || 'doc').replace(/[\\/:*?"<>|\p{Cc}]/gu, '_').slice(0, 100)
-    if (format === 'markdown')
+    if (format === 'latex') {
+      const embed = createDocEmbedResolver(p, doc.languageId ?? state.currentLanguageId)
+      const data = documentLatex(doc, {
+        resolve: (inner) => {
+          const token = parseDocEmbed(inner)
+          return (token && embed(token)) || { text: inner }
+        }
+      })
+      saved = Object.keys(data.images).length
+        ? await platform.saveBinaryFile(title + '.zip', latexProjectZip(data))
+        : await platform.saveTextFile(title + '.tex', data.source)
+    } else if (format === 'markdown')
       saved = await platform.saveTextFile(title + '.md', documentMarkdown(doc))
     else {
       const languageId = doc.languageId ?? state.currentLanguageId

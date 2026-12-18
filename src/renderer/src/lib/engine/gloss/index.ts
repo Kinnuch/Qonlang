@@ -1269,7 +1269,14 @@ export function toHtml(il: Interlinear, project?: Project): string {
 }
 
 export function toLatex(il: Interlinear): string {
-  const esc = (s: string): string => s.replace(/([&%$#_{}])/g, '\\$1')
+  // 释义、原文和自造文字均按文本导出，输入中的反斜杠不能变成 LaTeX 命令。
+  const esc = (s: string): string =>
+    s.replace(/[\\~^&%$#_{}]/g, (ch) => {
+      if (ch === '\\') return '\\textbackslash{}'
+      if (ch === '~') return '\\textasciitilde{}'
+      if (ch === '^') return '\\textasciicircum{}'
+      return '\\' + ch
+    })
   return [
     '\\begin{exe}',
     '\\ex',

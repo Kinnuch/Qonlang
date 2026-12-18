@@ -1,3 +1,4 @@
+import { texNote } from '$lib/core/latexSyntax'
 import type { DocPage } from '$lib/core/model'
 import {
   appendDefinition,
@@ -38,9 +39,15 @@ export function applyDocumentNote({
   }
   if (!field || field.value !== page.markdown) return
   const at = field.selectionEnd,
-    token = page.format === 'html' ? htmlNote(note) : '[^' + note.id + ']'
+    token =
+      page.format === 'latex'
+        ? texNote(kind, value)
+        : page.format === 'html'
+          ? htmlNote(note)
+          : '[^' + note.id + ']'
   const next = page.markdown.slice(0, at) + token + page.markdown.slice(at)
-  const text = page.format === 'html' ? next : appendDefinition(next, note)
+  const text =
+    page.format === 'html' || page.format === 'latex' ? next : appendDefinition(next, note)
   field.focus({ preventScroll: true })
   applyEdit(field, {
     from: at,

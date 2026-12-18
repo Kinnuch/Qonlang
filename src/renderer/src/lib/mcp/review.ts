@@ -137,7 +137,8 @@ export function buildReview(
       if (
         k === 'dataUrl' ||
         (k === 'source' && v.startsWith('data:')) ||
-        v.startsWith('data:image/')
+        v.startsWith('data:image/') ||
+        /^data:audio\//i.test(v)
       )
         return '≈ ' + Math.ceil((v.length * 0.75) / 1024) + ' KiB'
       if (k === 'markdown' || k === 'replacement' || k === 'expectedText')
@@ -159,6 +160,8 @@ export function buildReview(
       if (['name', 'definition', 'translation', 'meaning'].includes(k))
         return compact(entries.map(([, val]) => String(val)).join(' / '))
       if (typeof v.id === 'string' && v.kind) return resolve(v.id)
+      if (k === 'recording' && typeof v.name === 'string' && typeof v.dataUrl === 'string')
+        return compact(show('name', v.name) + ' · ' + show('dataUrl', v.dataUrl))
       if (labelOf(v)) return compact(labelOf(v))
       if (level >= 2 || entries.length > 8) return amount(entries.length)
       return compact(
@@ -347,7 +350,13 @@ export function buildReview(
   return {
     project: p?.meta.name ?? t('mcp.workspace'),
     items,
-    raw: JSON.stringify({ tool, arguments: args }, null, 2),
+    // 即使主动展开技术详情，也不展示一长串录音字节。
+    raw: JSON.stringify(
+      { tool, arguments: args },
+      (_key, value: unknown) =>
+        typeof value === 'string' && /^data:audio\//i.test(value) ? show('dataUrl', value) : value,
+      2
+    ),
     deleting: items.some((x) => x.kind === 'delete')
   }
 }

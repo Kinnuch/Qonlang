@@ -160,7 +160,7 @@ function exportTool(): McpToolDef {
                 1 +
                 '-' +
                 (doc.title.replace(/[^\p{L}\p{N}_. -]/gu, '_').slice(0, 140) || 'document') +
-                (doc.format === 'html' ? '.html' : '.md'),
+                (doc.format === 'latex' ? '.tex' : doc.format === 'html' ? '.html' : '.md'),
               content: doc.markdown
             }))
           )

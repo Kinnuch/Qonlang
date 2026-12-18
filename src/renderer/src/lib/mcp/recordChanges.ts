@@ -1,4 +1,5 @@
 import type { Project, Lexeme, Sentence } from '$lib/core/model'
+import { isLexemeAudioSource, isLexemeRecording } from '$lib/core/lexemeAudio'
 import { createSense, now } from '$lib/core/factory'
 import { removeProjectFolder, ensureProjectFolders } from '$lib/core/projectFolders'
 import { isReciprocal, syncReciprocalRelations } from '$lib/core/lexemeRelations'
@@ -84,15 +85,19 @@ export function syncDraft(live: unknown, draft: unknown): void {
   }
 }
 
-function cleanMedia(value: unknown): void {
+function cleanMedia(value: unknown, recording?: Obj): void {
   if (Array.isArray(value)) {
-    value.forEach(cleanMedia)
+    value.forEach((item) => cleanMedia(item, recording))
     return
   }
   if (!isObj(value)) return
   for (const [k, v] of Object.entries(value)) {
     if (k === 'dataUrl' && typeof v === 'string' && v.length > 3500000)
       throw Error('单项内嵌媒体过大，请通过桌面版导入')
+    if (k === 'dataUrl' && value === recording) {
+      if (!isLexemeAudioSource(v)) throw Error('词条录音需要内嵌的音频文件')
+      continue
+    }
     if (
       k === 'dataUrl' &&
       typeof v === 'string' &&
@@ -102,7 +107,7 @@ function cleanMedia(value: unknown): void {
       )
     )
       throw Error('仅支持内嵌的图片或字体数据')
-    cleanMedia(v)
+    cleanMedia(v, recording)
   }
 }
 export function checkVersion(args: Obj, p: Project, ctx: McpContext): void {
@@ -281,8 +286,10 @@ function operation(p: Project, op: Obj, ctx: McpContext): Obj {
   const languageId =
     ctx.currentLanguageId() ?? p.settings.defaultLanguageId ?? p.languages[0]?.id ?? ''
   const old = found?.row ?? c.create(languageId)
-  cleanMedia(data)
+  const recording = c.name === 'lexemes' && isObj(data.recording) ? data.recording : undefined
+  cleanMedia(data, recording)
   const row = updateData(old, data, op, c)
+  if (recording && !isLexemeRecording(row.recording)) throw Error('词条录音需要文件名和内嵌音频')
   if (c.name === 'orthographies') {
     if (row.isPrimary) for (const other of group.rows) other.isPrimary = false
     if (!group.rows.length) row.isPrimary = true

@@ -302,18 +302,41 @@ export function phrasesToRows(phrases: Phrase[], glossLangs: string[]): string[]
 
 export type InterlinearFormat = 'leipzig' | 'markdown' | 'html' | 'latex'
 
-/** 一句接一句的行间注释文本；译文语言与单句导出一致 */
+/** 合并与逐条导出共用一套排版和文字作用域，避免逐例重建目录索引。 */
+export function sentenceTextParts(
+  project: Project,
+  sentences: readonly Sentence[],
+  format: InterlinearFormat,
+  glossLang?: string
+): string[] {
+  const render = { leipzig: toLeipzig, markdown: toMarkdown, html: toHtml, latex: toLatex }[format]
+  const scopes = createProjectScriptScopes(project)
+  return sentences.map((s) => {
+    const il = interlinear(project, s, glossLang, scopes(s.languageId))
+    // 还没有逐词分析的例句也要保留原文，不启动分析或更改工程。
+    if (!il.words.length && s.text.trim()) {
+      il.words = s.text
+        .trim()
+        .split(/\s+/u)
+        .map((surface) => ({
+          surface,
+          morphs: surface,
+          gloss: '?',
+          resolved: false
+        }))
+    }
+    return render(il, project)
+  })
+}
+
+/** 一句接一句的行间注释文本；译文语言与单句导出一致。 */
 export function sentencesToText(
   project: Project,
-  sentences: Sentence[],
+  sentences: readonly Sentence[],
   format: InterlinearFormat,
   glossLang?: string
 ): string {
-  const render = { leipzig: toLeipzig, markdown: toMarkdown, html: toHtml, latex: toLatex }[format]
-  const scopes = createProjectScriptScopes(project)
-  return sentences
-    .map((s) => render(interlinear(project, s, glossLang, scopes(s.languageId)), project))
-    .join(format === 'html' ? '\n' : '\n\n')
+  return sentenceTextParts(project, sentences, format, glossLang).join('\n\n')
 }
 
 export const CORPUS_JSON = 'qonlang-corpus'

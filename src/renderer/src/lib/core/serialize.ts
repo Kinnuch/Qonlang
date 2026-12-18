@@ -16,6 +16,7 @@ import {
 import { createDoc, createEtymology, createProject, newId } from './factory'
 import { splitRegisters } from './register'
 import { normalizeDisplayLanguages } from './displayLanguages'
+import { isLexemeRecording } from './lexemeAudio'
 import { normalizeSoundFeatures } from './soundFeatures'
 import {
   normalizeBadgeColor,
@@ -222,6 +223,7 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
     if (!Array.isArray(l.relations)) l.relations = []
     if (!l.scriptForms || typeof l.scriptForms !== 'object') l.scriptForms = {}
     if (!Array.isArray(l.images)) l.images = []
+    if (l.recording !== undefined && !isLexemeRecording(l.recording)) delete l.recording
     if (l.custom !== undefined && (!l.custom || typeof l.custom !== 'object')) delete l.custom
     // 语域从一段文字改成了列表：旧文件里的 register 拆开放进 registers
     for (const se of Array.isArray(l.senses) ? l.senses : []) {
@@ -347,7 +349,7 @@ export function projectToFolder(p: Project): Record<string, string> {
   const docPaths = folderPaths(
     p.docs.map((d) => d.title || d.id),
     'docs',
-    p.docs.map((d) => (d.format === 'html' ? 'html' : 'md'))
+    p.docs.map((d) => (d.format === 'latex' ? 'tex' : d.format === 'html' ? 'html' : 'md'))
   )
   files['docs.json'] = j(p.docs.map((d, i) => ({ ...d, markdown: undefined, path: docPaths[i] })))
   for (const [i, d] of p.docs.entries()) files[docPaths[i]] = d.markdown
@@ -435,19 +437,27 @@ export function projectFromFolder(files: Record<string, string>): Project {
       .filter(
         (d) =>
           typeof d.path === 'string' &&
-          /^docs\/[^/\\]+\.(?:md|html?)$/i.test(d.path) &&
+          /^docs\/[^/\\]+\.(?:md|html?|tex|latex)$/i.test(d.path) &&
           typeof files[d.path] === 'string'
       )
       .map(({ path, ...d }) => ({ ...d, markdown: files[path] }))
   } else {
     obj.docs = Object.entries(files)
-      .filter(([path]) => /^docs\/[^/\\]+\.(?:md|html?)$/i.test(path))
+      .filter(([path]) => /^docs\/[^/\\]+\.(?:md|html?|tex|latex)$/i.test(path))
       .map(([path, markdown]) => {
         const { createdAt: _unknownCreatedAt, ...doc } = createDoc(
           null,
-          path.slice(5).replace(/\.(?:md|html?)$/i, '')
+          path.slice(5).replace(/\.(?:md|html?|tex|latex)$/i, '')
         )
-        return { ...doc, ...(/\.html?$/i.test(path) ? { format: 'html' as const } : {}), markdown }
+        return {
+          ...doc,
+          ...(/\.(?:la)?tex$/i.test(path)
+            ? { format: 'latex' as const }
+            : /\.html?$/i.test(path)
+              ? { format: 'html' as const }
+              : {}),
+          markdown
+        }
       })
   }
   if (!obj.meta) throw new ProjectParseError('缺少 project.json', 'not-a-project')

@@ -1057,9 +1057,9 @@ export default {
     galleryNext: 'Siguiente',
     exampleDesc: {
       aelith:
-        'Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno. Compara una cruz sólida con un rombo hueco. Prueba las oraciones incrustadas y los superíndices y subíndices en Documentos. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo. Pruebe seis estilos de página y exporte varios elementos de una carpeta. En la introducción, sigue los enlaces a títulos y marcadores y pasa el cursor sobre las notas al pie y al margen para verlas. Usa MCP para consultar y editar los ejemplos y previsualizar cambios por lotes. Arrastra fonemas para clasificarlos y abre los caracteres favoritos con Ctrl+I. Arrastra un registro al área principal para abrirlo y compara los ajustes en el inspector. Juega con el teclado y nombra tus fonemas.',
+        'Prueba el ejemplo LaTeX, la creación integrada, la exportación por lotes, la hoja de campo y las grabaciones. Lengua a priori aglutinante: nodo de familia con estadísticas por grupo, etapas históricas dentro de una lengua y cadena de formas históricas de cada entrada, familia de la protolengua a la lengua moderna con una lengua hermana (en el grafo de relaciones se comparan los cambios fonéticos y los significados de los cognados), reglas de cambio fonético con dos vías según se cumpla o no el entorno, rasgos y reglas de acento, el límite silábico σ, acento personalizado, armonía vocálica, los nueve tipos de paso de los paradigmas en cadena (incluidos paradigmas dentro de paradigmas), variantes y herencia, ranuras heredadas y ranuras que afectan a la pronunciación, elección de alomorfos según los valores de las categorías, varios paradigmas para una misma clase de palabra, varios paradigmas para una misma entrada, letras que cambian según el género, sonorización de la lectura seguida deshecha, separación automática de los compuestos escritos juntos, clases de palabra compuestas, módulos del inspector, cadenas etimológicas, entradas generadas a partir de un paradigma, corpus ya glosado, inscripciones rúnicas con glifos dibujados a mano, favoritos y marcas, clases de sonidos escritas dentro de un paso de ajuste, dos sonidos que se funden en uno, oraciones con puntuación. Las clases puntuales se corresponden por posición y los ejemplos de reglas usan entradas del léxico que cambian realmente. Se pueden añadir comentarios entre las reglas. Las frases del corpus enlazan con las páginas HTML que las citan. La guía de signos vocálicos y diccionarios Rime se abre desde Escritura. El taller reconoce una expresión con un hueco y la palabra que lo ocupa. El grafo incluye un recorrido de cuatro niveles, nodos fijados al arrastrar y controles independientes de fuerzas y colores. Pruebe los saltos por letras y el orden desde el final de las palabras. El banco de traducción guarda alternativas de la misma posición; arrástrelas de vuelta para elegir de nuevo. Prueba los componentes dibujados, la cuadrícula predefinida y las carpetas compartidas para el corpus, las frases y los documentos. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Prueba un ajuste personalizado en un compuesto o abre las glosas con Editar en una tarjeta del corpus. Prueba a colorear tipos y etiquetas de morfemas, arrastrar acepciones y emparejar traducciones por línea. En Merun puede comparar la división equilibrada de grupos consonánticos con una excepción de tres consonantes. Practique fijar, desbloquear y corregir cada componente en una oración existente con palabras unidas. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Compara un rasgo general con su definición local en el conjunto de reglas activo. Compare una raíz heredada y antónimos recíprocos. Prueba las marcas adjuntas y el ajuste entre pares, o selecciona una palabra en un documento para consultarla. Compara los grupos de pares con una excepción individual. El gráfico permite seguir un sonido de la protolengua o consultar los orígenes de un sonido moderno. Compara una cruz sólida con un rombo hueco. Prueba las oraciones incrustadas y los superíndices y subíndices en Documentos. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo. Pruebe seis estilos de página y exporte varios elementos de una carpeta. En la introducción, sigue los enlaces a títulos y marcadores y pasa el cursor sobre las notas al pie y al margen para verlas. Usa MCP para consultar y editar los ejemplos y previsualizar cambios por lotes. Arrastra fonemas para clasificarlos y abre los caracteres favoritos con Ctrl+I. Arrastra un registro al área principal para abrirlo y compara los ajustes en el inspector. Juega con el teclado y nombra tus fonemas.',
       tsahun:
-        'Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo. Pruebe seis estilos de página y exporte varios elementos de una carpeta. En la introducción, sigue los enlaces a títulos y marcadores y pasa el cursor sobre las notas al pie y al margen para verlas. Usa MCP para consultar y editar los ejemplos y previsualizar cambios por lotes. Arrastra fonemas para clasificarlos y abre los caracteres favoritos con Ctrl+I. Arrastra un registro al área principal para abrirlo y compara los ajustes en el inspector. Juega con el teclado y nombra tus fonemas.'
+        'Prueba el ejemplo LaTeX, la creación integrada, la exportación por lotes, la hoja de campo y las grabaciones. Lengua tonal aislante: cinco tonos y sandhi tonal, doble ortografía romanizada y cirílica (división silábica según la grafía y correspondencias editables entre grafías y fonemas), composición y disposición vertical de una escritura silábica, escritura logográfica escrita palabra por palabra a partir de los códigos de los glifos, paradigmas de reduplicación, formas flexivas con espacios, candidatos homógrafos y un módulo de variantes gráficas mostrado con la fuente de la escritura. Las clases puntuales relacionan los números de tono de varias cifras con secuencias completas de letras tonales. Un paradigma opcional usa las ranuras de morfemas de cada entrada para reproducir combinaciones de partículas del corpus. Pruebe los colores de las etiquetas y las clases de palabra y consulte los totales que incluyen subcarpetas en la raíz del proyecto. Compare barras de altura, contornos en línea y letras tonales del AFI para los cinco tonos existentes. Practique fijar una tarjeta flotante; Aelith ofrece el ejercicio con varios componentes. Pruebe plantillas de clases de sonidos en una copia y compruebe por separado la grafía generada y el AFI. Pasa el puntero sobre un signo del corpus para ver el texto de origen. Prueba a actualizar un ejemplo y volver a él con Deshacer. Separa un módulo en otra ventana o devuélvelo a la ventana principal. Los ajustes de análisis muestran los valores de segmentación y búsqueda recomendados para este equipo. Filtre por «Otro» para encontrar un clasificador. Pruebe a editar la tabla y la fórmula en la presentación del ejemplo. Pruebe seis estilos de página y exporte varios elementos de una carpeta. En la introducción, sigue los enlaces a títulos y marcadores y pasa el cursor sobre las notas al pie y al margen para verlas. Usa MCP para consultar y editar los ejemplos y previsualizar cambios por lotes. Arrastra fonemas para clasificarlos y abre los caracteres favoritos con Ctrl+I. Arrastra un registro al área principal para abrirlo y compara los ajustes en el inspector. Juega con el teclado y nombra tus fonemas.'
     },
     coffee: 'Invíteme a un café',
     changelog: 'Registro de cambios',
@@ -2914,6 +2914,82 @@ export default {
     actions: 'Acciones de carpeta',
     expand: 'Expandir carpeta',
     collapse: 'Contraer carpeta'
+  },
+  batchExamples: {
+    format: 'Formato de exportación',
+    combined: 'Un solo archivo',
+    blank: 'Deja una línea en blanco entre ejemplos.',
+    separate: 'Un archivo por ejemplo',
+    zip: 'Archivos numerados en un ZIP.',
+    all: 'Toda la selección',
+    only: 'Solo ejemplos ({n})',
+    mixed:
+      'La selección incluye otros registros. Los formatos de ejemplos solo exportan las oraciones.',
+    empty: 'No hay ejemplos para exportar.',
+    large: 'El archivo es demasiado grande. Exporta lotes más pequeños.',
+    standalone: 'Cada archivo incluye sus propias cabeceras o estructura de datos.',
+    structured: 'Conserva la tabla o la estructura de datos.',
+    leipzig: 'Glosa de Leipzig'
+  },
+  voiceSupport: {
+    title: 'Audio de pronunciación',
+    pluginHint:
+      'Reproduce los archivos adjuntos en el léxico. Las grabaciones se guardan en el proyecto y se conservan al desactivar el complemento.',
+    recording: 'Grabación de la entrada',
+    add: 'Adjuntar audio',
+    replace: 'Cambiar audio',
+    remove: 'Quitar audio',
+    play: 'Reproducir «{word}»',
+    stop: 'Detener reproducción',
+    missing: 'Primero adjunta un audio en el editor del léxico.',
+    unavailable: 'Esta entrada no tiene grabación.',
+    invalid: 'Elige un archivo MP3, WAV, M4A, OGG, Opus, WebM o FLAC que se pueda reproducir.',
+    failed: 'No se puede reproducir la grabación. Comprueba el archivo o cámbialo.',
+    loading: 'Cargando audio…',
+    sharing: 'Las grabaciones se guardan y se comparten junto con el proyecto.'
+  },
+  fieldSheet: {
+    title: 'Ficha de trabajo de campo',
+    save: 'Exportar a Excel',
+    counts: '{words} entradas · {sentences} oraciones',
+    hint: 'Se exportan el léxico y el corpus de todos los idiomas en dos hojas. Se propone un ejemplo vinculado o inequívoco por entrada. Puedes elegir otra oración del mismo idioma para esta sesión. La búsqueda solo filtra la vista previa.',
+    language: 'Idioma',
+    word: 'Ortografía',
+    meaning: 'Definición breve',
+    sentence: 'Ejemplo',
+    translation: 'Traducción',
+    source: 'Fuente',
+    findWord: 'Buscar por ortografía, significado o AFI',
+    findSentence: 'Buscar en el corpus, las traducciones o las fuentes de este idioma',
+    automatic: 'Automático',
+    unspecified: 'Dejar en blanco',
+    missing: 'Solo entradas sin ejemplo',
+    reset: 'Restaurar selección automática',
+    more: 'Mostrar más',
+    done: 'Ficha de campo exportada.',
+    tooLong:
+      'Los datos superan el límite de filas o de caracteres por celda de Excel. Redúcelos e inténtalo de nuevo.',
+    empty: 'No hay oraciones en este idioma.'
+  },
+  texDocs: {
+    hint: 'Edita el código LaTeX en vista dividida o inserta una plantilla completa.',
+    placeholder: 'Usa la barra de herramientas o pega código LaTeX…',
+    template: 'Plantilla',
+    project: 'Exportar proyecto LaTeX (ZIP)',
+    syntax:
+      'La vista previa muestra comandos comunes y fórmulas sin ejecutar paquetes. Usa XeLaTeX para la composición final. Las imágenes se incluyen en un ZIP.',
+    formatHint:
+      'Cambiar de formato conserva el código. Edita LaTeX en modo fuente e importa los archivos .tex junto con sus imágenes.'
+  },
+  docCreate: {
+    add: 'Añadir · {kind}',
+    submit: 'Crear e insertar',
+    hint: 'Añade «{name}» al proyecto e insértalo aquí.',
+    rules: 'Reglas de cambio fonético',
+    exists:
+      'Este símbolo ya existe. Cámbialo o vuelve a la búsqueda y selecciona el fonema existente.',
+    stale: 'El punto de inserción ha cambiado. Selecciónalo de nuevo.',
+    ipa: 'Pronunciación (AFI)'
   },
   docs: {
     visualEditor: 'Visual',

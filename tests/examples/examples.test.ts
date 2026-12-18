@@ -66,6 +66,13 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
         name === 'Aelith' ? 'Qonlang:template=book' : 'Qonlang:template=manual'
       )
       expect(intro.markdown).toContain('批量导出')
+      expect(intro.markdown).toContain('田野调查速查表')
+      expect(intro.markdown).toContain('发声支持')
+      expect(intro.markdown).toContain('新增并嵌入')
+      const tex = project.docs.find((doc) => doc.id === 'example-latex-' + name.toLowerCase())!
+      expect(tex.format).toBe('latex')
+      expect(tex.markdown).toContain('\\begin{tabular}')
+      expect(tex.markdown).toContain('\\end{document}')
       const en = JSON.parse(readFileSync(join(dir, 'docs-en.json'), 'utf8')) as ExampleDocsEn
       for (const body of [intro.markdown, en[name.toLowerCase()]['关于这个示例'].markdown]) {
         for (const tool of ['project_info', 'list_collections', 'preview_changes', 'apply_changes'])
@@ -234,8 +241,8 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
     expect(p.docs.find((doc) => doc.title === '关于这个示例')!.markdown).toContain('徽章颜色')
   })
   it.each([
-    ['Aelith', 20],
-    ['Tsahun', 18]
+    ['Aelith', 21],
+    ['Tsahun', 19]
   ] as const)(
     '%s counts all three record kinds in folder ancestors and the separate project root',
     (name, total) => {

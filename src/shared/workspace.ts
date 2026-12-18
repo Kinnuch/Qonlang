@@ -153,6 +153,8 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'directoryCollapsed',
     'sidebarOpen',
     'exportFormat',
+    'batchExampleFormat',
+    'batchExampleLayout',
     'templateId'
   ],
   phrasebook: [

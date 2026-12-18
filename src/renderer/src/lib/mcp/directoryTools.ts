@@ -1,3 +1,4 @@
+import { texCommands, untexText, texText } from '$lib/core/latexSyntax'
 /** 共享目录只操作打开的工程。使用独立草稿签发剪贴板，不能挤掉用户刚复制的内容。 */
 import { parseFragment, type DefaultTreeAdapterTypes as Tree } from 'parse5'
 import type { DocPage, Project } from '$lib/core/model'
@@ -267,7 +268,16 @@ function relink(doc: DocPage, source: DocPage, p: Project, ids: Map<string, stri
     }
     return out + input.slice(at)
   }
-  if (doc.format === 'html') doc.markdown = html(doc.markdown)
+  if (doc.format === 'latex') {
+    for (const item of texCommands(doc.markdown, /^href$/).reverse()) {
+      const arg = item.args[0],
+        raw = untexText(arg.text)
+      const replaced = raw.startsWith('qon:') ? token(raw) : href(raw)
+      if (replaced !== raw)
+        doc.markdown =
+          doc.markdown.slice(0, arg.start + 1) + texText(replaced) + doc.markdown.slice(arg.end - 1)
+    }
+  } else if (doc.format === 'html') doc.markdown = html(doc.markdown)
   else {
     let fence: string | null = null
     doc.markdown = doc.markdown

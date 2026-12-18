@@ -164,6 +164,39 @@ function deriveAll(p: Project, lang: Language): number {
   }
   return n
 }
+// 只取公开示例中已有的词条，排版示例不引入新的词形和语料。
+function addLatexExample(p: Project, language: string): void {
+  const lang = p.languages.find((l) => l.name === language)!
+  const lexemes = p.lexemes.filter((l) => l.languageId === lang.id).slice(0, 2)
+  const page = createDoc(null, 'LaTeX 排版示例')
+  page.id = 'example-latex-' + language.toLowerCase()
+  page.format = 'latex'
+  page.markdown = [
+    '% !TeX program = xelatex',
+    '\\documentclass{ctexart}',
+    '\\usepackage{amsmath,amssymb,graphicx,xcolor,hyperref,fontspec}',
+    '\\title{' + language + ' · 田野笔记}',
+    '\\date{}',
+    '\\begin{document}',
+    '\\maketitle',
+    '\\section{词表}\\label{words}',
+    '下表选自示例词库。\\footnote{可在分栏模式下编辑左侧源码并查看右侧预览。}',
+    '',
+    '\\begin{tabular}{|l|l|}',
+    '\\hline',
+    '\\textbf{拼写} & \\textbf{释义} \\\\',
+    '\\hline',
+    ...lexemes.map((l) => l.lemma + ' & ' + l.senses[0].definition.zh + ' \\\\'),
+    '\\hline',
+    '\\end{tabular}',
+    '',
+    '\\section{记录说明}',
+    '请核对第 \\ref{words} 节的拼写。公式示例为 $x_1 + x_2 = y$。',
+    '\\end{document}',
+    ''
+  ].join('\n')
+  p.docs.push(page)
+}
 function save(name: string, p: Project): void {
   addEditorExamples(p)
   addSharedWorkspaceExample(p)
@@ -174,6 +207,7 @@ function save(name: string, p: Project): void {
   addWorkspaceExamples(p)
   addLexiconExamples(p)
   addTypographyExample(p)
+  addLatexExample(p, name.split('.')[0])
   canonicalizeSlotKeys(p)
   const file = join(outDir, name)
   writeFileSync(file, serializeProject(p), 'utf8')
@@ -1332,6 +1366,14 @@ function makeAelith(): void {
   about.markdown = [
     '# 关于这个示例',
     '',
+    '## 试试文档、导出与录音',
+    '',
+    '打开「LaTeX 排版示例」，点击「分栏」查看源码和预览。用工具栏嵌入词条，找不到时可直接「新增并嵌入」。',
+    '',
+    '在语料列表中多选例句，尝试合并导出或按例句打包为 ZIP。在「设置 → 项目设置 → 导出 → 田野调查速查表」中核对例句，导出 Excel 工作簿。',
+    '',
+    '如需朗读自己的录音，在「设置 → MCP与插件」启用「发声支持」，再到词库录入界面附加本地音频。示例工程没有预置录音。',
+    '',
     '## 用键盘练习和为音位命名',
     '',
     '在首页打开「Sage 拼词」或「猜词」并选择此示例。输入字母，按 Backspace 撤回，按 Enter 检查。填字时可点击线索，按空格切换交叉格的方向。',
@@ -2005,6 +2047,14 @@ function makeTsahun(): void {
   about.css = applyDocumentTemplate(undefined, 'manual')
   about.markdown = [
     '# 关于这个示例',
+    '',
+    '## 试试文档、导出与录音',
+    '',
+    '打开「LaTeX 排版示例」，点击「分栏」查看源码和预览。用工具栏嵌入词条，找不到时可直接「新增并嵌入」。',
+    '',
+    '在语料列表中多选例句，尝试合并导出或按例句打包为 ZIP。在「设置 → 项目设置 → 导出 → 田野调查速查表」中核对例句，导出 Excel 工作簿。',
+    '',
+    '如需朗读自己的录音，在「设置 → MCP与插件」启用「发声支持」，再到词库录入界面附加本地音频。示例工程没有预置录音。',
     '',
     '## 用键盘练习和为音位命名',
     '',
