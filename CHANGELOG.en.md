@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.0-beta.1 · Local test build
+## 1.4.0 · 2026-12-18
 
 ### Documents
 
