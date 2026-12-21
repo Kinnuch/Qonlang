@@ -1,3 +1,4 @@
+import { etymologyPaths } from './etymologyPaths'
 import { syncReciprocalRelations } from './lexemeRelations'
 /** 词条与语素的整条记录剪贴板。剪切只登记意图，成功粘贴才改变所属语言。 */
 import type { Id, Lexeme, Morpheme, Project } from './model'
@@ -208,7 +209,7 @@ export function pasteRecordClipboard(
       for (const s of r.senses) existing.add(s.id)
       for (const image of r.images) existing.add(image.id)
     }
-    for (const s of r.etymology.stages) existing.add(s.id)
+    for (const ety of etymologyPaths(r)) for (const s of ety.stages) existing.add(s.id)
   }
   const fresh = (): Id => {
     for (let tries = 0; tries < 100; tries++) {
@@ -225,13 +226,23 @@ export function pasteRecordClipboard(
     const row = clone(r)
     row.id = map.get(r.id)!
     if (targetLanguageId) row.languageId = targetLanguageId
-    row.etymology.stages = row.etymology.stages.map((s) => ({ ...s, id: fresh() }))
-    row.etymology.sources = row.etymology.sources.map((s) =>
-      s.kind === payload.kind && map.has(s.id) ? { ...s, id: map.get(s.id)! } : s
-    )
+    const senseIds = new Map<Id, Id>()
+    if ('senses' in row)
+      for (const sense of row.senses) {
+        const id = fresh()
+        senseIds.set(sense.id, id)
+        sense.id = id
+      }
+    for (const ety of etymologyPaths(row)) {
+      ety.stages = ety.stages.map((s) => ({ ...s, id: fresh() }))
+      ety.sources = ety.sources.map((s) =>
+        s.kind === payload.kind && map.has(s.id) ? { ...s, id: map.get(s.id)! } : s
+      )
+      if (ety.senseIds)
+        ety.senseIds = ety.senseIds.flatMap((id) => (senseIds.has(id) ? [senseIds.get(id)!] : []))
+    }
     if (payload.kind === 'lexeme') {
       const l = row as Lexeme
-      l.senses = l.senses.map((s) => ({ ...s, id: fresh() }))
       l.images = l.images.map((i) => ({ ...i, id: fresh() }))
       l.relations = l.relations.map((s) => ({ ...s, lexemeId: map.get(s.lexemeId) ?? s.lexemeId }))
       l.createdAt = l.updatedAt = now()

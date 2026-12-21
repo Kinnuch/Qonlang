@@ -1,3 +1,4 @@
+import { etymologyPaths } from './etymologyPaths'
 import { slotWriting } from './formWriting'
 import type { FormOrigin, InflectedForm, Lexeme, Paradigm, Project } from './model'
 import { now } from './factory'
@@ -219,11 +220,12 @@ export function applyFormPlans(project: Project, plans: readonly FormPlan[]): nu
   }
   if (moved.size)
     for (const owner of [...project.lexemes, ...project.morphemes])
-      for (const source of owner.etymology.sources)
-        if (source.kind === 'lexeme' && source.formKey) {
-          const to = moved.get(source.id)?.get(source.formKey)
-          if (to) source.formKey = to
-        }
+      for (const path of etymologyPaths(owner))
+        for (const source of path.sources)
+          if (source.kind === 'lexeme' && source.formKey) {
+            const to = moved.get(source.id)?.get(source.formKey)
+            if (to) source.formKey = to
+          }
   return changed
 }
 

@@ -1,3 +1,4 @@
+import { etymologyPaths } from './etymologyPaths'
 import { isReciprocal } from './lexemeRelations'
 /** 词关系图的纯拓扑；不依赖界面、坐标或可变项目缓存。 */
 import type { Etymology, Id, LocalizedText, Project } from './model'
@@ -191,7 +192,7 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
   ): void => {
     sourceFacts.add(tuple(from, to, ety.type || 'unknown'))
     addEdge({
-      key: tuple('source', from, to),
+      key: tuple('source', from, to, ety.type || 'unknown'),
       from,
       to,
       type: 'source',
@@ -257,7 +258,9 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
       })
   }
   const owners = [
-    ...project.lexemes.map((l) => ({ key: `l:${l.id}`, ety: l.etymology, lexeme: true })),
+    ...project.lexemes.flatMap((l) =>
+      etymologyPaths(l).map((ety) => ({ key: `l:${l.id}`, ety, lexeme: true }))
+    ),
     ...project.morphemes.map((m) => ({ key: `m:${m.id}`, ety: m.etymology, lexeme: false }))
   ]
   for (const owner of owners) {
@@ -304,12 +307,15 @@ export function createLexemeGraph(project: Project, glossLangs: string[]): Lexem
     const from = `l:${l.id}`
     // 旧词源编辑器曾将“本词来自来源”再写成一条同名反向关系。它与当前真实来源是同一事实，
     // 图中以来源→本词的一条来源边表示；其它标注、反向事实及项目原始数据都保留。
-    const sourceIds = new Set(
-      l.etymology.sources.filter((source) => source.kind === 'lexeme').map((source) => source.id)
+    const mirrors = new Set(
+      etymologyPaths(l).flatMap((ety) =>
+        ety.sources.flatMap((source) =>
+          source.kind === 'lexeme' ? [tuple(source.id, ety.type || 'unknown')] : []
+        )
+      )
     )
-    const mirroredKind = l.etymology.type || 'unknown'
     for (const r of l.relations) {
-      if (r.kind === mirroredKind && sourceIds.has(r.lexemeId)) continue
+      if (mirrors.has(tuple(r.lexemeId, r.kind))) continue
       const to = `l:${r.lexemeId}`
       // 来源方也可能保存“派生到本词”的显式关系；同方向、同类别仍是同一事实。
       if (sourceFacts.has(tuple(from, to, r.kind))) continue

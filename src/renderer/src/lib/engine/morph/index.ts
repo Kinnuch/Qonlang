@@ -2,6 +2,7 @@
  * 形态引擎：范式槽位、生成器、推导与对账。
  * 生成器只做机械拼接 / 替换；语音层面的调整交给规则引擎（affix-sca）。
  */
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import { slotWriting } from '$lib/core/formWriting'
 import type {
   Allomorph,
@@ -1583,9 +1584,10 @@ export function alignDerivedFormKeys(project: Project, lexeme: Lexeme): number {
     delete lexeme.forms[from]
     // 词源中指定了这一条屈折形的引用随同一格迁移，引用词条ID和所选写法不变。
     for (const owner of [...project.lexemes, ...project.morphemes])
-      for (const source of owner.etymology.sources)
-        if (source.kind === 'lexeme' && source.id === lexeme.id && source.formKey === from)
-          source.formKey = to
+      for (const path of etymologyPaths(owner))
+        for (const source of path.sources)
+          if (source.kind === 'lexeme' && source.id === lexeme.id && source.formKey === from)
+            source.formKey = to
     count++
   }
   return count

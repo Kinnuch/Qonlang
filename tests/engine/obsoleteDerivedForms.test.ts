@@ -166,6 +166,7 @@ describe('obsolete derived form cleanup after dimension extension', () => {
     reference.etymology.sources = [
       { kind: 'lexeme', id: word.id, formKey: 'Other·Alpha', form: 'stemz' }
     ]
+    reference.alternativeEtymologies = [structuredClone(reference.etymology)]
     project.lexemes.push(reference)
     paradigm.dimensionIds.push('number')
     deriveLexemeForms(makeContext(project, language), word)
@@ -174,6 +175,10 @@ describe('obsolete derived form cleanup after dimension extension', () => {
     expect(word.forms.Alpha.surface).toBe('stemz')
     expect(word.forms.Beta.surface).toBe('stemw')
     expect(word.forms['Other·Alpha']).toBeUndefined()
+    expect(reference.alternativeEtymologies[0].sources[0]).toMatchObject({
+      formKey: 'Alpha',
+      form: 'stemz'
+    })
     expect(reference.etymology.sources[0]).toEqual({
       kind: 'lexeme',
       id: word.id,

@@ -48,7 +48,12 @@
   import { transferReading } from '$lib/ui/documentReading'
   import { tick, onDestroy } from 'svelte'
   import { documentScripts, originalDocumentText } from '$lib/ui/documentScripts'
-  import { documentSelectionLookup, sourceCharacterAt } from '$lib/ui/documentSelectionLookup'
+  import {
+    documentSelectionLookup,
+    sourceCharacterAt,
+    type DocumentWordRequest
+  } from '$lib/ui/documentSelectionLookup'
+  import DocWordDialog from '$lib/ui/DocWordDialog.svelte'
   import { restoreListViewPosition } from '$lib/ui/listViewPosition'
   import { restoreDocumentPosition } from '$lib/ui/documentPosition'
   import { flashOn } from '$lib/ui/flash'
@@ -295,6 +300,10 @@
     if (!hit)
       return {
         text: shown,
+        missingWord:
+          !ambiguous && ref.kind === 'lexeme' && ref.name && !ref.name.startsWith('qon:')
+            ? ref.name
+            : undefined,
         title: ambiguous
           ? t('docs.navigation.ambiguous')
           : t('docs.linkMissing', { kind: t(`docs.kinds.${ref.kind}`), name: ref.name })
@@ -916,6 +925,14 @@
       beforeSelection: state.marker
     })
   }
+  let wordRequest = $state.raw<DocumentWordRequest | null>(null)
+  function requestWord(request: DocumentWordRequest): void {
+    if (request.project !== project || request.docId !== selected?.id || projectState.readOnly) {
+      request.complete()
+      return
+    }
+    wordRequest = request
+  }
   let pickerOpen = $state(false)
   let embedding = $state(false)
   const visualPositions = (memo.visualPositions ??= new Map<Id, VisualPosition>())
@@ -1331,7 +1348,7 @@
     kind="doc"
     ids={selectedId ? [selectedId] : []}
     {folderId}
-    enabled={!pickerOpen && !anchorDialog && !noteDialog}
+    enabled={!pickerOpen && !anchorDialog && !noteDialog && !wordRequest}
     onpasted={(ids) => {
       selectedId = ids[0] ?? null
     }}
@@ -1430,6 +1447,7 @@
         }}
         use:documentSelectionLookup={{
           project,
+          oncreate: requestWord,
           languageId:
             d.languageId ??
             langId ??
@@ -1474,6 +1492,7 @@
                   use:visualInput={{
                     positions: visualPositions,
                     page: d,
+                    lexemeCount: project.lexemes.length,
                     markdown: d.markdown,
                     format: documentFormat(d),
                     resolve: resolveLink,
@@ -1603,6 +1622,9 @@
   />
 {/if}
 
+{#if wordRequest && wordRequest.project === project && wordRequest.docId === selected?.id}
+  <DocWordDialog request={wordRequest} onclose={() => (wordRequest = null)} />
+{/if}
 {#if pickerOpen && selected}
   <DocLinkPicker
     folderId={selected.folderId}

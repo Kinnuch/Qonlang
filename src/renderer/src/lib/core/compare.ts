@@ -8,6 +8,7 @@
  * - 同一语言的：各自加了哪些前后缀或别的成分、意思有什么不同。
  * 都是纯函数，不碰界面，不写死任何语言。
  */
+import { etymologyPaths } from './etymologyPaths'
 import type { Etymology, Id, Lexeme, LocalizedText, Morpheme, Project } from './model'
 import {
   createExternalFormResolver,
@@ -202,10 +203,13 @@ export function isRootLike(ref: RootRef): boolean {
   return true
 }
 
-function etymologyOf(ctx: CompareContext, key: string): Etymology | null {
-  if (key.startsWith('l:')) return ctx.lexemeById.get(key.slice(2))?.etymology ?? null
-  if (key.startsWith('m:')) return ctx.morphemeById.get(key.slice(2))?.etymology ?? null
-  return null
+function etymologiesOf(ctx: CompareContext, key: string): Etymology[] {
+  const owner = key.startsWith('l:')
+    ? ctx.lexemeById.get(key.slice(2))
+    : key.startsWith('m:')
+      ? ctx.morphemeById.get(key.slice(2))
+      : undefined
+  return owner ? etymologyPaths(owner) : []
 }
 
 /** 词根来源（按层往上追，词缀不算；词源成环也只走一遍）：key → 隔了几层 */
@@ -218,14 +222,13 @@ export function ancestorsOf(ctx: CompareContext, key: string): Map<string, numbe
   while (queue.length) {
     const [k, depth] = queue.shift()!
     if (depth >= MAX_DEPTH) continue
-    const ety = etymologyOf(ctx, k)
-    if (!ety) continue
-    for (const p of sourceParts(ctx, ety)) {
-      if (!isRootLike(p.ref) || seen.has(p.ref.key)) continue
-      seen.add(p.ref.key)
-      out.set(p.ref.key, depth + 1)
-      queue.push([p.ref.key, depth + 1])
-    }
+    for (const ety of etymologiesOf(ctx, k))
+      for (const p of sourceParts(ctx, ety)) {
+        if (!isRootLike(p.ref) || seen.has(p.ref.key)) continue
+        seen.add(p.ref.key)
+        out.set(p.ref.key, depth + 1)
+        queue.push([p.ref.key, depth + 1])
+      }
   }
   ctx.ancestors.set(key, out)
   return out
@@ -275,8 +278,12 @@ export function compareGroups(ctx: CompareContext, center: Lexeme): CompareGroup
       .map((m) => m.id)
       .sort()
       .join(',')
-    if (seen.has(sig)) continue
-    seen.add(sig)
+    // 多路径词条可能与同一批词分别共享不同的来源，不能只按成员集合去重。
+    const identity = g.lexemes.some((l) => l.alternativeEtymologies?.length)
+      ? JSON.stringify([g.root.key, sig])
+      : sig
+    if (seen.has(identity)) continue
+    seen.add(identity)
     out.push(g)
     if (out.length >= MAX_GROUPS) break
   }
@@ -309,35 +316,34 @@ export interface WordPath {
 /** 从词根到这个词的路径（沿词源往回找最短的一条），以及一路上加进来的其他成分 */
 export function wordPath(ctx: CompareContext, word: Lexeme, rootKey: string): WordPath {
   const start = `l:${word.id}`
-  const prev = new Map<string, { part: SourcePart; child: string }>()
+  const prev = new Map<string, { part: SourcePart; child: string; ety: Etymology }>()
   const queue = [start]
   const seen = new Set([start])
   while (queue.length && !prev.has(rootKey)) {
     const k = queue.shift()!
-    const ety = etymologyOf(ctx, k)
-    if (!ety) continue
-    for (const p of sourceParts(ctx, ety)) {
-      if (seen.has(p.ref.key)) continue
-      seen.add(p.ref.key)
-      prev.set(p.ref.key, { part: p, child: k })
-      if (p.ref.key === rootKey) break
-      queue.push(p.ref.key)
-    }
+    for (const ety of etymologiesOf(ctx, k))
+      for (const p of sourceParts(ctx, ety)) {
+        if (seen.has(p.ref.key)) continue
+        seen.add(p.ref.key)
+        prev.set(p.ref.key, { part: p, child: k, ety })
+        if (p.ref.key === rootKey) break
+        queue.push(p.ref.key)
+      }
   }
   const steps: ChainStep[] = []
   const onPath = new Set<string>([rootKey])
   let cur = rootKey
   while (cur !== start && prev.has(cur)) {
-    const { part, child } = prev.get(cur)!
+    const { part, child, ety } = prev.get(cur)!
     const to = child === start ? lexemeRef(ctx, word) : ctx.refs.get(child)!
-    steps.push({ from: part, to, type: etymologyOf(ctx, child)?.type ?? '' })
+    steps.push({ from: part, to, type: ety.type })
     onPath.add(child)
     cur = child
   }
   const components: Component[] = []
   for (const s of steps) {
-    const ety = etymologyOf(ctx, s.to.key)
-    if (!ety) continue
+    // 只取本次回溯实际经过的来源，避免把另一义项的平行路径误判为复合成分。
+    const { ety } = prev.get(s.from.ref.key)!
     for (const p of sourceParts(ctx, ety)) {
       if (onPath.has(p.ref.key)) continue
       // 本身就是从同一个词根来的（比如同时记了祖语词条和祖语词根）：不算额外的成分

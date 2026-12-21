@@ -1,3 +1,5 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
+import { sourceForm } from '$lib/core/etymology'
 import { directoryTools } from './directoryTools'
 import { translationTools } from './translationTools'
 import { checkAnalysisBudget } from './recordChecks'
@@ -310,13 +312,12 @@ function lexemeFieldValues(project: Project, l: Lexeme, field: string | null): s
     l.senses.flatMap((se) => [...Object.values(se.definition), ...se.registers])
   const forms = (): string[] => Object.values(l.forms).map((f) => f.surface)
   const ipa = (): string[] => Object.values(l.pronunciations).map((pr) => pr.ipa)
-  const etym = (): string[] => [
-    l.etymology.notes,
-    ...l.etymology.stages.map((st) => st.form),
-    ...l.etymology.sources.flatMap((src) =>
-      src.kind === 'external' ? [src.form, src.meaning] : []
-    )
-  ]
+  const etym = (): string[] =>
+    etymologyPaths(l).flatMap((path) => [
+      path.notes,
+      ...path.stages.map((st) => st.form),
+      ...path.sources.flatMap((src) => (src.kind === 'external' ? [src.form, src.meaning] : []))
+    ])
   const dialects = (): string[] => {
     const lg = project.languages.find((x) => x.id === l.languageId)
     return (lg?.dialects ?? [])
@@ -582,6 +583,30 @@ function toolGetEntry(): McpToolDef {
       const orthoName = (id: Id): string => lang?.orthographies.find((o) => o.id === id)?.name ?? id
       checkAnalysisBudget(project)
       const slotKeys = new Map(lexemeSlots(project, l).map((s) => [s.key, s]))
+      const describePath = (path: Lexeme['etymology']): Record<string, unknown> => ({
+        type: path.type,
+        ...(path.senseIds ? { senseIds: path.senseIds } : {}),
+        notes: path.notes,
+        stages: path.stages.map((s) => ({
+          form: s.form,
+          type: s.type,
+          notes: s.notes,
+          ...(s.stage ? { stage: s.stage } : {})
+        })),
+        sources: path.sources.map((s) =>
+          s.kind === 'external'
+            ? { kind: s.kind, language: s.language, form: s.form, meaning: s.meaning }
+            : {
+                kind: s.kind,
+                id: s.id,
+                ...(s.kind === 'lexeme' && s.formKey ? { formKey: s.formKey } : {}),
+                form:
+                  s.kind === 'lexeme'
+                    ? sourceForm(project, s)
+                    : (project.morphemes.find((x) => x.id === s.id)?.form ?? '')
+              }
+        )
+      })
       return {
         id: l.id,
         languageId: l.languageId,
@@ -618,23 +643,10 @@ function toolGetEntry(): McpToolDef {
           derived: f.derived,
           manual: !f.derived || f.override
         })),
-        etymology: {
-          type: l.etymology.type,
-          notes: l.etymology.notes,
-          stages: l.etymology.stages.map((s) => ({ form: s.form, type: s.type, notes: s.notes })),
-          sources: l.etymology.sources.map((s) =>
-            s.kind === 'external'
-              ? { kind: s.kind, language: s.language, form: s.form, meaning: s.meaning }
-              : {
-                  kind: s.kind,
-                  id: s.id,
-                  form:
-                    s.kind === 'lexeme'
-                      ? (project.lexemes.find((x) => x.id === s.id)?.lemma ?? '')
-                      : (project.morphemes.find((x) => x.id === s.id)?.form ?? '')
-                }
-          )
-        },
+        etymology: describePath(l.etymology),
+        ...(l.alternativeEtymologies?.length
+          ? { alternativeEtymologies: l.alternativeEtymologies.map(describePath) }
+          : {}),
         relations: l.relations.map((r) => ({
           kind: r.kind,
           lexemeId: r.lexemeId,

@@ -3,7 +3,11 @@ import { createLexeme, createLanguage, createOrthography, createScript } from '$
 import { parseRuleText, type ParsedRule } from '$lib/engine/sca/parse'
 import { ExampleWordIndex, firstChangedExample } from '$lib/engine/sca/lexiconSample'
 import { scriptSourceText } from '$lib/script/render'
-import { preparePhonemeMapping, syncPhonemeRules } from '$lib/core/phonemeSpelling'
+import {
+  prepareLiteralMapping,
+  preparePhonemeMapping,
+  syncPhonemeRules
+} from '$lib/core/phonemeSpelling'
 import { ipaUnits, orthoProgram, runOrthography } from '$lib/core/pronounce'
 import { changedRuleResult, mapRuleWords, runSingleRule, sampleForRule } from '$lib/engine/sca'
 
@@ -164,6 +168,50 @@ describe('word candidates for a selected sound rule', () => {
         runOrthography(lang, ortho, direction, direction === 'toIpa' ? entry.lemma : 'θa').output
       )
     }
+  })
+  it('keeps word offsets separate from mapping observers throughout an orthography preview', () => {
+    const lang = createLanguage({ name: 'QA' }),
+      ortho = lang.orthographies[0]
+    lang.phonemes = [
+      { id: 'g', symbol: 'ɡ', features: {}, graphemes: { [ortho.id]: 'g' }, notes: '' }
+    ]
+    syncPhonemeRules(lang, ortho, { initialize: true, activateAll: true })
+    const convert = preparePhonemeMapping(ortho, 'toIpa')
+    const reverse = preparePhonemeMapping(ortho, 'fromIpa')
+    for (const [source, expected] of [
+      ['efn gasha', 'efn ɡasha'],
+      [' gasha', ' ɡasha'],
+      ['“gasha!”', '“ɡasha!”'],
+      ['first\tgasha,\ng', 'first\tɡasha,\nɡ']
+    ]) {
+      expect(mapRuleWords(source, convert)).toBe(expected)
+      expect(mapRuleWords(expected, reverse)).toBe(source)
+    }
+    const entries = Array.from({ length: 190 }, (_, i) => createLexeme(lang.id, 'item' + i))
+    entries.push(createLexeme(lang.id, 'efn gasha'))
+    const index = new ExampleWordIndex(entries, lang.id, 'both', undefined, (entry) =>
+      mapRuleWords(entry.lemma, convert)
+    )
+    const program = parseRuleText('a > e')
+    let offset = 0,
+      hit = null
+    for (let i = 0; i < 500; i++) {
+      const batch = index.batch(offset)
+      hit = firstChangedExample(program, program.steps[0] as ParsedRule, batch.words)
+      if (hit || batch.done) break
+      offset += batch.words.length
+    }
+    expect(hit).toEqual({ lemma: 'efn gasha', sample: 'efn ɡasha', after: 'efn ɡeshe' })
+  })
+  it('reports real mapping edits and ignores a numeric second argument from a callback', () => {
+    const convert = prepareLiteralMapping([
+      { from: 'gg', to: 'ɡ' },
+      { from: 'a', to: 'a' }
+    ])
+    const edits: Array<[number, number, string]> = []
+    expect(convert('xgga', (...args) => edits.push(args))).toBe('xɡa')
+    expect(edits).toEqual([[1, 3, 'ɡ']])
+    expect(Reflect.apply(convert, undefined, ['gg', 4])).toBe('ɡ')
   })
   it('single-rule output options preserve IPA units and literal dots, without changing defaults', () => {
     const program = parseRuleText('th|θ\na > e'),

@@ -1,3 +1,5 @@
+import { etymologyPaths, pathSenses, stageForms } from '$lib/core/etymologyPaths'
+import { prepareHistory } from '$lib/core/history'
 import { scriptTextHtml } from '$lib/script/glyphMarks'
 import { projectReadingHeight } from '$lib/script/spacing'
 import type { SpanMask } from './spanScreen'
@@ -54,6 +56,8 @@ export interface GlossIndex {
   affixIndex: AffixIndex
   affixPriority: AffixSearchKind[]
   lemma: Map<string, Lexeme[]>
+  /** 历史写法仅作为整词候选，避免把早期形式当成现代词干去拆别的词。 */
+  intermediates: Map<string, { word: Lexeme; senses?: number[] }[]>
   stems: Map<string, Lexeme[]>
   forms: Map<string, { lexeme: Lexeme; slot: string; abbr: string }[]>
   morphemes: Map<string, Morpheme[]>
@@ -204,6 +208,7 @@ export function wordCharsFor(project: Project, languageId: Id): string {
   for (const l of project.lexemes) {
     if (l.languageId !== languageId) continue
     note(l.lemma)
+    for (const form of stageForms(l)) for (const v of variants(form)) note(v)
     for (const f of Object.values(l.forms)) for (const v of variants(f.surface)) note(v)
   }
   const chars = [...edge].join('')
@@ -258,6 +263,7 @@ export function buildIndex(
     affixIndex: createAffixIndex(),
     affixPriority: affixPriority(language),
     lemma: new Map(),
+    intermediates: new Map(),
     stems: new Map(),
     forms: new Map(),
     morphemes: new Map(),
@@ -304,6 +310,7 @@ export function buildIndex(
     )
   ]
   const slotsOf = slotsMemo(project, glossLangs)
+  const chainOf = prepareHistory(project)
   for (const l of project.lexemes) {
     if (l.languageId !== languageId) continue
     for (const v of variants(l.lemma))
@@ -311,6 +318,24 @@ export function buildIndex(
     for (const st of Object.values(l.stems))
       for (const v of variants(st))
         for (const k of formKeys(v, boundaries, prefixForms)) push(idx.stems, k, l)
+    for (const path of etymologyPaths(l)) {
+      const forms = path.stages.map((s) => s.form)
+      // 只读已经核对到当前词头的完整音变链。不得把不吻合的试算结果、来源或末项当成中间态。
+      if (path.sources.length) {
+        const chain = chainOf(l, path)
+        if (chain?.matches) forms.push(...chain.steps.slice(1, -1).map((s) => s.form))
+      }
+      const keys = new Set<string>()
+      for (const form of forms) {
+        for (const v of variants(form)) {
+          const k = norm(v.replace(/^\*+/, '').trim()).replace(/\s+/g, ' ')
+          if (k) keys.add(k)
+        }
+      }
+      if (!keys.size) continue
+      const hit = { word: l, senses: path.senseIds ? pathSenses(l, path) : undefined }
+      for (const k of keys) push(idx.intermediates, k, hit)
+    }
     const abbrs = new Map<string, string>()
     for (const s of slotsOf(l)) abbrs.set(s.key, s.slot.abbr)
     for (const [slot, f] of Object.entries(l.forms)) {
@@ -359,7 +384,12 @@ export function buildIndex(
   }
   idx.wordChars = wordCharsFor(project, languageId)
   // 带空格的形式（ar mae 这种限定词 + 名词分开写的屈折形）
-  for (const k of [...idx.lemma.keys(), ...idx.forms.keys(), ...idx.stems.keys()]) {
+  for (const k of [
+    ...idx.lemma.keys(),
+    ...idx.forms.keys(),
+    ...idx.stems.keys(),
+    ...idx.intermediates.keys()
+  ]) {
     if (!k.includes(' ')) continue
     idx.phrases.add(k)
     idx.maxPhrase = Math.max(idx.maxPhrase, k.split(/\s+/).length)
@@ -911,8 +941,30 @@ export function analyzeToken(
   if (hasBoundary) for (const a of splitAt(idx, surface, bset, hint)) add(a)
   const plain = surfaceNorm(surface)
   // 确切词头/词干/已存屈折形与语素不是预算内猜测，不能因束宽较小而挤掉同形词。
+  if (!hasBoundary) for (const a of wholeWord(idx, plain)) add(a)
+  // 中间态按原路径的义项给出 gloss；原来已确认的结果和现代词形仍优先。
+  const stages = idx.intermediates.get(canonicalG(plain))
+  const stageIds = new Set(stages?.map((hit) => hit.word.id))
+  // 复用已确认的中间态时，同样不能扩展出另一条路径的义项。
+  const fromStage = new Set(
+    out.filter(
+      (a) => a.lexemeId && stageIds.has(a.lexemeId) && idx.confirmed.get(surface)?.includes(a)
+    )
+  )
+  for (const hit of stages ?? []) {
+    const senses = hit.senses ?? hit.word.senses.map((_, i) => i)
+    for (const i of senses.length ? senses : [-1]) {
+      const gloss = senseGloss(hit.word, i, idx.glossLangs) || hit.word.lemma
+      const candidate: Analysis = {
+        lexemeId: hit.word.id,
+        slot: null,
+        morphs: [{ form: plain, gloss, morphemeId: null }]
+      }
+      fromStage.add(candidate)
+      add(candidate)
+    }
+  }
   if (!hasBoundary) {
-    for (const a of wholeWord(idx, plain)) add(a)
     for (const a of findAffixAnalyses(
       idx.affixIndex,
       idx.affixPriority,
@@ -938,7 +990,7 @@ export function analyzeToken(
   const withSenses: Analysis[] = []
   for (const a of out) {
     withSenses.push(a)
-    if (a.morphs.length !== 1 || !a.lexemeId) continue
+    if (fromStage.has(a) || a.morphs.length !== 1 || !a.lexemeId) continue
     const l = idx.lexemeById.get(a.lexemeId)
     if (!l || l.senses.length < 2) continue
     const base = a.morphs[0]
@@ -1008,7 +1060,13 @@ export interface AnalyzableText {
 
 function hasStoredSpelling(idx: GlossIndex, word: string): boolean {
   const k = norm(word)
-  return idx.lemma.has(k) || idx.stems.has(k) || idx.forms.has(k) || idx.morphemes.has(k)
+  return (
+    idx.lemma.has(k) ||
+    idx.stems.has(k) ||
+    idx.forms.has(k) ||
+    idx.morphemes.has(k) ||
+    idx.intermediates.has(k)
+  )
 }
 
 /** 分析整句：默认只重算未确认的词；保留手工分析。短语也走这里，两边的分析才一个样子 */

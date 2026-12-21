@@ -1,3 +1,4 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import type { EtymologySource, Lexeme, Project } from '$lib/core/model'
 import { createLexemeGraph, collectLexemeGraph } from '$lib/core/lexemeGraph'
 import { isReciprocal, updateLexemeRelation } from '$lib/core/lexemeRelations'
@@ -27,6 +28,7 @@ import {
 import type { McpToolDef } from './tools'
 
 const entry = { lexemeId: str('中心词条 ID。') }
+const pathIndex = integer('演化路径序号，从 0 开始；0 为主路径，省略时选择主路径。')
 const source = fields(
   '词源中的一项，项目内记录用 ID，外部来源用文字。',
   {
@@ -72,8 +74,8 @@ function validateSource(p: Project, s: ReturnType<typeof source.read>): Etymolog
 
 // 只检查新增的显式引用链。外部来源的显示名称不唯一，不按字面猜测关联。
 function checkSources(p: Project, ownerId: string, sources: EtymologySource[]): void {
-  const words = new Map(p.lexemes.map((w) => [w.id, w.etymology]))
-  const morphs = new Map(p.morphemes.map((m) => [m.id, m.etymology]))
+  const words = new Map(p.lexemes.map((w) => [w.id, w]))
+  const morphs = new Map(p.morphemes.map((m) => [m.id, m]))
   const seen = new Set<string>()
   const pending = sources.slice()
   while (pending.length) {
@@ -84,7 +86,8 @@ function checkSources(p: Project, ownerId: string, sources: EtymologySource[]): 
     if (seen.has(key)) continue
     seen.add(key)
     const item = (s.kind === 'lexeme' ? words : morphs).get(s.id)
-    if (item) for (const next of item.sources) pending.push(next)
+    if (item)
+      for (const path of etymologyPaths(item)) for (const next of path.sources) pending.push(next)
   }
 }
 
@@ -206,16 +209,31 @@ export function lexiconWorkflowTools(): McpToolDef[] {
     ),
     tool(
       'get_entry_etymology',
-      '查看词源类别、按顺序解析的来源、历史中间态、直接派生词条及语素。列表共用分页。',
-      { ...entry, ...paging },
+      '列出演化路径及关联义项，并查看指定路径的来源、历史中间态、直接派生词条及语素。列表共用分页。',
+      { ...entry, pathIndex, ...paging },
       ['lexemeId'],
       (a, p) => {
         const l = get(p, a.lexemeId),
-          e = l.etymology
+          paths = etymologyPaths(l),
+          index = a.pathIndex ?? 0,
+          e = paths[index]
+        if (!e) fail('演化路径不存在。')
         const matches = (s: EtymologySource): boolean => s.kind === 'lexeme' && s.id === l.id
-        const sources = page(e.sources, a)
+        const sources = page(e.sources, a),
+          pathPage = page(paths, a)
         return {
           lexemeId: l.id,
+          pathIndex: index,
+          senseIds: e.senseIds,
+          paths: {
+            ...pathPage,
+            items: pathPage.items.map((path, i) => ({
+              pathIndex: pathPage.offset + i,
+              type: path.type,
+              senseIds: path.senseIds,
+              chain: clip(etymologyText(p, path, l.lemma, true), 4096)
+            }))
+          },
           type: e.type,
           notes: clip(e.notes, 4096),
           chain: clip(etymologyText(p, e, l.lemma, true), 4096),
@@ -226,7 +244,7 @@ export function lexiconWorkflowTools(): McpToolDef[] {
           stages: page(e.stages, a),
           derivedEntries: page(
             p.lexemes
-              .filter((w) => w.etymology.sources.some(matches))
+              .filter((w) => etymologyPaths(w).some((path) => path.sources.some(matches)))
               .map((w) => ({ id: w.id, languageId: w.languageId, lemma: w.lemma })),
             a
           ),
@@ -241,9 +259,10 @@ export function lexiconWorkflowTools(): McpToolDef[] {
     ),
     tool(
       'set_entry_sources',
-      '按给出的顺序替换整组词源，保留历史中间态。允许跨语言词源，拒绝直接或间接的显式循环引用。',
+      '按给出的顺序替换指定演化路径的来源，保留历史中间态、关联义项和其他路径。允许跨语言词源，拒绝直接或间接的显式循环引用。',
       {
         ...entry,
+        pathIndex,
         sources: list('完整来源列表，传空数组清空。', source, 64, 0),
         type: str('可选词源类别，允许自定义名称。'),
         notes: str('可选词源备注，空串清空。', 8000, true)
@@ -253,13 +272,20 @@ export function lexiconWorkflowTools(): McpToolDef[] {
         const l = get(p, a.lexemeId),
           sources = a.sources.map((s) => validateSource(p, s))
         checkSources(p, l.id, sources)
-        const type = a.type ?? l.etymology.type
+        const index = a.pathIndex ?? 0,
+          current = etymologyPaths(l)[index]
+        if (!current) fail('演化路径不存在。')
+        const type = a.type ?? current.type
         ctx.edit((owner) => {
           const w = get(owner, l.id)
-          w.etymology = { ...w.etymology, type, sources, notes: a.notes ?? w.etymology.notes }
+          const path = etymologyPaths(w)[index]
+          if (!path) fail('演化路径不存在。')
+          path.type = type
+          path.sources = sources
+          if (a.notes !== undefined) path.notes = a.notes
           w.updatedAt = new Date().toISOString()
         })
-        return { lexemeId: l.id, count: sources.length, type: clip(type) }
+        return { lexemeId: l.id, pathIndex: index, count: sources.length, type: clip(type) }
       },
       true
     ),

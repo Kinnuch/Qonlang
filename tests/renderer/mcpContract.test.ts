@@ -143,6 +143,101 @@ describe('MCP public contract', () => {
     ).toThrow()
     expect(edit).not.toHaveBeenCalled()
   })
+  it('保留旧词源接口，搜索和按路径更新均能识别合并后的中间态与对应义项', () => {
+    const { call, p, one, another, edit } = setup()
+    expect(call('get_entry', { id: one.id })).not.toHaveProperty('alternativeEtymologies')
+    const extra = {
+      ...one.etymology,
+      senseIds: [one.senses[0].id],
+      stages: [{ id: 'step-1', form: 'blek', stage: '古代', type: '', notes: '' }],
+      sources: [{ kind: 'lexeme' as const, id: another.id }]
+    }
+    one.senses[0].definition = { zh: '让' }
+    const args = { collection: 'lexemes', id: one.id, data: { alternativeEtymologies: [extra] } }
+    const review = buildReview(p, 'update_record', args, 'zh', t)
+    expect(JSON.stringify(review.items)).toContain('blek')
+    expect(JSON.stringify(review.items)).toContain('让')
+    call('update_record', args)
+    const original = structuredClone(one.etymology)
+    expect(call('get_entry', { id: one.id })).toMatchObject({
+      etymology: original,
+      alternativeEtymologies: [
+        {
+          senseIds: extra.senseIds,
+          stages: [{ form: 'blek', stage: '古代' }],
+          sources: [{ id: another.id, form: '关联词' }]
+        }
+      ]
+    })
+    for (const query of ['etym=blek', 'blek'])
+      expect(call('search_lexicon', { query })).toMatchObject({
+        total: 1,
+        results: [{ id: one.id }]
+      })
+    expect(call('get_entry_etymology', { lexemeId: one.id })).toMatchObject({
+      pathIndex: 0,
+      paths: { total: 2 },
+      sources: { total: 0 }
+    })
+    expect(call('get_entry_etymology', { lexemeId: one.id, pathIndex: 1 })).toMatchObject({
+      senseIds: extra.senseIds,
+      sources: { items: [{ resolvedForm: '关联词' }] }
+    })
+    expect(call('get_entry_etymology', { lexemeId: another.id })).toMatchObject({
+      derivedEntries: { items: [{ id: one.id }] }
+    })
+    expect(() =>
+      call('set_entry_sources', { lexemeId: another.id, sources: [{ kind: 'lexeme', id: one.id }] })
+    ).toThrow(/循环/)
+    expect(() =>
+      call('set_entry_sources', { lexemeId: one.id, pathIndex: 2, sources: [] })
+    ).toThrow(/路径/)
+    expect(edit).toHaveBeenCalledTimes(1)
+    const update = {
+      lexemeId: one.id,
+      pathIndex: 1,
+      sources: [{ kind: 'external', form: 'proto' }]
+    }
+    const action = buildReview(p, 'set_entry_sources', update, 'zh', t)
+    expect(JSON.stringify(action.items)).toContain('路径 2')
+    expect(JSON.stringify(action.items)).toContain('blek')
+    call('set_entry_sources', update)
+    expect(one.etymology).toEqual(original)
+    expect(one.alternativeEtymologies).toMatchObject([{ ...extra, sources: update.sources }])
+  })
+  it('拒绝旁路里的无效引用、错误义项和间接环，解除引用时保留其他路径信息', () => {
+    const { call, one, another, edit } = setup()
+    const alt = {
+      ...one.etymology,
+      notes: '留存',
+      sources: [{ kind: 'lexeme' as const, id: another.id }]
+    }
+    const update = (patch: Record<string, unknown>) =>
+      call('update_record', {
+        collection: 'lexemes',
+        id: one.id,
+        data: { alternativeEtymologies: [{ ...alt, ...patch }] }
+      })
+    for (const patch of [
+      { senseIds: ['missing'] },
+      { senseIds: [one.senses[0].id, one.senses[0].id] },
+      { sources: [{ kind: 'lexeme', id: 'missing' }] },
+      { sources: [{ kind: 'lexeme', id: another.id, formKey: 'invalid' }] }
+    ])
+      expect(() => update(patch)).toThrow()
+    expect(edit).not.toHaveBeenCalled()
+    update({})
+    expect(() =>
+      call('update_record', {
+        collection: 'lexemes',
+        id: another.id,
+        data: { etymology: { sources: [{ kind: 'lexeme', id: one.id }] } }
+      })
+    ).toThrow(/循环/)
+    expect(() => call('delete_entry', { id: another.id })).toThrow(/引用/)
+    call('delete_entry', { id: another.id, onReferences: 'detach' })
+    expect(one.alternativeEtymologies).toMatchObject([{ notes: '留存', sources: [] }])
+  })
   it('keeps a linked deletion explicit and disconnects both directions', () => {
     const { call, p, one, another } = setup()
     call('update_record', {

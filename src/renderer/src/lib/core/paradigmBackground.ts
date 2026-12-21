@@ -100,7 +100,10 @@ export async function computeParadigm(
               posId: record.posId,
               stress: record.stress,
               senses: record.senses.map((s) => ({ posId: s.posId })),
-              etymology: { sources: record.etymology.sources }
+              etymology: { sources: record.etymology.sources },
+              alternativeEtymologies: record.alternativeEtymologies?.map(({ sources }) => ({
+                sources
+              }))
             })
           )
         } else chunk.push(serialize(value))

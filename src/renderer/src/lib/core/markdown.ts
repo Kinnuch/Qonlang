@@ -21,6 +21,8 @@ export interface MdLink {
   text: string
   /** 鼠标停上去的说明 */
   title?: string
+  /** 未找到的具名词条。使用原始词头而非链接显示别名。 */
+  missingWord?: string
   /** 词条、语素这些用数据字体 */
   data?: boolean
   /** 仅传递结构化的项目数据；标签和属性统一在渲染器生成。 */
@@ -93,7 +95,13 @@ export function projectLink(inner: string, opts: MdOptions): string {
   const cls = 'wl' + (link.data ? ' data' : '')
   const title = link.title ? ` title="${attr(link.title)}"` : ''
   const ref = opts.exportLinks ? ' data-qon-inline="' + attr(inner) + '"' : ''
-  if (!link.target) return '<span class="' + cls + ' missing"' + title + ref + '>' + txt + '</span>'
+  if (!link.target) {
+    const missing =
+      link.missingWord && !opts.exportLinks
+        ? ' data-doc-missing-word="' + attr(link.missingWord) + '"'
+        : ''
+    return '<span class="' + cls + ' missing"' + (missing || title) + ref + '>' + txt + '</span>'
+  }
   const attrs = targetAttributes(link.target, name.startsWith('qon:')) + ref
   const embed = !label && link.embed
   if (!embed) return `<a class="${cls}"${attrs}${title} href="#">${txt}</a>`

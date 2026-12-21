@@ -1,3 +1,4 @@
+import { etymologyPaths } from './etymologyPaths'
 import type { Etymology, Id, Lexeme, Project, Sense } from './model'
 import { moveItem } from './move'
 
@@ -5,6 +6,7 @@ export interface RemovedLexemeSense {
   owner: Lexeme
   sense: Sense
   index: number
+  links?: { path: Etymology; at: number }[]
 }
 
 /** 按稳定ID删除；最后一条也可删除，空数组仍可继续添加义项。 */
@@ -17,7 +19,14 @@ export function removeLexemeSense(
   const index = owner.senses.findIndex((sense) => sense.id === senseId)
   if (index < 0) return null
   const [sense] = owner.senses.splice(index, 1)
-  return { owner, sense, index }
+  const links: NonNullable<RemovedLexemeSense['links']> = []
+  for (const path of etymologyPaths(owner)) {
+    const at = path.senseIds?.indexOf(senseId) ?? -1
+    if (at < 0) continue
+    links.push({ path, at })
+    path.senseIds?.splice(at, 1)
+  }
+  return links.length ? { owner, sense, index, links } : { owner, sense, index }
 }
 
 /** 仅恢复原词条中的这一项，不覆盖删除后新添的义项或其它编辑。 */
@@ -30,6 +39,10 @@ export function restoreLexemeSense(project: Project, removed: RemovedLexemeSense
   )
     return false
   owner.senses.splice(Math.min(index, owner.senses.length), 0, sense)
+  for (const { path, at } of removed.links ?? []) {
+    if (etymologyPaths(owner).includes(path) && path.senseIds && !path.senseIds.includes(sense.id))
+      path.senseIds.splice(at, 0, sense.id)
+  }
   return true
 }
 
@@ -51,5 +64,7 @@ export function reorderEtymologySources(
   const owner =
     project.lexemes.find((word) => word.id === ownerId) ??
     project.morphemes.find((morpheme) => morpheme.id === ownerId)
-  return !!owner && owner.etymology === etymology && moveItem(etymology.sources, from, to)
+  return (
+    !!owner && etymologyPaths(owner).includes(etymology) && moveItem(etymology.sources, from, to)
+  )
 }

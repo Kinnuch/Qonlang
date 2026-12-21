@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { etymologyPaths } from '$lib/core/etymologyPaths'
   import { gEquivalent } from '$lib/ipa/equivalence'
   import { onDestroy } from 'svelte'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
@@ -299,7 +300,9 @@
   const usedBy = $derived(
     selected
       ? project.lexemes.filter((l) =>
-          l.etymology.sources.some((s) => s.kind === 'morpheme' && s.id === selected.id)
+          etymologyPaths(l).some((path) =>
+            path.sources.some((s) => s.kind === 'morpheme' && s.id === selected.id)
+          )
         )
       : []
   )

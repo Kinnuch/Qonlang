@@ -2387,6 +2387,13 @@
   "Etymology": {
     "type": "object",
     "properties": {
+      "senseIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "多路径时记录原词条的义项。未指定时适用于整个词条，空数组表示原义项已删除。"
+      },
       "type": {
         "type": "string",
         "description": "内置类别键或用户自定义文本"
@@ -2708,6 +2715,13 @@
       },
       "etymology": {
         "$ref": "#/$defs/Etymology"
+      },
+      "alternativeEtymologies": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Etymology"
+        },
+        "description": "同形词合并后保留的其他独立词源。主路径仍用 etymology，与旧工程兼容。"
       },
       "stems": {
         "type": "object",

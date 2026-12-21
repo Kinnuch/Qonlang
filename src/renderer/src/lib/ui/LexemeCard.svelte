@@ -17,6 +17,7 @@
   import { sectionCollapsed, toggleSection } from '$lib/ui/section.svelte'
   import FormsView from '$lib/ui/FormsView.svelte'
   import { etymologyTypeLabel, orthoIpaLabel, pronText, relationLabel } from '$lib/ui/labels'
+  import { etymologyPaths, hasEtymology, pathSenses } from '$lib/core/etymologyPaths'
   import LexemeHistory from './LexemeHistory.svelte'
   import { blockSize, cardBlocks, cardBlockVisible } from '$lib/ui/cardBlocks'
   import { customFieldScript, customFieldsFor, customItems } from '$lib/core/customFields'
@@ -142,7 +143,9 @@
   )
   const derivedWords = $derived(
     project.lexemes.filter((x) =>
-      x.etymology.sources.some((s) => s.kind === 'lexeme' && s.id === l.id)
+      etymologyPaths(x).some((path) =>
+        path.sources.some((s) => s.kind === 'lexeme' && s.id === l.id)
+      )
     )
   )
   const pron = $derived(
@@ -388,28 +391,44 @@
   {/snippet}
 
   {#snippet blockEtymology()}
-    {#if l.etymology.sources.length || l.etymology.stages.length || l.etymology.notes}
+    {#if etymologyPaths(l).some(hasEtymology)}
       <section>
         <h4>{t('lexicon.etymology')}</h4>
-        <p class="ety">
-          {#if l.etymology.type !== 'unknown'}<span class="muted kind-label"
-              >{etymologyTypeLabel(l.etymology.type)}</span
-            >{/if}
-          {#each l.etymology.sources as s, i (i)}
-            {@const st = sourceText(s)}
-            {#if i > 0}<span class="muted">+</span>{/if}
-            {#if st.id}<button class="link data" onclick={() => onselect?.(st.id!)}
-                >{st.text}</button
-              >{:else}<span class="data">{st.text}</span>{/if}
-          {/each}
-          {#each l.etymology.stages as st (st.id)}
-            {#if st.form}<span class="muted">&gt;</span><span class="data">{st.form}</span>{/if}
-          {/each}
-          {#if l.etymology.sources.length || l.etymology.stages.length}
-            <span class="muted">&gt;</span><span class="data">{l.lemma}</span>
-          {/if}
-        </p>
-        {#if l.etymology.notes}<p class="small muted">{l.etymology.notes}</p>{/if}
+        {#each etymologyPaths(l) as path, i (path)}
+          {#if hasEtymology(path)}
+            <div class:branch={!!l.alternativeEtymologies?.length} data-word-origin={i}>
+              {#if l.alternativeEtymologies?.length}<div class="small branch-label">
+                  {t('evolutionPaths.path', { n: i + 1 })} · {pathSenses(l, path)
+                    .map((k) => pickText(l.senses[k].definition, glossLangs))
+                    .filter(Boolean)
+                    .join(' · ')}
+                </div>{/if}
+              <p class="ety">
+                {#if path.type !== 'unknown'}<span class="muted kind-label"
+                    >{etymologyTypeLabel(path.type)}</span
+                  >{/if}
+                {#each path.sources as s, i (i)}
+                  {@const st = sourceText(s)}
+                  {#if i > 0}<span class="muted">+</span>{/if}
+                  {#if st.id}<button class="link data" onclick={() => onselect?.(st.id!)}
+                      >{st.text}</button
+                    >{:else}<span class="data">{st.text}</span>{/if}
+                {/each}
+                {#each path.stages as st, j (st.id)}
+                  {#if st.form}{#if j > 0 || path.sources.length}<span class="muted">&gt;</span
+                      >{/if}<span
+                      class="data"
+                      title={[st.stage, st.type, st.notes].filter(Boolean).join(' · ')}
+                      >{st.form}</span
+                    >{/if}
+                {/each}
+                {#if path.sources.length || path.stages.length}
+                  <span class="muted">&gt;</span><span class="data">{l.lemma}</span>
+                {/if}
+              </p>
+              {#if path.notes}<p class="small muted">{path.notes}</p>{/if}
+            </div>{/if}
+        {/each}
       </section>
     {/if}
   {/snippet}
@@ -445,7 +464,12 @@
 
   {#snippet blockHistory()}
     {#if ui.prefs.showHistory !== false}
-      <LexemeHistory lexeme={l} {project} {controls} />
+      {#each etymologyPaths(l) as path (path)}<LexemeHistory
+          lexeme={l}
+          {path}
+          {project}
+          {controls}
+        />{/each}
     {/if}
   {/snippet}
 
@@ -594,6 +618,17 @@
 </article>
 
 <style>
+  .branch {
+    border-inline-start: 2px solid var(--border);
+    padding-inline-start: 10px;
+    margin-block: 8px;
+  }
+  .branch-label {
+    color: var(--accent-text);
+    overflow-wrap: anywhere;
+    margin-block-end: 4px;
+  }
+
   .entry {
     display: flex;
     flex-direction: column;

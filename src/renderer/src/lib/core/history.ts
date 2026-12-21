@@ -5,7 +5,7 @@
  * 规则集怎么解析跟音变页一样（第一个绑了语言的阶段所属语言的音类、多合字母）。纯函数，不碰界面。
  */
 import { gEquivalent } from '$lib/ipa/equivalence'
-import type { Id, Language, LanguageStage, Lexeme, Project, RuleSet } from './model'
+import type { Etymology, Id, Language, LanguageStage, Lexeme, Project, RuleSet } from './model'
 import { findLanguageByName, splitSourceForm } from './etymology'
 import { findStageByName, stageShort } from './languageTree'
 import { languageParseOptions } from '$lib/engine/phon'
@@ -58,14 +58,21 @@ interface Origin {
 }
 
 /** 词源来源落到哪门语言（哪个阶段）的什么形式 */
-function originsOf(project: Project, l: Lexeme): Origin[] {
+interface Lookup {
+  words: Map<Id, Lexeme>
+  morphs: Map<Id, Project['morphemes'][number]>
+  languages: Map<Id, Language>
+  programs: Map<RuleSet, RuleProgram | null>
+}
+
+function originsOf(project: Project, path: Etymology, lookup?: Lookup): Origin[] {
   const out: Origin[] = []
-  for (const s of l.etymology.sources) {
+  for (const s of path.sources) {
     if (s.kind === 'lexeme') {
-      const x = project.lexemes.find((y) => y.id === s.id)
+      const x = lookup ? lookup.words.get(s.id) : project.lexemes.find((y) => y.id === s.id)
       if (x) out.push({ languageId: x.languageId, stageId: x.stageId ?? null, form: x.lemma })
     } else if (s.kind === 'morpheme') {
-      const x = project.morphemes.find((y) => y.id === s.id)
+      const x = lookup ? lookup.morphs.get(s.id) : project.morphemes.find((y) => y.id === s.id)
       if (x) out.push({ languageId: x.languageId, stageId: x.stageId ?? null, form: x.form })
     } else if (s.form.trim()) {
       const lang = findLanguageByName(project, s.language)
@@ -79,18 +86,42 @@ function originsOf(project: Project, l: Lexeme): Origin[] {
   return out
 }
 
-export function historyChain(project: Project, lexeme: Lexeme): HistoryChain | null {
-  const origins = originsOf(project, lexeme)
+/** 分析整批语料时，同一份工程只建立一次来源索引和规则表。 */
+export function prepareHistory(
+  project: Project
+): (lexeme: Lexeme, path: Etymology) => HistoryChain | null {
+  if (!project.ruleSets?.some((rs) => Object.keys(rs.stageLanguages ?? {}).length >= 3))
+    return () => null
+  const lookup: Lookup = {
+    words: new Map(project.lexemes.map((l) => [l.id, l])),
+    morphs: new Map(project.morphemes.map((m) => [m.id, m])),
+    languages: new Map(project.languages.map((l) => [l.id, l])),
+    programs: new Map()
+  }
+  return (lexeme, path) => historyChain(project, lexeme, path, lookup)
+}
+
+export function historyChain(
+  project: Project,
+  lexeme: Lexeme,
+  path: Etymology = lexeme.etymology,
+  lookup?: Lookup
+): HistoryChain | null {
+  const origins = originsOf(project, path, lookup)
   if (!origins.length) return null
-  const langById = new Map(project.languages.map((x) => [x.id, x]))
+  const langById = lookup?.languages ?? new Map(project.languages.map((x) => [x.id, x]))
   for (const origin of origins) {
     const input = splitSourceForm(project, origin.form).join('') || origin.form.trim()
     if (!input) continue
     for (const rs of project.ruleSets) {
+      const cached = lookup?.programs.get(rs)
+      if (cached === null) continue
       let program: RuleProgram
       try {
-        program = programOf(project, rs)
+        program = cached ?? programOf(project, rs)
+        if (!cached) lookup?.programs.set(rs, program)
       } catch {
+        lookup?.programs.set(rs, null)
         continue
       }
       const markers = program.markers
@@ -116,7 +147,7 @@ export function historyChain(project: Project, lexeme: Lexeme): HistoryChain | n
       if (!targets.length) continue
       // 手改过的中间形式：词源的中间态里记了阶段名的那几条
       const edits = new Map(
-        lexeme.etymology.stages
+        path.stages
           .filter((st) => st.stage && st.form.trim())
           .map((st) => [st.stage!, st.form.trim()])
       )

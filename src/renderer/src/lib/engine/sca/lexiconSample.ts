@@ -63,7 +63,7 @@ export class ExampleWordIndex {
     const end = Math.min(this.entriesRead + limit, this.entries.length)
     const deadline = performance.now() + 3
     while (this.words.length < offset + limit && this.entriesRead < end) {
-      const entry = this.entries[this.entriesRead++]
+      const entry = this.entries[this.entriesRead]
       if (entry.languageId === this.languageId) {
         if (this.source) this.add(this.source(entry), entry.lemma)
         else {
@@ -79,6 +79,8 @@ export class ExampleWordIndex {
           }
         }
       }
+      // 读取成功后再推进游标。异常后的下一次选择必须能从原词条重试。
+      this.entriesRead++
       if (performance.now() >= deadline) break
     }
     const words = this.words.slice(offset, offset + limit)

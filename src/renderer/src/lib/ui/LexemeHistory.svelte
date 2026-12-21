@@ -4,7 +4,7 @@
    * 只有音变里从来源到这个词的每个阶段标记都绑了语言（或语言的阶段）时才出现。
    * 推得不对的那一步可以直接改（改动记进词源的中间态），后面几步从改过的接着推。
    */
-  import type { Lexeme, Project } from '$lib/core/model'
+  import type { Lexeme, Project, Etymology } from '$lib/core/model'
   import { historyChain } from '$lib/core/history'
   import { newId } from '$lib/core/factory'
   import { t } from '$lib/i18n/index.svelte'
@@ -14,16 +14,18 @@
 
   let {
     lexeme,
+    path,
     project,
     controls = false
   }: {
     lexeme: Lexeme
+    path?: Etymology
     project: Project
     /** 词库检视器里才给改（悬浮卡、画廊里的卡片只看） */
     controls?: boolean
   } = $props()
 
-  const chain = $derived(historyChain(project, lexeme))
+  const chain = $derived(historyChain(project, lexeme, path))
   /** 正在改哪一步 */
   let editing = $state<string | null>(null)
   let draft = $state('')
@@ -46,7 +48,7 @@
       return
     }
     const value = draft.trim()
-    const stages = lexeme.etymology.stages
+    const stages = (path ?? lexeme.etymology).stages
     const at = stages.findIndex((s) => s.stage === marker)
     editing = null
     if (!value || value === derived) {
@@ -61,7 +63,7 @@
     projectState.touch()
   }
   function reset(marker: string): void {
-    const stages = lexeme.etymology.stages
+    const stages = (path ?? lexeme.etymology).stages
     const at = stages.findIndex((s) => s.stage === marker)
     if (at < 0) return
     stages.splice(at, 1)

@@ -7,6 +7,7 @@ const terms = (list: { en: string }[]): string[] => list.map((x) => x.en.toLower
 const domains = new Map<string, readonly string[]>([
   ['type', ['consonant', 'vowel', 'other']],
   ['voice', ['voiced', 'voiceless']],
+  ['strength', ['strong', 'weak']],
   ['place', terms(PLACES)],
   ['manner', [...terms(MANNERS), ...terms(NON_PULMONIC)]],
   ['height', terms(HEIGHTS)],

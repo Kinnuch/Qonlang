@@ -11,6 +11,8 @@ export interface Sym {
   en: string
   /** 附标：是否为组合字符（非独立字符） */
   combining?: boolean
+  /** 用于检索的其他名称、转写习惯与语言别名。 */
+  aliases?: string
 }
 
 export const PLACES = [
@@ -285,7 +287,86 @@ export const DIACRITICS: Sym[] = [
   { s: '͜', zh: '连音弧（下）', en: 'tie bar below', combining: true },
   { s: 'ʱ', zh: '浊送气', en: 'breathy aspirated' },
   { s: 'ˀ', zh: '喉塞化', en: 'glottalized' },
-  { s: 'ᵊ', zh: '央元音除阻', en: 'schwa release' }
+  { s: 'ᵊ', zh: '央元音除阻', en: 'schwa release' },
+  // 扩展 IPA 与常见的附标异位写法。保留原有按键次序，◌ 仅用于显示。
+  {
+    s: '\u0348',
+    zh: '强发音（紧音）',
+    en: 'strong articulation',
+    combining: true,
+    aliases:
+      '紧辅音 緊輔音 緊音 強發音 韩语紧音 韓語緊音 韩语紧辅音 韩语强化 韩语紧音符号 韩文 朝鲜语 下双竖线 下双竖杠 下方双竖线 下面双竖线 韩国语 경음 된소리 한국어 강한 조음 Korean tense Korean fortis tense consonant double vertical line below'
+  },
+  {
+    s: '\u0349',
+    zh: '弱发音',
+    en: 'weak articulation',
+    combining: true,
+    aliases: '弱發音 弱音 lenis lax weak consonant left angle below'
+  },
+  {
+    s: '\u030a',
+    zh: '清化（上）',
+    en: 'voiceless above',
+    combining: true,
+    aliases: 'ring above 无声 清音'
+  },
+  {
+    s: '\u030d',
+    zh: '成音节（上）',
+    en: 'syllabic above',
+    combining: true,
+    aliases: 'vertical line above 成音節'
+  },
+  {
+    s: '\u0311',
+    zh: '不成音节（上）',
+    en: 'non-syllabic above',
+    combining: true,
+    aliases: 'inverted breve above 非音节性'
+  },
+  {
+    s: '\u030e',
+    zh: '强发音（上）',
+    en: 'strong articulation above',
+    combining: true,
+    aliases: 'double vertical line above 双竖线上置'
+  },
+  { s: '\u0346', zh: '齿唇音', en: 'dentolabial', combining: true, aliases: '齒唇 bridge above' },
+  {
+    s: '\u0347',
+    zh: '齿龈音',
+    en: 'alveolar',
+    combining: true,
+    aliases: '齒齦音 equals sign below'
+  },
+  { s: '\u032b', zh: '展唇', en: 'labial spreading', combining: true, aliases: 'spread lips' },
+  { s: '\u034a', zh: '去鼻化', en: 'denasalized', combining: true, aliases: 'denasal 口化' },
+  { s: '\u034b', zh: '鼻腔漏气', en: 'nasal escape', combining: true, aliases: '鼻漏气' },
+  { s: '\u034c', zh: '腭咽摩擦', en: 'velopharyngeal friction', combining: true },
+  {
+    s: '\u034e',
+    zh: '哨音',
+    en: 'whistled articulation',
+    combining: true,
+    aliases: 'whistle 口哨'
+  },
+  { s: '\u0362', zh: '滑动发音', en: 'sliding articulation', combining: true, aliases: '滑音' },
+  {
+    s: '\u0351',
+    zh: '更展唇（上）',
+    en: 'less rounded above',
+    combining: true,
+    aliases: 'left half ring above'
+  },
+  {
+    s: '\u0357',
+    zh: '更圆唇（上）',
+    en: 'more rounded above',
+    combining: true,
+    aliases: 'right half ring above'
+  },
+  { s: '̆', zh: '超短', en: 'extra-short', combining: true, aliases: 'breve' }
 ]
 
 export const SUPRASEGMENTALS: Sym[] = [
@@ -560,4 +641,38 @@ export function codepoints(s: string): string[] {
   return Array.from(s).map(
     (c) => 'U+' + c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')
   )
+}
+
+/** 搜索结果展示组合框，但始终只插入真实码位。数字检索区分单个数字和完整码位。 */
+export function searchSymbols(items: readonly Sym[], query: string): Sym[] {
+  const raw = query
+    .trim()
+    .normalize('NFC')
+    .replace(/^◌(?=\p{M})/u, '')
+  if (!raw) return []
+  const cp = /^(?:u\+|0x)?([0-9a-f]{4,6})$/i.exec(raw)
+  const code = cp ? parseInt(cp[1], 16) : undefined
+  const q = raw.toLowerCase()
+  const seen = new Set<string>()
+  const exact: Sym[] = [],
+    partial: Sym[] = []
+  for (const item of items) {
+    if (seen.has(item.s)) continue
+    const symbol = item.s.normalize('NFC')
+    if (
+      raw === symbol ||
+      (code !== undefined && symbol.codePointAt(0) === code && Array.from(symbol).length === 1)
+    ) {
+      exact.push(item)
+    } else if (
+      !cp &&
+      (item.zh.toLowerCase().includes(q) ||
+        item.en.toLowerCase().includes(q) ||
+        item.aliases?.toLowerCase().includes(q))
+    )
+      partial.push(item)
+    else continue
+    seen.add(item.s)
+  }
+  return [...exact, ...partial]
 }

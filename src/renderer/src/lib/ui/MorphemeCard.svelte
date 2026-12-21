@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { etymologyPaths } from '$lib/core/etymologyPaths'
   /** 语素的只读卡片：显示模式与悬浮词卡共用 */
   import { t, pickText } from '$lib/i18n/index.svelte'
   import { etymologyText } from '$lib/core/etymology'
@@ -26,7 +27,9 @@
   )
   const usedBy = $derived(
     project.lexemes.filter((l) =>
-      l.etymology.sources.some((s) => s.kind === 'morpheme' && s.id === morpheme.id)
+      etymologyPaths(l).some((path) =>
+        path.sources.some((s) => s.kind === 'morpheme' && s.id === morpheme.id)
+      )
     )
   )
   const hasEtymology = $derived(

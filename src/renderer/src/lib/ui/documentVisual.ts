@@ -38,6 +38,7 @@ export interface VisualOptions {
   page: DocPage
   markdown: string
   format: string
+  lexemeCount?: number
   resolve: MdOptions['resolve']
   noteLabels?: MdOptions['noteLabels']
   change: (text: string) => void
@@ -226,6 +227,8 @@ export class VisualEditor {
       pane.scrollTop = top
       options.selection([], false)
       if (!same) this.restore(options)
+    } else if (this.options.lexemeCount !== options.lexemeCount) {
+      this.source.refreshWordLinks(this.root, options.resolve)
     }
     this.options = options
   }

@@ -288,6 +288,27 @@ describe('MCP 音变与演化', () => {
     expect(created.lemma).toBe('he')
     expect(edit).toHaveBeenCalledTimes(2)
   })
+  it('已有合并词通过另一条演化路径关联时不重复建词，也不任意覆盖其他路径', () => {
+    const { call, p, lang, target, rule, word, edit } = fixture()
+    const merged = createLexeme(target.id, '合并词')
+    merged.alternativeEtymologies = [
+      { ...merged.etymology, sources: [{ kind: 'lexeme', id: word.id }] }
+    ]
+    p.lexemes.push(merged)
+    const args = {
+      sourceLanguageId: lang.id,
+      targetLanguageId: target.id,
+      ruleSetId: rule.id,
+      sourceIds: [word.id]
+    }
+    expect(call('preview_evolution', args).results[0]).toMatchObject({
+      action: 'skip',
+      existingId: merged.id
+    })
+    expect(call('apply_evolution', args)).toMatchObject({ created: 0, updated: 0, skipped: 1 })
+    expect(() => call('apply_evolution', { ...args, updateExisting: true })).toThrow(/多条演化路径/)
+    expect(edit).not.toHaveBeenCalled()
+  })
   it('同批新词重名时默认跳过，显式允许重名才另建，拒绝覆盖多来源合成词', () => {
     const { call, word, second, lang, target, rule, p, edit } = fixture()
     second.lemma = word.lemma

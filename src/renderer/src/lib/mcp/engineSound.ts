@@ -1,4 +1,5 @@
 /** 音变试验使用工程音类、特征、多合字母和引用。只有已保存的规则集能用于写回演化。 */
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import type { Language, Project, RuleSet } from '$lib/core/model'
 import { planEvolution, prepareEvolutionWrites, type EvolveOptions } from '$lib/engine/evolve'
 import { canonicalG } from '$lib/ipa/equivalence'
@@ -140,10 +141,14 @@ function evolutionTool(write: boolean): McpToolDef {
         for (const word of scope.lexemes) {
           if (word.languageId !== target.id) continue
           const links = new Set(
-            word.etymology.sources.flatMap((s) =>
-              s.kind === (morph ? 'morpheme' : 'lexeme') && ids.has(s.id) ? [s.id] : []
-            )
+            etymologyPaths(word)
+              .flatMap((path) => path.sources)
+              .flatMap((s) =>
+                s.kind === (morph ? 'morpheme' : 'lexeme') && ids.has(s.id) ? [s.id] : []
+              )
           )
+          if (links.size && word.alternativeEtymologies?.length)
+            throw new Error('目标词有多条演化路径，请按词条 ID 明确更新，避免覆盖其他路径。')
           if (links.size > 1)
             throw new Error('多个来源指向同一个目标词，请分开指定需要更新的来源。')
           for (const id of links) {
@@ -168,8 +173,7 @@ function evolutionTool(write: boolean): McpToolDef {
           let action = row.action
           if (!row.output) action = 'skip'
           else if (row.existing)
-            action =
-              row.existing.lemma === row.output ? 'same' : a.updateExisting ? 'update' : 'skip'
+            action = row.action === 'update' && !a.updateExisting ? 'skip' : row.action
           else if ((row.collision || collisionSourceId) && !a.createOnCollision) action = 'skip'
           else {
             action = 'create'

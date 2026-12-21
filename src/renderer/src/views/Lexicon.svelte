@@ -102,7 +102,7 @@
     type Id,
     type Lexeme,
     type Project,
-    type PartOfSpeech,
+    type Etymology,
     type Script
   } from '$lib/core/model'
   import Portal from '$lib/ui/Portal.svelte'
@@ -127,6 +127,14 @@
   import { newId } from '$lib/core/factory'
   import ReferencePicker from '$lib/ui/ReferencePicker.svelte'
   import CompoundBuilderDialog from '$lib/ui/CompoundBuilderDialog.svelte'
+  import {
+    applyEtymologyMerge,
+    etymologyPaths,
+    planEtymologyMerge,
+    pathSenses
+  } from '$lib/core/etymologyPaths'
+  import { remapMergedReferences } from '$lib/core/mergeReferences'
+  import EtymologyMergeDialog from '$lib/ui/EtymologyMergeDialog.svelte'
   import EtymologyEditor from '$lib/ui/EtymologyEditor.svelte'
   import LexemeCard from '$lib/ui/LexemeCard.svelte'
   import LexemeGraph from '$lib/ui/LexemeGraph.svelte'
@@ -697,13 +705,12 @@
       l.senses.flatMap((se) => [...Object.values(se.definition), ...se.registers])
     const forms = (): string[] => Object.values(l.forms).map((f) => f.surface)
     const ipa = (): string[] => Object.values(l.pronunciations).map((pron) => pron.ipa)
-    const etym = (): string[] => [
-      l.etymology.notes,
-      ...l.etymology.stages.map((st) => st.form),
-      ...l.etymology.sources.flatMap((src) =>
-        src.kind === 'external' ? [src.form, src.meaning] : []
-      )
-    ]
+    const etym = (): string[] =>
+      etymologyPaths(l).flatMap((path) => [
+        path.notes,
+        ...path.stages.map((st) => st.form),
+        ...path.sources.flatMap((src) => (src.kind === 'external' ? [src.form, src.meaning] : []))
+      ])
     switch (field) {
       case 'word':
         return [l.lemma]
@@ -776,74 +783,158 @@
   const duplicatesOf = (l: Lexeme): Lexeme[] =>
     project.lexemes.filter((x) => x.languageId === l.languageId && gEquivalent(x.lemma, l.lemma))
   /** 把同形词条并成一条：义项按顺序接起来，词类叠加显示 */
+  let mergeReview = $state.raw<{
+    owner: Project
+    group: Lexeme[]
+    revision: number
+    differentStages: boolean
+  } | null>(null)
   function mergeDuplicates(l: Lexeme): void {
     const group = duplicatesOf(l)
-    if (group.length < 2) return
-    const snap = $state.snapshot(project.lexemes) as Lexeme[]
-    const target = group[0]
-    const filled = (x: Lexeme): Lexeme['senses'] =>
-      x.senses.filter((se) => Object.values(se.definition).some(Boolean))
-    // 词类不一样时：各义项记下自己原来的词类，合并后的词条用它们组成的复合词类
-    const mixedPos = new Set(group.map((x) => x.posId ?? '')).size > 1
-    const posSnap = $state.snapshot(project.posList) as PartOfSpeech[]
-    if (mixedPos)
-      for (const x of group) for (const se of x.senses) if (!se.posId && x.posId) se.posId = x.posId
-    const groupPos = [...new Set(group.flatMap((x) => (x.posId ? [x.posId] : [])))]
-    for (const other of group.slice(1)) {
-      target.senses.push(...filled(other))
-      target.tags.push(...other.tags)
-      for (const [k, v] of Object.entries(other.stems)) target.stems[k] ??= v
-      for (const [k, v] of Object.entries(other.forms)) {
-        const existing = target.forms[k]
-        if (!existing) target.forms[k] = v
-        else if (existing.surface === v.surface) {
-          if (v.scriptForms) existing.scriptForms = { ...v.scriptForms, ...existing.scriptForms }
-          if (v.scriptPrefixes)
-            existing.scriptPrefixes = { ...v.scriptPrefixes, ...existing.scriptPrefixes }
+    if (projectState.readOnly || group.length < 2) return
+    const plan = planEtymologyMerge(group)
+    if (plan.paths.length > 1) {
+      mergeReview = {
+        owner: project,
+        group,
+        revision: projectState.revision,
+        differentStages: plan.differentStages
+      }
+    } else performMerge(group)
+  }
+  function confirmMerge(): void {
+    const review = mergeReview
+    mergeReview = null
+    if (
+      !review ||
+      projectState.readOnly ||
+      review.owner !== project ||
+      review.revision !== projectState.revision ||
+      !review.group.every((x) => project.lexemes.includes(x))
+    ) {
+      ui.toast(t('evolutionPaths.stale'))
+      return
+    }
+    performMerge(review.group)
+  }
+  function performMerge(group: Lexeme[]): void {
+    if (projectState.readOnly) return
+    const owner = project
+    projectState.transaction(() => {
+      // 旧版复制词条时可能沿用相同的义项 ID，先在每一条路径内校正。
+      const used = new Set<Id>()
+      for (const word of group) {
+        for (const sense of word.senses) {
+          if (used.has(sense.id)) {
+            const old = sense.id
+            sense.id = newId()
+            for (const path of etymologyPaths(word))
+              if (path.senseIds)
+                path.senseIds = path.senseIds.map((id) => (id === old ? sense.id : id))
+          }
+          used.add(sense.id)
         }
       }
-      for (const [k, v] of Object.entries(other.pronunciations)) target.pronunciations[k] ??= v
-      for (const [k, v] of Object.entries(other.scriptForms ?? {})) {
-        if (!target.scriptForms) target.scriptForms = {}
-        target.scriptForms[k] ??= v
+      const plan = planEtymologyMerge(group)
+      const target = group[0]
+      const filled = (x: Lexeme): Lexeme['senses'] =>
+        x.senses.filter((se) => Object.values(se.definition).some(Boolean))
+      // 词类不一样时：各义项记下自己原来的词类，合并后的词条用它们组成的复合词类
+      const mixedPos = new Set(group.map((x) => x.posId ?? '')).size > 1
+      if (mixedPos)
+        for (const x of group)
+          for (const se of x.senses) if (!se.posId && x.posId) se.posId = x.posId
+      const groupPos = [...new Set(group.flatMap((x) => (x.posId ? [x.posId] : [])))]
+      for (const other of group.slice(1)) {
+        target.senses.push(...filled(other))
+        target.tags.push(...other.tags)
+        for (const [k, v] of Object.entries(other.stems)) target.stems[k] ??= v
+        for (const [k, v] of Object.entries(other.forms)) {
+          const existing = target.forms[k]
+          if (!existing) target.forms[k] = v
+          else if (existing.surface === v.surface) {
+            if (v.scriptForms) existing.scriptForms = { ...v.scriptForms, ...existing.scriptForms }
+            if (v.scriptPrefixes)
+              existing.scriptPrefixes = { ...v.scriptPrefixes, ...existing.scriptPrefixes }
+          }
+        }
+        for (const [k, v] of Object.entries(other.pronunciations)) target.pronunciations[k] ??= v
+        for (const [k, v] of Object.entries(other.scriptForms ?? {})) {
+          if (!target.scriptForms) target.scriptForms = {}
+          target.scriptForms[k] ??= v
+        }
+        for (const id of other.scriptFormInflections ?? []) {
+          if (!target.scriptForms[id] || target.scriptForms[id] !== other.scriptForms?.[id])
+            continue
+          if (!target.scriptFormInflections?.includes(id))
+            (target.scriptFormInflections ??= []).push(id)
+        }
+        for (const r of other.relations)
+          if (!target.relations.some((x) => x.kind === r.kind && x.lexemeId === r.lexemeId))
+            target.relations.push(r)
+        if (!target.recording && other.recording) target.recording = other.recording
+        if (other.images?.length) target.images = [...(target.images ?? []), ...other.images]
+        if (other.notes)
+          target.notes = target.notes ? `${target.notes}\n${other.notes}` : other.notes
+        project.lexemes.splice(project.lexemes.indexOf(other), 1)
       }
-      for (const id of other.scriptFormInflections ?? []) {
-        if (!target.scriptForms[id] || target.scriptForms[id] !== other.scriptForms?.[id]) continue
-        if (!target.scriptFormInflections?.includes(id))
-          (target.scriptFormInflections ??= []).push(id)
+
+      if (mixedPos && groupPos.length) {
+        const r = ensureCompoundPos(project, groupPos)
+        if (r) target.posId = r.pos.id
+        for (const se of target.senses) if (se.posId === target.posId) delete se.posId
       }
-      for (const r of other.relations)
-        if (!target.relations.some((x) => x.kind === r.kind && x.lexemeId === r.lexemeId))
-          target.relations.push(r)
-      if (!target.recording && other.recording) target.recording = other.recording
-      if (other.images?.length) target.images = [...(target.images ?? []), ...other.images]
-      if (other.notes) target.notes = target.notes ? `${target.notes}\n${other.notes}` : other.notes
-      if (target.etymology.type === 'unknown' && other.etymology.type !== 'unknown')
-        target.etymology = other.etymology
-      project.lexemes.splice(project.lexemes.indexOf(other), 1)
-    }
-    removeReciprocalTargets(project, new Set(group.slice(1).map((l) => l.id)))
-    syncReciprocalRelations(project, [target])
-    if (mixedPos && groupPos.length) {
-      const r = ensureCompoundPos(project, groupPos)
-      if (r) target.posId = r.pos.id
-      for (const se of target.senses) if (se.posId === target.posId) delete se.posId
-    }
-    target.senses = target.senses.filter(
-      (se, i) => i === 0 || Object.values(se.definition).some(Boolean)
-    )
-    target.tags = [...new Set(target.tags)]
-    selectedId = target.id
-    touch(target)
+      target.senses = target.senses.filter(
+        (se, i) => i === 0 || Object.values(se.definition).some(Boolean)
+      )
+      target.tags = [...new Set(target.tags)]
+      applyEtymologyMerge(target, plan.paths)
+      remapMergedReferences(project, target, group.slice(1))
+      selectedId = target.id
+      touch(target)
+    })
+    const revision = projectState.revision
     ui.toast(t('lexicon.merged', { n: group.length }), {
       action: {
         label: t('common.undo'),
         run: () => {
-          project.lexemes = snap
-          project.posList = posSnap
-          touch()
+          if (
+            projectState.project === owner &&
+            !projectState.readOnly &&
+            projectState.revision === revision
+          )
+            projectState.undo()
         }
       }
+    })
+  }
+  async function removePath(word: Lexeme, path: Etymology): Promise<void> {
+    const owner = project,
+      revision = projectState.revision
+    if (projectState.readOnly || !word.alternativeEtymologies?.length) return
+    if (
+      !(await ui.confirm(
+        t('evolutionPaths.remove'),
+        t('evolutionPaths.confirmRemove'),
+        t('common.delete')
+      ))
+    )
+      return
+    const paths = etymologyPaths(word)
+    if (
+      owner !== project ||
+      projectState.readOnly ||
+      !project.lexemes.includes(word) ||
+      revision !== projectState.revision ||
+      !paths.includes(path)
+    )
+      return
+    projectState.transaction(() => {
+      applyEtymologyMerge(
+        word,
+        paths.filter((x) => x !== path)
+      )
+      touch(word)
     })
   }
   const selLang = $derived(
@@ -1756,6 +1847,16 @@
   )
 </script>
 
+{#if mergeReview}
+  <EtymologyMergeDialog
+    {project}
+    words={mergeReview.group}
+    differentStages={mergeReview.differentStages}
+    onmerge={confirmMerge}
+    oncancel={() => (mergeReview = null)}
+  />
+{/if}
+
 {#snippet searchCreate()}
   <button class="btn sm" data-create-from-search onclick={() => add(null, searchForm)}>
     <Plus size={14} />{searchForm
@@ -2581,8 +2682,11 @@
       {#if isDup(l)}
         <div class="row dup-bar">
           <span class="hint warn"><AlertTriangle size={12} /> {t('lexicon.duplicate')}</span>
-          <button class="btn ghost sm" onclick={() => mergeDuplicates(l)}
-            ><Merge size={14} />{t('lexicon.merge')}</button
+          <button
+            class="btn ghost sm"
+            data-merge-duplicates
+            disabled={projectState.readOnly}
+            onclick={() => mergeDuplicates(l)}><Merge size={14} />{t('lexicon.merge')}</button
           >
         </div>
       {/if}
@@ -2826,15 +2930,37 @@
       <div class="row">
         <span class="small muted">{t('lexicon.etymology')}</span><HelpDot key="etymology" />
       </div>
-      <EtymologyEditor
-        bind:etymology={l.etymology}
-        {project}
-        ownerId={l.id}
-        languageId={l.languageId}
-        ownerForm={l.lemma}
-        {glossLangs}
-        onchange={() => touch(l)}
-      />
+      {#each etymologyPaths(l) as path, i (path)}
+        <div class:origin-panel={!!l.alternativeEtymologies?.length} data-etymology-path={i}>
+          {#if l.alternativeEtymologies?.length}
+            <div class="row origin-header">
+              <span class="small grow"
+                ><strong>{t('evolutionPaths.path', { n: i + 1 })}</strong>
+                {pathSenses(l, path)
+                  .map((k) => pickText(l.senses[k].definition, glossLangs))
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+              <button
+                class="btn ghost sm icon danger"
+                aria-label={t('evolutionPaths.remove')}
+                title={t('evolutionPaths.remove')}
+                onclick={() => removePath(l, path)}
+                disabled={projectState.readOnly}><Trash2 size={13} /></button
+              >
+            </div>
+          {/if}
+          <EtymologyEditor
+            etymology={path}
+            {project}
+            ownerId={l.id}
+            languageId={l.languageId}
+            ownerForm={l.lemma}
+            {glossLangs}
+            onchange={() => touch(l)}
+          />
+        </div>
+      {/each}
     </div>
 
     {@render customEditors(l, 'afterEtymology')}
@@ -3454,6 +3580,23 @@
 {/if}
 
 <style>
+  .origin-panel {
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    min-inline-size: 0;
+    margin-block: 3px;
+  }
+  .origin-header {
+    color: var(--text-2);
+    margin-block-end: 7px;
+    overflow-wrap: anywhere;
+  }
+  .origin-header strong {
+    color: var(--accent-text);
+    margin-inline-end: 5px;
+  }
+
   .new-entry-split {
     display: inline-flex;
     position: relative;

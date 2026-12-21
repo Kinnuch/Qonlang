@@ -1,7 +1,7 @@
 import { setFormScript, setFormPrefix, setFormSurface } from '$lib/core/formWriting'
-import { describe, expect, it } from 'vitest'
-import { createLexeme, createProject } from '$lib/core/factory'
-import type { InflectedForm, Paradigm } from '$lib/core/model'
+import { describe, expect, it, vi } from 'vitest'
+import { createLanguage, createLexeme, createProject, createRuleSet } from '$lib/core/factory'
+import type { InflectedForm, Paradigm, Project } from '$lib/core/model'
 import {
   ownDefaultParadigmIds,
   posDefaultParadigmIds,
@@ -33,7 +33,13 @@ import {
   projectToFolder,
   serializeProject
 } from '$lib/core/serialize'
-import { runParadigmJob, restoreWorkerPlans } from '$lib/core/paradigmJob'
+import {
+  runParadigmJob,
+  restoreWorkerPlans,
+  type JobMessage,
+  type JobReply
+} from '$lib/core/paradigmJob'
+import { computeParadigm } from '$lib/core/paradigmBackground'
 function fixture() {
   const project = createProject({
     name: 'Paradigm QA',
@@ -195,6 +201,7 @@ describe('multiple defaults, stable form rows and derivation retention', () => {
       row = lexemeSlots(project, word)[1]
     word.forms[row.key] = stored('old')
     other.etymology.sources = [{ kind: 'lexeme', id: word.id, formKey: row.key, form: 'old' }]
+    other.alternativeEtymologies = [structuredClone(other.etymology)]
     word.forms.Unrelated = stored('leave')
     const before = JSON.stringify(project),
       plan = planParadigmDerivation(ctx, word, first, 'preserve-all')!
@@ -210,6 +217,10 @@ describe('multiple defaults, stable form rows and derivation retention', () => {
     })
     applyFormPlans(project, [plan])
     expect(other.etymology.sources[0]).toMatchObject({ formKey: archived[0], form: 'old' })
+    expect(other.alternativeEtymologies[0].sources[0]).toMatchObject({
+      formKey: archived[0],
+      form: 'old'
+    })
     expect(word.forms.Unrelated.surface).toBe('leave')
   })
   it('partial replaces actual outputs but retains obsolete or currently ungeneratable target data', () => {
@@ -382,5 +393,60 @@ describe('后台构形推导与原有三种保留方式一致', () => {
       expect(project).toEqual(old)
       expect(restoreWorkerPlans(project, structuredClone(actual.plans))).toEqual(expected)
     })
+  }
+})
+
+it('整库演化 worker 的精简快照保留备选路径，预览与直接计算一致', async () => {
+  const { project, word, other } = fixture()
+  const target = createLanguage({ name: 'Target' })
+  project.languages.push(target)
+  const rule = createRuleSet('历史', 'p > f')
+  project.ruleSets.push(rule)
+  const merged = createLexeme(target.id, 'merged')
+  merged.etymology.sources = [{ kind: 'lexeme', id: other.id }]
+  merged.alternativeEtymologies = [
+    { ...merged.etymology, sources: [{ kind: 'lexeme', id: word.id }] }
+  ]
+  project.lexemes.push(merged)
+  const job = {
+    kind: 'evolve' as const,
+    sourceLanguageId: word.languageId,
+    targetLanguageId: target.id,
+    languageId: word.languageId,
+    ruleSetId: rule.id
+  }
+  // 接收真实的分片消息，重建工作线程看到的工程，再调用同一计算入口。
+  class Worker {
+    private snapshot!: Project
+    onmessage!: (ev: { data: JobReply }) => void
+    postMessage(message: JobMessage): void {
+      if (message.type === 'init') this.snapshot = JSON.parse(message.json)
+      else if (message.type === 'records')
+        for (const item of message.json) this.snapshot[message.field].push(JSON.parse(item))
+      else
+        this.onmessage({
+          data: { type: 'result', value: runParadigmJob(this.snapshot, message.job, vi.fn()) }
+        })
+    }
+    terminate = vi.fn()
+  }
+  vi.stubGlobal('Worker', Worker)
+  try {
+    const result = await computeParadigm(
+      project,
+      job,
+      JSON.stringify,
+      new AbortController().signal,
+      vi.fn()
+    )
+    expect(result).toEqual(runParadigmJob(project, job, vi.fn()))
+    expect(result).toMatchObject({
+      rows: [
+        { existing: merged.id, action: 'skip' },
+        { existing: merged.id, action: 'skip' }
+      ]
+    })
+  } finally {
+    vi.unstubAllGlobals()
   }
 })

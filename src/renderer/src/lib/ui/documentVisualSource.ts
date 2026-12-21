@@ -10,7 +10,7 @@ import {
   escapeDocumentText as escape
 } from '$lib/core/documentFormat'
 import type { DocPage } from '$lib/core/model'
-import type { MdOptions } from '$lib/core/markdown'
+import { projectLink, type MdOptions } from '$lib/core/markdown'
 import { formulaSource } from './documentSource'
 import { formatBookmark, formatAnchorLink } from '$lib/core/documentAnchors'
 import { markdownFromTable } from './documentTableSource'
@@ -134,6 +134,29 @@ export class VisualSource {
         const value = el.getAttribute(key)
         if (value != null) this.attributes.set(el.dataset.docNode + '-' + key, value)
       }
+    }
+  }
+
+  /** 词库新增和撤销只更新受保护的具名链接，不重建编辑器或覆盖选区。
+   * 只同步原本未修改的块快照，不吞掉同一段中尚未保存的输入。 */
+  refreshWordLinks(root: HTMLElement, resolve: MdOptions['resolve']): void {
+    if (!resolve) return
+    for (const el of root.querySelectorAll<HTMLElement>('[data-doc-token]')) {
+      const token = el.dataset.docToken
+      if (
+        !token ||
+        token.startsWith('[[qon:') ||
+        !el.querySelector('[data-doc-missing-word],.wl[data-kind="lexeme"]')
+      )
+        continue
+      const html = projectLink(token.slice(2, -2), { resolve })
+      if (html === el.innerHTML) continue
+      let block = el
+      while (block.parentElement && block.parentElement !== root) block = block.parentElement
+      const saved = this.blocks.get(block)
+      const clean = saved && saved.rendered === block.outerHTML
+      el.innerHTML = html
+      if (clean) saved.rendered = block.outerHTML
     }
   }
 

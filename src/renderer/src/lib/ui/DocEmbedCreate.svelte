@@ -19,6 +19,7 @@
     word,
     languageId,
     folderId,
+    lexiconOnly = false,
     oncreate,
     oncancel,
     onclose
@@ -30,6 +31,7 @@
     word: string
     languageId?: string | null
     folderId?: string
+    lexiconOnly?: boolean
     oncreate: (add: () => string) => void
     oncancel: () => void
     onclose: () => void
@@ -90,6 +92,15 @@
       !projectState.readOnly &&
       owner === project &&
       (!withLanguage || !!language || globalAllowed)
+  )
+  const duplicate = $derived(
+    lexiconOnly &&
+      !!entry.text.trim() &&
+      project.lexemes.some(
+        (x) =>
+          x.languageId === entry.languageId &&
+          x.lemma.trim().normalize('NFC') === entry.text.trim().normalize('NFC')
+      )
   )
   let field: HTMLInputElement
   let error = $state('')
@@ -303,6 +314,9 @@
         /></label
       >
     {/if}
+    {#if duplicate}<p class="small muted wide">
+        {t('newLexeme.exists', { lemma: entry.text.trim() })}
+      </p>{/if}
     {#if error}<div class="small wide" role="alert">{error}</div>{/if}
   </div>
   <div class="row actions">
@@ -310,7 +324,7 @@
       >{t('common.cancel')}</button
     >
     <button type="submit" data-doc-create-submit class="btn primary" disabled={!valid}
-      ><Check size={15} />{t('docCreate.submit')}</button
+      ><Check size={15} />{t(lexiconOnly ? 'hoverCreate.submit' : 'docCreate.submit')}</button
     >
   </div>
 </form>

@@ -52,7 +52,7 @@ const actions: Labels = {
   set_token_analysis:
     '修改指定词块的分析|修改指定詞塊的分析|Edit the analysis of a selected word|指定した語の解析を変更|지정한 단어의 분석 변경|Modifier l’analyse du mot choisi|Editar el análisis de la palabra indicada|Изменить разбор выбранного слова|تعديل تحليل الكلمة المحددة',
   set_entry_sources:
-    '替换词条的全部词源来源|替換詞條的全部詞源來源|Replace all origins of the entry|見出し語の語源をすべて置換|표제어의 모든 어원 교체|Remplacer toutes les sources étymologiques de l’entrée|Sustituir todas las fuentes etimológicas de la entrada|Заменить все этимологические источники статьи|استبدال جميع المصادر الاشتقاقية للمدخل',
+    '替换指定演化路径的来源|替換指定演化路徑的來源|Replace sources for one etymology|指定した語源経路の出所を置換|선택한 어원 경로의 출처 바꾸기|Remplacer les sources d’un parcours étymologique|Sustituir las fuentes de una ruta etimológica|Заменить источники выбранной этимологической цепочки|استبدال مصادر مسار اشتقاق محدد',
   set_entry_relation:
     '修改词条之间的关系|修改詞條之間的關係|Change the relationship between entries|見出し語間の関係を変更|표제어 간 관계 변경|Modifier la relation entre les entrées|Modificar la relación entre entradas|Изменить связь между статьями|تغيير العلاقة بين المداخل',
   set_sense_example:
@@ -405,6 +405,9 @@ const fields: Labels = {
   form2: '@morphemes.form2',
   allomorphs: '@morphemes.allomorphs',
   etymology: '@lexicon.etymology',
+  alternativeEtymologies: '@evolutionPaths.paths',
+  senseIds: '@lexicon.senses',
+  pathIndex: '@evolutionPaths.paths',
   stress: '@phonology.prosodyTypes.stress',
   matchBy: '@morphemes.environmentMatch',
   environment: '@soundChanges.contexts',

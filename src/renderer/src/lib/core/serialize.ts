@@ -233,6 +233,12 @@ function migrate(obj: Partial<Project> & { schemaVersion: number }): Project {
       delete (se as { register?: unknown }).register
     }
     l.etymology = migrateEtymology(l.etymology)
+    if (Array.isArray(l.alternativeEtymologies)) {
+      l.alternativeEtymologies = l.alternativeEtymologies
+        .filter((e) => e && typeof e === 'object')
+        .map(migrateEtymology)
+      if (!l.alternativeEtymologies.length) delete l.alternativeEtymologies
+    } else delete l.alternativeEtymologies
   }
   syncReciprocalRelations(merged)
   for (const m of merged.morphemes) m.etymology = migrateEtymology(m.etymology)
@@ -298,8 +304,19 @@ function migrateEtymology(e: Etymology | undefined): Etymology {
   const ety = e ?? createEtymology()
   if (!Array.isArray(ety.sources)) ety.sources = []
   if (!Array.isArray(ety.stages)) ety.stages = []
+  // 早期工程可能只记录了中间形式，补齐编辑、排序和合并用到的字段。
+  for (const stage of ety.stages) {
+    if (!stage.id) stage.id = newId()
+    if (typeof stage.form !== 'string') stage.form = ''
+    if (typeof stage.type !== 'string') stage.type = ''
+    if (typeof stage.notes !== 'string') stage.notes = ''
+  }
   if (typeof ety.type !== 'string') ety.type = 'unknown'
   if (typeof ety.notes !== 'string') ety.notes = ''
+  if (ety.senseIds)
+    ety.senseIds = Array.isArray(ety.senseIds)
+      ? ety.senseIds.filter((id) => typeof id === 'string')
+      : undefined
   const proto = (ety.protoForm ?? '').trim()
   if (proto) {
     if (!ety.sources.length)

@@ -23,6 +23,7 @@
     SYMBOLS,
     LATIN_EXTRA,
     allSymbols,
+    searchSymbols,
     symbolInfo,
     codepoints,
     consonantName,
@@ -41,17 +42,7 @@
   let normalize = $state(true)
 
   const all = allSymbols()
-  const matches = $derived.by(() => {
-    const q = chars.query.trim().toLowerCase()
-    if (!q) return []
-    const seen = new Set<string>()
-    return all.filter((s) => {
-      if (seen.has(s.s)) return false
-      const hit = s.s === q || s.zh.toLowerCase().includes(q) || s.en.toLowerCase().includes(q)
-      if (hit) seen.add(s.s)
-      return hit
-    })
-  })
+  const matches = $derived(searchSymbols(all, chars.query))
 
   function label(s: Sym | undefined): string {
     if (!s) return ''

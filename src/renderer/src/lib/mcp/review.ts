@@ -1,5 +1,6 @@
 /** 把工具请求翻译为人可以核对的操作清单。这里不执行写入，也不渲染来自请求的 HTML。 */
 import type { Project } from '$lib/core/model'
+import { etymologyPaths, pathLabel } from '$lib/core/etymologyPaths'
 import { documentTextLines } from '$lib/core/documentFormat'
 import { notesIn } from '$lib/core/documentNotes'
 import { collections, groups, labelOf } from './collections'
@@ -126,12 +127,14 @@ export function buildReview(
   function amount(n: number): string {
     return t('mcp.items', { n })
   }
+  const senseLabels = new Map<string, string>()
   function show(k: string, v: unknown, level = 0): string {
     if (v === null || v === undefined || v === '')
       return v === '' && /folderId$/i.test(k) ? 'Default' : t('common.none')
     if (typeof v === 'boolean') return t(v ? 'common.yes' : 'common.no')
     if (typeof v === 'number') return String(v)
     if (typeof v === 'string') {
+      if (k === 'senseIds' && senseLabels.has(v)) return senseLabels.get(v)!
       if (k === 'recentId') return extra.recentName ?? t('mcp.unavailable')
       if (k === 'target' || k === 'collection') return collectionLabel(v, locale)
       if (
@@ -153,6 +156,37 @@ export function buildReview(
       return compact(v.map((o) => show(k, o, level + 1)).join('、'))
     }
     if (isObj(v)) {
+      // 预览发生在最终字段校验之前，只提取已知字段，不能把请求直接当成合法的工程对象。
+      if ((k === 'etymology' || k === 'alternativeEtymologies') && level <= 1) {
+        const chain = [
+          Array.isArray(v.sources)
+            ? v.sources
+                .slice(0, 10)
+                .map((s) => show('sources', s, 1))
+                .join(' + ')
+            : '',
+          ...(Array.isArray(v.stages)
+            ? v.stages
+                .slice(0, 10)
+                .map((s) => (isObj(s) && typeof s.form === 'string' ? s.form : ''))
+            : [])
+        ]
+          .filter(Boolean)
+          .join(' → ')
+        const senses = Array.isArray(v.senseIds) ? show('senseIds', v.senseIds) : ''
+        return (
+          compact(
+            [
+              typeof v.type === 'string' ? show('type', v.type) : '',
+              chain,
+              senses,
+              typeof v.notes === 'string' ? v.notes : ''
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          ) || t('common.none')
+        )
+      }
       if (typeof v.$ref === 'string')
         return labelOf(aliases.get(v.$ref) ?? {}) || t('mcp.unavailable')
       const entries = Object.entries(v)
@@ -203,6 +237,14 @@ export function buildReview(
       remove = kind === 'delete'
     const old = create ? undefined : getRow(target, op.id, op.ownerId)
     const data = isObj(op.data) ? op.data : {}
+    senseLabels.clear()
+    if (target === 'lexemes')
+      for (const values of [old?.senses, data.senses]) {
+        if (Array.isArray(values))
+          for (const sense of values)
+            if (isObj(sense) && typeof sense.id === 'string')
+              senseLabels.set(sense.id, show('definition', sense.definition))
+      }
     const field = identityFields.find((k) => data[k] !== undefined)
     const label = collectionLabel(target, locale)
     const title = create ? labelOf(data) : labelOf(old ?? {})
@@ -344,6 +386,19 @@ export function buildReview(
         for (const k of args.unset)
           if (typeof k === 'string')
             row.rows.push({ label: fieldLabel(k, locale) ?? t('mcp.other'), value: t('mcp.clear') })
+    } else if (tool === 'set_entry_sources' && p) {
+      const word = p.lexemes.find((w) => w.id === args.lexemeId)
+      const index = typeof args.pathIndex === 'number' ? args.pathIndex : 0
+      const path = word && etymologyPaths(word)[index]
+      if (!word || !path) throw Error(t('mcp.stale'))
+      row.name = compact(word.lemma)
+      row.rows.push({
+        label: t('evolutionPaths.path', { n: index + 1 }),
+        value: compact(pathLabel(p, path, word.lemma)) || t('common.none')
+      })
+      delete data.lexemeId
+      delete data.pathIndex
+      row.rows.push(...lines(data, { ...path }))
     } else row.rows.push(...lines(data))
     items.push(row)
   }

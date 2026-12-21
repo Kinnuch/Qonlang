@@ -754,7 +754,7 @@
         direction === 'toIpa'
           ? orthographyInput(ortho!, entry.lemma)
           : (entry.pronunciations?.[id]?.ipa ?? '')
-      return mapRuleWords(raw, convert)
+      return mapRuleWords(raw, (word) => convert(word))
     }
   })
   const orthographySampleKey = $derived(

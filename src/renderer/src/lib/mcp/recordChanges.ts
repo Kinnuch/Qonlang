@@ -1,3 +1,4 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import type { Project, Lexeme, Sentence } from '$lib/core/model'
 import { isLexemeAudioSource, isLexemeRecording } from '$lib/core/lexemeAudio'
 import { createSense, now } from '$lib/core/factory'
@@ -157,9 +158,10 @@ function detach(p: Project, c: Collection, id: string): void {
   } else if (c.name === 'lexemes' || c.name === 'morphemes') {
     const word = c.name === 'lexemes'
     for (const entry of [...p.lexemes, ...p.morphemes]) {
-      entry.etymology.sources = entry.etymology.sources.filter(
-        (x) => !(x.kind === (word ? 'lexeme' : 'morpheme') && x.id === id)
-      )
+      for (const path of etymologyPaths(entry))
+        path.sources = path.sources.filter(
+          (x) => !(x.kind === (word ? 'lexeme' : 'morpheme') && x.id === id)
+        )
       if ('relations' in entry)
         entry.relations = entry.relations.filter((x) => x.lexemeId !== id || !word)
       if (!word && 'wordTone' in entry && entry.wordTone?.morphemes)

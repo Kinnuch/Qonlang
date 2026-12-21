@@ -68,6 +68,7 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
       expect(intro.markdown).toContain('批量导出')
       expect(intro.markdown).toContain('田野调查速查表')
       expect(intro.markdown).toContain('发声支持')
+      for (const text of ['velanuqa', '中间态', 'U+0348']) expect(intro.markdown).toContain(text)
       expect(intro.markdown).toContain('新增并嵌入')
       const tex = project.docs.find((doc) => doc.id === 'example-latex-' + name.toLowerCase())!
       expect(tex.format).toBe('latex')
@@ -79,6 +80,8 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
           expect(body).toContain(tool)
         expect(body).toMatch(/自定义音位名称|custom phoneme name/i)
         expect(body).toContain('Backspace')
+        expect(body).toContain('U+0348')
+        expect(body).toContain('velanuqa')
         expect(body).toMatch(/文件夹视图|folder view/i)
         expect(body).toMatch(/调整前后|before and after/)
         for (const text of ['dʱ', '꟱', 'Ctrl+I', 'alveolar']) expect(body).toContain(text)

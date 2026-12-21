@@ -1,3 +1,4 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import { tokenizeOptionsFor } from '$lib/engine/gloss/assign'
 import type { GlyphDrawing, Language, Project, Token } from '$lib/core/model'
 import type { ToneCondition, ToneContour, ToneArrow } from '$lib/core/toneModel'
@@ -433,6 +434,7 @@ export function projectIssues(p: Project): Set<string> {
       }
     }
   }
+  const sourceEdges = new Map<string, string[]>()
   const wordRows = new Map(p.lexemes.map((l) => [l.id, l]))
   const morphs = new Map(p.morphemes.map((m) => [m.id, m.languageId]))
   // 分词索引允许逐级沿用祖语语素，逐词的构形槽和声调绑定则只认本语言。
@@ -457,16 +459,29 @@ export function projectIssues(p: Project): Set<string> {
     if ('folderId' in row) ref(key, 'folders', row.folderId)
     if ('stageId' in row) ref(key, 'stages', row.stageId, local?.get('stages'))
     if ('etymology' in row) {
-      for (const src of row.etymology.sources) {
-        if (src.kind === 'external') continue
-        ref(key, src.kind === 'lexeme' ? 'lexemes' : 'morphemes', src.id)
-        if (!src.id || src.id === key) issues.add(key + ' 词源不能指向空记录或自身')
+      const from = ('lemma' in row ? 'lexeme:' : 'morpheme:') + key
+      const refs: string[] = []
+      sourceEdges.set(from, refs)
+      const senses = new Set('senses' in row ? row.senses.map((s) => s.id) : [])
+      for (const path of etymologyPaths(row)) {
         if (
-          src.kind === 'lexeme' &&
-          src.formKey &&
-          !Object.hasOwn(wordRows.get(src.id)?.forms ?? {}, src.formKey)
+          path.senseIds &&
+          (new Set(path.senseIds).size !== path.senseIds.length ||
+            path.senseIds.some((id) => !senses.has(id)))
         )
-          issues.add(key + ' 词源的屈折形不存在 ' + src.id + ' ' + src.formKey)
+          issues.add(key + ' 演化路径的关联义项不存在或重复')
+        for (const src of path.sources) {
+          if (src.kind === 'external') continue
+          refs.push(src.kind + ':' + src.id)
+          ref(key, src.kind === 'lexeme' ? 'lexemes' : 'morphemes', src.id)
+          if (!src.id || src.id === key) issues.add(key + ' 词源不能指向空记录或自身')
+          if (
+            src.kind === 'lexeme' &&
+            src.formKey &&
+            !Object.hasOwn(wordRows.get(src.id)?.forms ?? {}, src.formKey)
+          )
+            issues.add(key + ' 词源的屈折形不存在 ' + src.id + ' ' + src.formKey)
+        }
       }
       for (const [k, v] of Object.entries(row.features)) {
         ref(key, 'categories', k)
@@ -569,6 +584,7 @@ export function projectIssues(p: Project): Set<string> {
           }
         }
   }
+  cycles(sourceEdges, '词源', issues)
   return issues
 }
 

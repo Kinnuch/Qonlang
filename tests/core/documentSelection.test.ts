@@ -1,3 +1,6 @@
+import { projectLink } from '$lib/core/markdown'
+import { createEmbeddedRecord } from '$lib/core/docEmbedCreation'
+import { WordResolver } from '$lib/engine/gloss/resolve'
 import { describe, expect, it } from 'vitest'
 import { createLanguage, createLexeme, createProject, createSentence } from '$lib/core/factory'
 import { lookupDocumentSelection } from '$lib/core/documentSelection'
@@ -62,5 +65,42 @@ describe('document selection lookup', () => {
     expect(lookup('…. ')).toBeNull()
     expect(lookup('sola', 2, 2)).toBeNull()
     expect(lookup('sola', -1, 4)).toBeNull()
+  })
+})
+
+describe('文档悬浮快捷新建', () => {
+  it('缺词标记携带真实词头，显示别名不替换词头，导出剥离界面操作属性', () => {
+    const resolve = () => ({ text: 'name', missingWord: 'x"<&', title: 'missing' })
+    const html = projectLink('word|display', { resolve })
+    expect(html).toContain('data-doc-missing-word="x&quot;&lt;&amp;"')
+    expect(html).toContain('>display</span>')
+    expect(projectLink('word|display', { resolve, exportLinks: true })).not.toContain(
+      'data-doc-missing-word'
+    )
+    expect(projectLink('word', { resolve: () => ({ text: 'ambiguous' }) })).not.toContain(
+      'data-doc-missing-word'
+    )
+  })
+  it('创建出的单词在原文语言里立即命中，不修改正文和同形词', () => {
+    const { project, language, other } = fixture()
+    const lemma = 'zùrava'
+    const foreign = createLexeme(other.id, lemma)
+    project.lexemes.push(foreign)
+    const before = JSON.stringify(project.docs)
+    const first = lookupDocumentSelection(project, language.id, lemma, 0, lemma.length)!
+    expect(new WordResolver(project, language.id).resolveWord(first.token)).toBeNull()
+    const result = createEmbeddedRecord(project, {
+      kind: 'lexeme',
+      languageId: language.id,
+      text: lemma,
+      localized: { en: 'definition' }
+    })
+    expect('token' in result).toBe(true)
+    const hit = lookupDocumentSelection(project, language.id, lemma, 0, lemma.length)!
+    expect(new WordResolver(project, language.id).resolveWord(hit.token)?.lexemeId).toBe(
+      project.lexemes.at(-1)!.id
+    )
+    expect(project.lexemes.at(-1)!.id).not.toBe(foreign.id)
+    expect(JSON.stringify(project.docs)).toBe(before)
   })
 })

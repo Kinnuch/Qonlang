@@ -726,6 +726,8 @@ export interface Lexeme {
   dialectIds: Id[]
   senses: Sense[]
   etymology: Etymology
+  /** 同形词合并后保留的其他独立词源。主路径仍用 etymology，与旧工程兼容。 */
+  alternativeEtymologies?: Etymology[]
   /** 用户自定义的词干槽：名称 → 形式 */
   stems: Record<string, string>
   /** 语素槽 id → 同语言的具体语素 id；不按形式或标签猜测。 */
@@ -837,6 +839,8 @@ export interface EtymologyStage {
 }
 
 export interface Etymology {
+  /** 多路径时记录原词条的义项。未指定时适用于整个词条，空数组表示原义项已删除。 */
+  senseIds?: Id[]
   /** 内置类别键或用户自定义文本 */
   type: string
   sources: EtymologySource[]

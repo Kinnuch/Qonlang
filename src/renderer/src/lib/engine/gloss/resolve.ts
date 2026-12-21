@@ -1,3 +1,4 @@
+import { stageForms } from '$lib/core/etymologyPaths'
 /**
  * 悬浮一个词时认它是哪个词条 / 语素、切分里的每一段挂到哪。
  * 语料页和开始页的画廊共用同一套判断（画廊里的项目没有打开，拿读进来的那一份建一个），
@@ -63,6 +64,7 @@ export class WordResolver {
         if (this.languageId && word.languageId !== this.languageId) continue
         const forms = [
           word.lemma,
+          ...stageForms(word),
           ...Object.values(word.stems),
           ...Object.values(word.forms).map((form) => form.surface)
         ]
@@ -247,7 +249,8 @@ export class WordResolver {
     const pool = (k: string): Lexeme[] => [
       ...(idx.lemma.get(k) ?? []),
       ...(idx.forms.get(k) ?? []).map((f) => f.lexeme),
-      ...(idx.stems.get(k) ?? [])
+      ...(idx.stems.get(k) ?? []),
+      ...(idx.intermediates.get(k) ?? []).map((hit) => hit.word)
     ]
     const exact = this.preciseForms(form)
     const cands = [
@@ -280,6 +283,7 @@ export class WordResolver {
           ...new Set(
             [
               l.lemma,
+              ...stageForms(l),
               ...Object.values(l.stems),
               ...Object.values(l.forms).flatMap((f) => f.surface.split(/[,，;；/]\s*/))
             ]

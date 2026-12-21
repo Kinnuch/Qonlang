@@ -648,9 +648,11 @@
     )
   })
   let preview = $state.raw<RuleExample | null>(null)
+  let previewFailed = $state(false)
   const diff = $derived(preview?.sample ? diffSpan(preview.sample, preview.after) : null)
   $effect(() => {
     preview = null
+    previewFailed = false
     if (program && selectedRule && editingLine === null) {
       return findRuleExample(
         wordIndex,
@@ -658,6 +660,7 @@
         selectedRule,
         (result) => {
           preview = result
+          previewFailed = result === null
         },
         sampleRunOptions
       )
@@ -1375,14 +1378,18 @@
                 <div
                   class="preview row"
                   data-rule-example
-                  data-source={preview?.lemma !== undefined
-                    ? 'lexicon'
-                    : preview
-                      ? 'generated'
-                      : 'loading'}
+                  data-source={previewFailed
+                    ? 'error'
+                    : preview?.lemma !== undefined
+                      ? 'lexicon'
+                      : preview
+                        ? 'generated'
+                        : 'loading'}
                 >
                   <span class="small muted">{t('soundChanges.sample')}</span>
-                  {#if !preview}
+                  {#if previewFailed}
+                    <span class="small warn" role="status">{t('soundChanges.previewFailed')}</span>
+                  {:else if !preview}
                     <span class="small muted">{t('common.loading')}</span>
                   {:else if !diff}
                     <span class="small muted">{t('soundChanges.noPreview')}</span>

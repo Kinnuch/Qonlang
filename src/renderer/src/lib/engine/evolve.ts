@@ -4,6 +4,7 @@
  */
 import type { Id, Lexeme, Morpheme, Project, RuleSet } from '$lib/core/model'
 import { createLexeme, now } from '$lib/core/factory'
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import { lexemePosIds } from '$lib/core/pos'
 import { runRulesOnText, stripStress, type RuleProgram } from '$lib/engine/sca'
 import { lexemeStress, morphemeStress } from '$lib/core/stressInfo'
@@ -47,17 +48,26 @@ export function planEvolution(
   progress?: (done: number) => void
 ): EvolveRow[] {
   const targets = project.lexemes.filter((l) => l.languageId === o.targetLanguageId)
+  const morphemeMode = o.inputField?.kind === 'morpheme'
   const bySource = new Map<Id, Lexeme>()
-  for (const t of targets)
-    for (const s of t.etymology.sources)
-      if (s.kind === 'lexeme' || s.kind === 'morpheme') bySource.set(s.id, t)
+  const ambiguous = new Set<Id>()
+  // 合并后各条演化路径共用一个词头。任何路径命中都算已有派生词，但不能靠一个来源改写其他路径的终点。
+  for (const target of targets) {
+    for (const path of etymologyPaths(target)) {
+      for (const src of path.sources) {
+        if (src.kind !== (morphemeMode ? 'morpheme' : 'lexeme')) continue
+        const hit = bySource.get(src.id)
+        if (hit && hit !== target) ambiguous.add(src.id)
+        else bySource.set(src.id, target)
+      }
+    }
+  }
   const byLemma = new Map<string, Lexeme>()
   for (const t of targets) {
     const key = canonicalG(t.lemma)
     if (!byLemma.has(key)) byLemma.set(key, t)
   }
   const rows: EvolveRow[] = []
-  const morphemeMode = o.inputField?.kind === 'morpheme'
   const sources: (Lexeme | Morpheme)[] = morphemeMode
     ? project.morphemes.filter((m) => m.languageId === o.sourceLanguageId)
     : project.lexemes.filter((l) => l.languageId === o.sourceLanguageId)
@@ -91,9 +101,11 @@ export function planEvolution(
     const existing = bySource.get(l.id) ?? null
     const collision = !existing ? (byLemma.get(canonicalG(output)) ?? null) : null
     let action: EvolveRow['action'] = 'create'
-    if (!output) action = 'skip'
-    else if (existing) action = gEquivalent(existing.lemma, output) ? 'same' : 'update'
-    else if (collision) action = 'skip'
+    if (!output || ambiguous.has(l.id)) action = 'skip'
+    else if (existing) {
+      if (gEquivalent(existing.lemma, output)) action = 'same'
+      else action = existing.alternativeEtymologies?.length ? 'skip' : 'update'
+    } else if (collision) action = 'skip'
     rows.push({
       source: l,
       sourceKind: morphemeMode ? 'morpheme' : 'lexeme',
@@ -138,7 +150,12 @@ export function prepareEvolutionWrites(
     }
     if (r.existing) {
       const previous = edits.get(r.existing) ?? r.existing
-      if (a.updateExisting && previous.lemma !== r.output) {
+      if (
+        a.updateExisting &&
+        r.action === 'update' &&
+        !r.existing.alternativeEtymologies?.length &&
+        previous.lemma !== r.output
+      ) {
         const stages = edits.get(r.existing)?.stages ?? [...r.existing.etymology.stages]
         if (!stages.some((x) => gEquivalent(x.form, r.input)))
           stages.unshift({ id: crypto.randomUUID(), form: r.input, type: 'soundChange', notes: '' })

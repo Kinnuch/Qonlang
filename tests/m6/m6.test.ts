@@ -91,6 +91,53 @@ describe('evolution', () => {
     expect(d.lemma).toBe('hata')
     expect(project.lexemes.filter((l) => l.languageId === daughter.id)).toHaveLength(2)
   })
+  it('多路径中的来源也阻止重复建词，整批演化不能覆盖合并词的词头和中间态', () => {
+    const { project, proto, daughter, rs, program, a } = setup()
+    const o = { ruleSet: rs, program, sourceLanguageId: proto.id, targetLanguageId: daughter.id }
+    const target = createLexeme(daughter.id, 'merged')
+    target.etymology.sources = [{ kind: 'lexeme', id: project.lexemes[1].id }]
+    target.alternativeEtymologies = [
+      {
+        ...target.etymology,
+        sources: [{ kind: 'lexeme', id: a.id }],
+        stages: [{ id: 'stage1', form: 'pata2', type: '', notes: '' }]
+      }
+    ]
+    project.lexemes.push(target)
+    const snapshot = structuredClone(target)
+    const rows = planEvolution(project, o)
+    expect(rows.map((r) => [r.existing?.id, r.action])).toEqual([
+      [target.id, 'skip'],
+      [target.id, 'skip']
+    ])
+    for (const updateExisting of [false, true]) {
+      expect(
+        applyEvolution(project, rows, o, {
+          copySenses: true,
+          updateExisting,
+          createOnCollision: true
+        })
+      ).toEqual({ created: 0, updated: 0, skipped: 2 })
+      expect(target).toEqual(snapshot)
+    }
+  })
+  it('同一来源已有多个派生词时不任选一条覆盖', () => {
+    const { project, proto, daughter, rs, program, a } = setup()
+    const o = { ruleSet: rs, program, sourceLanguageId: proto.id, targetLanguageId: daughter.id }
+    const targets = ['first', 'second'].map((lemma) => createLexeme(daughter.id, lemma))
+    for (const target of targets) target.etymology.sources = [{ kind: 'lexeme', id: a.id }]
+    project.lexemes.push(...targets)
+    const row = planEvolution(project, o)[0]
+    expect(row.action).toBe('skip')
+    expect(
+      applyEvolution(project, [row], o, {
+        copySenses: true,
+        updateExisting: true,
+        createOnCollision: true
+      })
+    ).toEqual({ created: 0, updated: 0, skipped: 1 })
+    expect(targets.map((t) => t.lemma)).toEqual(['first', 'second'])
+  })
   it('respects stage bounds', () => {
     const { project, proto, daughter, rs, program } = setup()
     const rows = planEvolution(project, {
@@ -124,6 +171,38 @@ describe('dictionary export', () => {
     const kaso = es.find((e) => e.lemma === 'kaso')!
     expect(kaso.senses[0].text).toBe('房子')
     expect(kaso.script).toBe('ᚲᚨᛊᛟ')
+  })
+  it('按实际导出行标注每条演化路径，多语言、缺译和语言筛选不会错位', () => {
+    const word = createLexeme(L.id, 'bek')
+    const first = word.senses[0],
+      second = createLexeme(L.id, 'bek').senses[0]
+    first.definition = { zh: '白色', en: 'white' }
+    second.definition = { zh: '让', en: 'let' }
+    word.senses.push(second)
+    const path = (form: string, id: string) => ({
+      ...word.etymology,
+      senseIds: [id],
+      stages: [{ id: form, form, type: '', notes: '' }]
+    })
+    word.etymology = path('bei', first.id)
+    word.alternativeEtymologies = [path('blek', second.id)]
+    const project = { ...p, lexemes: [word] }
+    const both = '[1, 2] bei / [3, 4] blek'
+    expect(collectEntries(project, L, o)[0].senses.map((s) => s.text)).toEqual([
+      '白色',
+      'white',
+      '让',
+      'let'
+    ])
+    expect(dictionaryHtml(project, L, o)).toContain(both)
+    expect(dictionaryMarkdown(project, L, o)).toContain(both)
+    expect(renderEntries(project, L, '{{etymology}}', o)).toBe(both)
+    delete first.definition.en
+    expect(collectEntries(project, L, o)[0].etymology).toBe('[1] bei / [2, 3] blek')
+    expect(collectEntries(project, L, { ...o, senseLangs: ['en'] })[0].etymology).toBe(
+      'bei / [1] blek'
+    )
+    expect(collectEntries(project, L, { ...o, senseLangs: ['ko'] })[0].etymology).toBe('bei / blek')
   })
   it('renders html, markdown and templates', () => {
     expect(dictionaryHtml(p, L, o)).toContain('<span class="lemma">kaso</span>')

@@ -1,3 +1,4 @@
+import { stageForms } from './etymologyPaths'
 /**
  * 反查一个词条出现在哪些例句里：语料、短语、文档。
  * 先认 gloss 分析，再按词头 / 屈折形整词匹配。
@@ -57,6 +58,8 @@ export function lexemeForms(l: Lexeme): Set<string> {
   }
   const lemma = l.lemma.trim()
   if (!/^[-=]|[-=]$/.test(lemma)) add(lemma)
+  for (const form of stageForms(l))
+    for (const part of form.split(/[,，;；/]/)) add(part.trim().replace(/^\*+/, ''))
   for (const f of Object.values(l.forms))
     for (const part of f.surface.split(/[,，;；/]/)) add(part.replace(/^\*/, ''))
   return out

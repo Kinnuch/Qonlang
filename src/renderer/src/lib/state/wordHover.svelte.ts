@@ -30,6 +30,8 @@ export interface HoverAssign {
   onAssign: (index: number | null, c: HoverChoice) => void
 }
 
+export type CreateHoverLexeme = (label: string, rect: DOMRect) => void
+
 /** 悬浮词卡的全局状态：延迟显示、离开延迟隐藏、进入浮层时保持 */
 class WordHover {
   lexemeId = $state<Id | null>(null)
@@ -93,6 +95,8 @@ class WordHover {
    * edit：认出来了但认错了，用户点了铅笔——同一个搜索框，标题换成「应该是哪个词」
    */
   missing = $state<{ label: string; index: number | null; edit?: boolean } | null>(null)
+  /** 只有正在编辑的文档可以从这张卡片创建词条，不沿用语料的人工标注流程。 */
+  createLexeme = $state.raw<CreateHoverLexeme | null>(null)
   /** 能不能手动指定（语料里悬浮才带） */
   assign = $state<HoverAssign | null>(null)
   /**
@@ -120,6 +124,7 @@ class WordHover {
       this.showTimer = null
       this.candidates = []
       this.missing = null
+      this.createLexeme = null
       this.lexemeId = null
       this.morphemeId = null
       this.partIndex = null
@@ -168,9 +173,11 @@ class WordHover {
     rect: DOMRect,
     parts: HoverPart[],
     assign: HoverAssign | null,
-    pinOnHold = false
+    pinOnHold = false,
+    create: CreateHoverLexeme | null = null
   ): void {
     this.open(() => {
+      this.createLexeme = create
       this.missing = { label, index }
       this.partIndex = index
       this.rect = rect
@@ -351,6 +358,7 @@ class WordHover {
     this.candidates = []
     this.onPick = null
     this.missing = null
+    this.createLexeme = null
     this.assign = null
     this.lexemeId = null
     this.morphemeId = null

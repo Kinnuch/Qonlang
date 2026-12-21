@@ -1,3 +1,4 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import type { McpContext, McpToolDef } from './tools'
 import type { Language, Project } from '$lib/core/model'
 import { newId } from '$lib/core/factory'
@@ -272,7 +273,7 @@ function wordTable(
             .slice(0, 5)
             .map((x) => short(x.ipa)),
           relations: item.relations.length,
-          sources: item.etymology.sources.length
+          sources: etymologyPaths(item).reduce((sum, path) => sum + path.sources.length, 0)
         }
       : {
           form: short(item.form),

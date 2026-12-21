@@ -3,6 +3,7 @@
    * 词源编辑器：词条与语素共用。
    * 链条读作「来源 > 中间态… > 本身」，选定类别后来源框会给出对应的选择器。
    */
+  import { etymologyPaths } from '$lib/core/etymologyPaths'
   import { t, pickText } from '$lib/i18n/index.svelte'
   import {
     prepareCompoundIndex,
@@ -106,7 +107,7 @@
       projectState.project !== project ||
       projectState.readOnly ||
       !owner ||
-      owner.etymology !== etymology ||
+      !etymologyPaths(owner).includes(etymology) ||
       owner.languageId !== languageId ||
       !compoundSourcesValid(project, languageId, combination.parts, ownerId)
     )

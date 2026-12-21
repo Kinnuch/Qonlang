@@ -6,7 +6,15 @@ import { WordResolver } from '$lib/engine/gloss/resolve'
 import { wordHover } from '$lib/state/wordHover.svelte'
 import { showTokenHover } from './showTokenHover'
 
+export interface DocumentWordRequest {
+  project: Project
+  docId: Id
+  languageId: Id
+  word: string
+  complete: (lexemeId?: Id) => void
+}
 interface Context {
+  oncreate?: (request: DocumentWordRequest) => void
   project: Project
   languageId: Id | null | undefined
   revision: string
@@ -171,7 +179,7 @@ function selectionIn(node: HTMLElement): PickedText | null {
   const start = mapped ? originalDocumentRange(before).length : before.toString().length
   const backwards =
     selection.focusNode === range.startContainer && selection.focusOffset === range.startOffset
-  const link = element?.closest<HTMLElement>('[data-kind][data-id]')
+  const link = element?.closest<HTMLElement>('[data-kind][data-id],[data-doc-missing-word]')
   return {
     origin: block,
     text: mapped ? originalDocumentText(block) : (block.textContent ?? ''),
@@ -180,6 +188,63 @@ function selectionIn(node: HTMLElement): PickedText | null {
     anchor: () =>
       visibleAnchor(range, preview.closest<HTMLElement>('.visual-pane') ?? preview, backwards),
     link: link && originalDocumentText(link).trim() === value.trim() ? link : undefined
+  }
+}
+
+// 新增表单会临时接管焦点，预览也可能因为词库变动而重绘。只恢复相同页面的原选区。
+function saveLookupSelection(node: HTMLElement): () => void {
+  const doc = node.ownerDocument
+  const active = doc.activeElement
+  if (
+    active instanceof HTMLTextAreaElement &&
+    node.contains(active) &&
+    active.matches('[data-document-source]')
+  ) {
+    const { selectionStart, selectionEnd, selectionDirection, scrollTop, scrollLeft, value } =
+      active
+    return () => {
+      if (!active.isConnected || active.value !== value) return
+      active.focus({ preventScroll: true })
+      active.setSelectionRange(selectionStart, selectionEnd, selectionDirection)
+      active.scrollTop = scrollTop
+      active.scrollLeft = scrollLeft
+    }
+  }
+  const sel = doc.getSelection()
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return () => {}
+  const range = sel.getRangeAt(0)
+  const el = range.commonAncestorContainer
+  const pane = (el instanceof Element ? el : el.parentElement)?.closest<HTMLElement>(
+    '[data-tour="docs-preview"],.visual-editor'
+  )
+  if (!pane || !node.contains(pane)) return () => {}
+  const before = doc.createRange()
+  before.selectNodeContents(pane)
+  before.setEnd(range.startContainer, range.startOffset)
+  const start = before.toString().length,
+    text = range.toString(),
+    end = start + text.length
+  const reverse = sel.focusNode === range.startContainer && sel.focusOffset === range.startOffset
+  return () => {
+    if (!pane.isConnected || !text || pane.textContent?.slice(start, end) !== text) return
+    const walker = doc.createTreeWalker(pane, NodeFilter.SHOW_TEXT)
+    let at = 0,
+      from: Node | null = null,
+      offset = 0
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const next = at + (n.nodeValue?.length ?? 0)
+      if (!from && start < next) {
+        from = n
+        offset = start - at
+      }
+      if (from && end <= next) {
+        if (pane.isContentEditable) pane.focus({ preventScroll: true })
+        if (reverse) sel.setBaseAndExtent(n, end - at, from, offset)
+        else sel.setBaseAndExtent(from, offset, n, end - at)
+        return
+      }
+      at = next
+    }
   }
 }
 
@@ -192,6 +257,8 @@ export function documentSelectionLookup(
     selecting = false,
     inCard = false
   let last: PickedText | null = null
+  let creating = false
+  let alive = true
   let resolver: WordResolver | null = null
   const doc = node.ownerDocument
   // 嵌入词已有唯一目标，无需划词或猜测词形。普通正文仍依照划词查询设置。
@@ -202,10 +269,70 @@ export function documentSelectionLookup(
     hovered = null
     ownsHover = false
   }
+  function createAction(): ((word: string, rect: DOMRect) => void) | null {
+    const { languageId, project, docId, oncreate } = ctx
+    if (!oncreate || !languageId || project.meta.readOnly) return null
+    return (word, rect) => {
+      if (
+        creating ||
+        !alive ||
+        ctx.project !== project ||
+        ctx.docId !== docId ||
+        ctx.languageId !== languageId ||
+        project.meta.readOnly
+      )
+        return
+      const restore = saveLookupSelection(node)
+      creating = true
+      wordHover.hide(true)
+      hovered = null
+      last = null
+      oncreate({
+        project,
+        docId,
+        languageId,
+        word,
+        complete: (id) => {
+          requestAnimationFrame(() => {
+            creating = false
+            inCard = false
+            if (!alive || !node.isConnected || ctx.project !== project || ctx.docId !== docId)
+              return
+            restore()
+            last = selectionIn(node)
+            if (id && project.lexemes.some((l) => l.id === id)) {
+              ownsHover = true
+              wordHover.show(id, last?.anchor() ?? rect)
+            } else if (last) {
+              last = null
+              queue()
+            }
+          })
+        }
+      })
+    }
+  }
   const over = (event: MouseEvent): void => {
-    if (event.buttons || selecting || last || !(event.target instanceof Element)) return
-    const link = event.target.closest<HTMLElement>('[data-doc-word]')
-    if (!link || link === hovered || !link.dataset.id || !node.contains(link)) return
+    if (creating || event.buttons || selecting || last || !(event.target instanceof Element)) return
+    const link = event.target.closest<HTMLElement>(
+      '[data-doc-word],[data-doc-missing-word],.wl[data-kind="lexeme"][data-id]'
+    )
+    if (!link || link === hovered || !node.contains(link)) return
+    if (link.dataset.docMissingWord) {
+      hovered = link
+      ownsHover = true
+      wordHover.showMissing(
+        link.dataset.docMissingWord,
+        null,
+        link.getBoundingClientRect(),
+        [],
+        null,
+        true,
+        createAction()
+      )
+      return
+    }
+    if (!link.dataset.id) return
     const { kind, id } = link.dataset
     if (kind !== 'lexeme' && kind !== 'morpheme') return
     hovered = link
@@ -226,7 +353,7 @@ export function documentSelectionLookup(
   }
   const read = (): void => {
     frame = 0
-    if (!ctx.enabled || selecting || inCard) return
+    if (!ctx.enabled || selecting || inCard || creating) return
     const picked = selectionIn(node)
     if (!picked) return close()
     const same =
@@ -247,6 +374,13 @@ export function documentSelectionLookup(
     close()
     const language = ctx.languageId
     const direct = picked.link?.dataset
+    if (direct?.docMissingWord) {
+      const rect = picked.anchor()
+      if (!rect) return
+      last = picked
+      wordHover.showMissing(direct.docMissingWord, null, rect, [], null, false, createAction())
+      return
+    }
     if (direct && (direct.kind === 'lexeme' || direct.kind === 'morpheme') && direct.id) {
       const rect = picked.anchor()
       if (!rect) return
@@ -275,10 +409,11 @@ export function documentSelectionLookup(
         () => (evidence ??= collectEvidence(ctx.project.sentences, language))
       )
     }
-    showTokenHover(resolver, hit.sentence, hit.token, rect)
+    showTokenHover(resolver, hit.sentence, hit.token, rect, null, null, false, createAction())
   }
   const queue = (): void => {
-    if (ctx.enabled && !frame && !selecting && !inCard) frame = requestAnimationFrame(read)
+    if (ctx.enabled && !frame && !selecting && !inCard && !creating)
+      frame = requestAnimationFrame(read)
   }
   const down = (event: PointerEvent): void => {
     inCard = event.target instanceof Element && !!event.target.closest('[data-word-popover]')
@@ -327,6 +462,7 @@ export function documentSelectionLookup(
       queue()
     },
     destroy() {
+      alive = false
       cancelAnimationFrame(frame)
       clearHover()
       close()

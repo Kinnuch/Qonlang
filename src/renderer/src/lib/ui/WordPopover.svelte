@@ -18,7 +18,7 @@
   import type { HoverChoice } from '$lib/state/wordHover.svelte'
   import { badgeColorStyle, lexiconTagColor } from '$lib/core/lexemeColors'
   import { analyzeToken, glossIndexFor } from '$lib/engine/gloss'
-  import { BookOpen, Blocks, X, TriangleAlert, SearchX, Pencil, Pin } from '@lucide/svelte'
+  import { BookOpen, Blocks, X, TriangleAlert, SearchX, Pencil, Pin, Plus } from '@lucide/svelte'
 
   // 开始页的画廊没打开项目：用悬浮时带来的那个项目查词
   const project = $derived(wordHover.project ?? projectState.project)
@@ -383,6 +383,7 @@
     class:pinned={wordHover.pinned}
     class:chrome-top={chromeTop}
     class:miss={!!wordHover.missing}
+    class:compact={!!wordHover.missing && !wordHover.canAssign && !parts.length}
     bind:this={popEl}
     {style}
     role="dialog"
@@ -431,6 +432,20 @@
                 w: miss.label
               })}{:else}<SearchX size={15} />{t('corpus.notFound', { w: miss.label })}{/if}
           </div>
+          {#if wordHover.createLexeme && !miss.edit && miss.label.trim() && !projectState.readOnly && project === projectState.project}
+            <button
+              type="button"
+              class="btn sm add-lexeme"
+              data-hover-create
+              onmousedown={(e) => e.preventDefault()}
+              onclick={() => {
+                if (wordHover.rect && wordHover.missing === miss && !projectState.readOnly)
+                  wordHover.createLexeme?.(miss.label.trim(), wordHover.rect)
+              }}
+            >
+              <Plus size={14} /><span>{t('hoverCreate.add', { word: miss.label.trim() })}</span>
+            </button>
+          {/if}
           {#if wordHover.canAssign}
             <p class="small muted">
               {miss.edit ? t('corpus.editWordHint') : t('corpus.notFoundHint')}
@@ -529,7 +544,11 @@
           >
         {/if}
       {:else}<span class="small muted"
-          >{wordHover.missing.edit ? t('corpus.editWord') : t('corpus.partMissing')}</span
+          >{wordHover.missing.edit
+            ? t('corpus.editWord')
+            : wordHover.canAssign
+              ? t('corpus.partMissing')
+              : t('docs.kinds.lexeme')}</span
         >{/if}
       {@render pinControls()}
     </div>
@@ -742,6 +761,13 @@
       opacity: 0;
     }
   }
+  .pop.compact {
+    min-height: 0;
+  }
+  .pop.compact .body {
+    flex: 0 1 auto;
+    padding-block: 14px;
+  }
   .pop.miss {
     border-color: var(--warn);
   }
@@ -758,7 +784,27 @@
     flex-direction: column;
     gap: 8px;
   }
+  .add-lexeme {
+    align-self: flex-start;
+    max-inline-size: 100%;
+    color: var(--accent-text);
+    background: var(--accent-soft);
+    border-color: transparent;
+    white-space: normal;
+    text-align: start;
+    overflow-wrap: anywhere;
+    padding: 6px 10px;
+  }
+  .add-lexeme:hover,
+  .add-lexeme:focus-visible {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .add-lexeme :global(svg) {
+    flex: none;
+  }
   .miss-head {
+    overflow-wrap: anywhere;
     display: flex;
     align-items: center;
     gap: 6px;

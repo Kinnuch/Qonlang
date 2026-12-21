@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.1-beta.1 · Local test build
+
+### New features
+
+- Create a missing entry from the lookup card on a document link or text selection. Spelling and language are filled in for you. Saving updates the card without changing the document.
+- Corpus and phrase analysis recognize recorded intermediate forms and intermediate stages of sound changes that reach the headword. Confirmed analyses keep priority.
+- Compare sources and intermediate forms before merging homographs. Keep distinct paths together, edit each separately and gloss historical forms using the senses from their own path. The dictionary, relationship graph and MCP can also read multiple paths.
+- Find strong articulation ◌͈ (U+0348), used for Korean fortis consonants, weak articulation and other added diacritics by symbol, dotted-circle sample or Unicode code point.
+
+### Fixes
+
+- Fixed orthography examples getting stuck while scanning multiword entries or words with leading punctuation or spaces. Failed scans now offer a retry.
+- Merging entries no longer loses a parallel history or leaves document embeds and glosses pointing at deleted entries. Identical paths retain notes from both entries.
+
 ## 1.4.0 · 2026-12-18
 
 ### Documents

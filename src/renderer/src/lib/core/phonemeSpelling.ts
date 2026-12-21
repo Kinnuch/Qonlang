@@ -206,10 +206,12 @@ export function preparePhonemeMapping(
   ortho: Orthography,
   direction: OrthographyDirection
 ): (text: string) => string {
-  return prepareLiteralMapping(
+  const convert = prepareLiteralMapping(
     activePhonemeRules(ortho, direction),
     direction === 'toIpa' && orthographyIgnoresCase(ortho)
   )
+  // 只向外暴露单参数转换，避免按词回调的第二个参数（词首偏移）被当成编辑观察器。
+  return (text) => convert(text)
 }
 /** 旧写法回退与基础条目共用字面最长匹配，大小写只影响来源匹配。 */
 export function prepareLiteralMapping(
@@ -239,7 +241,8 @@ export function prepareLiteralMapping(
   return (text, observe) =>
     text.replace(cached!.pattern, (match, offset: number) => {
       const emit = (value: string): string => {
-        if (observe && value !== match) observe(offset, offset + match.length, value)
+        if (typeof observe === 'function' && value !== match)
+          observe(offset, offset + match.length, value)
         return value
       }
       const key = canonicalG(ignoreCase ? match.toLowerCase() : match)

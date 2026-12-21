@@ -1,3 +1,4 @@
+import { etymologyPaths } from '$lib/core/etymologyPaths'
 import type { McpToolDef } from './tools'
 import type { Etymology, Project } from '$lib/core/model'
 import { lexiconStats, morphemeStats, corpusStatsFull } from '$lib/engine/stats'
@@ -141,7 +142,10 @@ function dataIssues(p: Project, languageId: string, target: 'all' | Target): Iss
     for (const l of words) {
       if (!l.lemma.trim()) add('lexemes', l.id, l.lemma, 'empty')
       if (
-        brokenSource(l.etymology) ||
+        etymologyPaths(l).some(
+          (path) =>
+            brokenSource(path) || path.senseIds?.some((id) => !l.senses.some((s) => s.id === id))
+        ) ||
         l.relations.some((r) => !lexemes.has(r.lexemeId)) ||
         (l.posId && !pos.has(l.posId)) ||
         (l.paradigmId && !paradigms.has(l.paradigmId)) ||

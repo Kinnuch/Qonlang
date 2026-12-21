@@ -1,6 +1,8 @@
 /**
  * 词典导出：HTML（含打印样式，供 PDF）、Markdown、按用户模板逐条渲染。
  */
+import { etymologyPaths } from '$lib/core/etymologyPaths'
+import { sourceForm } from '$lib/core/etymology'
 import type { Language, Lexeme, Project } from '$lib/core/model'
 import { senseMarker } from '$lib/core/displayLanguages'
 import { makeCollator } from '$lib/core/collate'
@@ -57,23 +59,40 @@ export function collectEntries(project: Project, lang: Language, o: DictOptions)
   return lexemes.map((l) => {
     const pos = project.posList.find((p) => p.id === l.posId)
     const ipa = primary ? (l.pronunciations[primary.id]?.ipa ?? '') : ''
-    const senses = l.senses.flatMap((s) => {
+    // 词典按实际输出的译文逐行编号。同一义项可能占多行，缺译的义项也可能完全不显示。
+    const senses: DictEntry['senses'] = []
+    const senseRows: string[] = []
+    for (const s of l.senses) {
       const spos = posText(sensePos(project, l, s), o.glossLangs)
-      return senseLangs
-        .map((g) => ({ lang: g, text: s.definition[g] ?? '', tags: s.tags, pos: spos }))
-        .filter((x) => x.text)
-    })
+      for (const lang of senseLangs) {
+        const text = s.definition[lang]
+        if (!text) continue
+        senses.push({ lang, text, tags: s.tags, pos: spos })
+        senseRows.push(s.id)
+      }
+    }
     const forms = [
       ...Object.entries(l.stems).map(([k, v]) => ({ label: k, text: v })),
       ...Object.entries(l.forms).map(([k, f]) => ({ label: k, text: f.surface }))
     ].filter((f) => f.text)
-    const ety: string[] = []
-    for (const s of l.etymology.sources) {
-      if (s.kind === 'lexeme') ety.push(project.lexemes.find((x) => x.id === s.id)?.lemma ?? '?')
-      else if (s.kind === 'morpheme')
-        ety.push(project.morphemes.find((x) => x.id === s.id)?.form ?? '?')
-      else ety.push(`${s.language} ${s.form}${s.meaning ? ` ‘${s.meaning}’` : ''}`)
-    }
+    const paths = etymologyPaths(l)
+    const etymology = paths
+      .map((path) => {
+        const sources = path.sources.map((s) =>
+          s.kind === 'external'
+            ? [s.language, s.form, s.meaning ? '‘' + s.meaning + '’' : ''].filter(Boolean).join(' ')
+            : sourceForm(project, s) || '?'
+        )
+        const steps = path.stages.map((stage) => stage.form).filter(Boolean)
+        const route = [sources.join(' + '), ...steps].filter(Boolean).join(' > ')
+        if (!route) return ''
+        if (!path.senseIds?.length) return route
+        const ids = new Set(path.senseIds)
+        const numbers = senseRows.flatMap((id, i) => (ids.has(id) ? [i + 1] : []))
+        return (numbers.length ? '[' + numbers.join(', ') + '] ' : '') + route
+      })
+      .filter(Boolean)
+      .join(' / ')
     const first = Array.from(l.lemma.replace(/^[-=*]+/, ''))[0] ?? ''
     return {
       lexeme: l,
@@ -83,9 +102,7 @@ export function collectEntries(project: Project, lang: Language, o: DictOptions)
       script: o.includeScript && script ? lexemeScript(lang, script, l) : '',
       senses,
       forms,
-      etymology: [ety.join(' + '), ...l.etymology.stages.map((x) => x.form).filter(Boolean)].join(
-        ' > '
-      ),
+      etymology,
       initial: first.toLocaleUpperCase()
     }
   })

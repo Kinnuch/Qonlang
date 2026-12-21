@@ -15,7 +15,7 @@ export function findRuleExample(
   index: ExampleWordIndex,
   program: RuleProgram,
   rule: ParsedRule,
-  show: (preview: RuleExample) => void,
+  show: (preview: RuleExample | null) => void,
   options: RunOptions = {}
 ): () => void {
   const cached = index.results.get(rule)
@@ -27,10 +27,14 @@ export function findRuleExample(
   let cancelled = false
   let offset = 0
   let timer: ReturnType<typeof setTimeout>
-  function finish(result: RuleExample): void {
-    worker?.terminate()
+  // 异步读取词条、传送批次或本机计算失败时，结束本次加载；不缓存失败，重新选择可重试。
+  function finish(result: RuleExample | null): void {
     if (cancelled) return
-    index.results.set(rule, result)
+    cancelled = true
+    clearTimeout(timer)
+    worker?.terminate()
+    worker = undefined
+    if (result) index.results.set(rule, result)
     show(result)
   }
   // 某些浏览器不允许启动本地 worker。回退时也在小批次之间让出界面线程。
@@ -38,22 +42,26 @@ export function findRuleExample(
     if (cancelled) return
     worker?.terminate()
     worker = undefined
-    const batch = index.batch(offset)
-    const deadline = performance.now() + 3
-    for (const entry of batch.words) {
-      offset++
-      const after = changedRuleResult(program, rule, entry.word, options)
-      if (after !== null) {
-        finish({ sample: entry.word, after, lemma: entry.lemma })
-        return
+    try {
+      const batch = index.batch(offset)
+      const deadline = performance.now() + 3
+      for (const entry of batch.words) {
+        offset++
+        const after = changedRuleResult(program, rule, entry.word, options)
+        if (after !== null) {
+          finish({ sample: entry.word, after, lemma: entry.lemma })
+          return
+        }
+        if (performance.now() >= deadline) {
+          timer = setTimeout(fallback, 0)
+          return
+        }
       }
-      if (performance.now() >= deadline) {
-        timer = setTimeout(fallback, 0)
-        return
-      }
+      if (batch.done) finish(syntheticExample(program, rule, options))
+      else timer = setTimeout(fallback, 0)
+    } catch {
+      finish(null)
     }
-    if (batch.done) finish(syntheticExample(program, rule, options))
-    else timer = setTimeout(fallback, 0)
   }
   // 快速切换行时，不启动即将丢弃的搜索。
   timer = setTimeout(() => {
@@ -67,11 +75,15 @@ export function findRuleExample(
           finish(event.data.preview)
           return
         }
-        const batch = index.batch(offset)
-        offset += batch.words.length
-        worker.postMessage({ kind: 'batch', ...batch } satisfies SampleMessage)
+        try {
+          const batch = index.batch(offset)
+          offset += batch.words.length
+          worker.postMessage({ kind: 'batch', ...batch } satisfies SampleMessage)
+        } catch {
+          finish(null)
+        }
       }
-      worker.onerror = (event) => {
+      worker.onerror = worker.onmessageerror = (event: Event) => {
         event.preventDefault()
         offset = 0
         fallback()
