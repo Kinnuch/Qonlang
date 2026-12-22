@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.1-beta.1 · Local test build
+## 1.4.1 · 2026-12-22
 
 ### New features
 
@@ -12,7 +12,7 @@
 ### Fixes
 
 - Fixed orthography examples getting stuck while scanning multiword entries or words with leading punctuation or spaces. Failed scans now offer a retry.
-- Merging entries no longer loses a parallel history or leaves document embeds and glosses pointing at deleted entries. Identical paths retain notes from both entries.
+- Merging entries no longer loses a parallel history or leaves document embeds and glosses pointing at deleted entries. Identical paths retain notes from both entries. To recover paths already lost in earlier versions, use a backup made before the merge.
 
 ## 1.4.0 · 2026-12-18
 
