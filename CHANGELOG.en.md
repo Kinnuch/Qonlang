@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.2-beta.1 · Local test build
+## 1.4.2 · 2026-12-25
 
 ### New features
 
@@ -9,7 +9,7 @@
 ### Fixes
 
 - Existing sentences and analyzed phrases now pick up entries, intermediate forms, stems and inflections added later. Changing or undoing an intermediate form updates its matches while preserving confirmed analyses and manual glosses.
-- When you view older projects, the corpus and phrase lists check previously unmatched words for new matches. Fixed stale lookups during consecutive edits, batch changes and immediate saves.
+- When you view older projects, the corpus and phrase lists check previously unmatched words for new matches. If the project shows unsaved changes, save it to keep the new analyses. Fixed stale lookups during consecutive edits, batch changes and immediate saves.
 
 ## 1.4.1 · 2026-12-22
 
