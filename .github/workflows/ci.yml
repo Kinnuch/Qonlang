@@ -35,7 +35,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        # macOS ARM64 托管机容量紧张，改在 Intel 上测试并核对两种架构的安装包。
+        os: [windows-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -47,6 +48,22 @@ jobs:
       - run: node node_modules/electron/install.js
       - run: npx electron-vite build
       - run: npm run test:desktop
+      - name: Verify both macOS package architectures
+        if: runner.os == 'macOS'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          set -euo pipefail
+          version=$(node -p 'require("./package.json").version')
+          npx electron-builder --mac --publish never
+          for arch in x64 arm64; do
+            package="dist/Qonlang-$version-mac-$arch"
+            test -s "$package.dmg"
+            unzip -p "$package.zip" 'Qonlang.app/Contents/MacOS/Qonlang' > "$RUNNER_TEMP/Qonlang-$arch"
+            cpu="$arch"
+            if [ "$arch" = x64 ]; then cpu=x86_64; fi
+            lipo "$RUNNER_TEMP/Qonlang-$arch" -verify_arch "$cpu"
+          done
 
   # Linux 包（AppImage、deb）只能在 Linux 上打：每次推送都打一遍，免得发版时才发现打不出来
   package-linux:
