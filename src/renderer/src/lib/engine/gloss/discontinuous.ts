@@ -35,8 +35,9 @@ export interface Discontinuous {
 
 /** 项目一改就重算：短语页一屏要分析几十段，每段都把整个词库筛一遍太亏 */
 let entryCache = new WeakMap<Project, { stamp: string; byLang: Map<Id, Discontinuous[]> }>()
-export function clearDiscontinuousCache(): void {
-  entryCache = new WeakMap()
+export function clearDiscontinuousCache(project?: Project): void {
+  if (project) entryCache.delete(project)
+  else entryCache = new WeakMap()
 }
 
 /** 这门语言里隔开写的词条，段多的排前面（`nja…hi…kja` 比 `nja…kja` 先试） */

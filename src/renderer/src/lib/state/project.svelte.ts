@@ -1,3 +1,6 @@
+import { glossHistory, refreshStoredGloss } from '$lib/engine/gloss/refresh'
+import { clearGlossCaches } from '$lib/engine/gloss'
+import type { Sentence, Phrase } from '$lib/core/model'
 import { flushSentenceEdits } from '$lib/core/sentenceEdits'
 import type { Id, Language, Project } from '$lib/core/model'
 import { untrack } from 'svelte'
@@ -104,8 +107,10 @@ export class ProjectState {
       if (p.meta.readOnly) {
         this.project = reactive
       } else {
+        const view = (): Project => this.history!.value
+        const peer = this.coordinator?.observe(reactive, view)
         this.history = new PatchHistory(reactive, {
-          ...this.coordinator?.observe(reactive, () => this.history!.value),
+          ...(this.coordinator?.replica ? peer : glossHistory(reactive, view, peer)),
           untrack,
           context: () => this.coordinator?.context() ?? ui.captureHistoryLocation(),
           contextKey: historyLocationKey,
@@ -245,6 +250,15 @@ export class ProjectState {
       !!this.project?.meta.readOnly || (!!this.coordinator?.replica && !this.coordinator.editable())
     )
   }
+  /** 进入分析界面前完成词库批次，旧项目中有分词但缺少候选的记录也在此补齐。 */
+  prepareGloss(rows: readonly (Sentence | Phrase)[]): void {
+    const p = this.project
+    if (!p || this.readOnly || this.restoringHistory || this.coordinator?.replica) return
+    this.flushCommit()
+    let changed = false
+    for (const row of rows) if (refreshStoredGloss(p, row)) changed = true
+    if (changed) this.touch()
+  }
   /** 每次修改项目数据后调用 */
   touch(): void {
     if (!this.project) return
@@ -252,6 +266,8 @@ export class ProjectState {
       ui.toast(t('readonly.blocked'))
       return
     }
+    // 同一毫秒内写入多次、或分离窗口接收修改时，时间戳和词条数均可能不变。
+    clearGlossCaches(this.project)
     if (this.coordinator?.replica) {
       this.editRevision++
       clearScriptCache()
@@ -469,6 +485,8 @@ export class ProjectState {
       ui.toast(t('example.blocked'))
       return false
     }
+    // 提交词库编辑会在同一笔历史里补齐语料。必须在捕获待保存版本之前完成。
+    this.flushCommit()
     this.saving = true
     const session = this.projectSession
     const revision = this.editRevision
@@ -482,8 +500,7 @@ export class ProjectState {
     const destination = saveAs ? null : this.target
     const filename = this.fileName
     try {
-      // 存的是这一刻的项目：先记进撤销栈，排版、加密交给后台线程
-      this.flushCommit()
+      // 排版、加密交给后台线程。
       const json = this.serializeNow()
       const content = await diskTextFromJson(json)
       if (session !== this.projectSession) return false

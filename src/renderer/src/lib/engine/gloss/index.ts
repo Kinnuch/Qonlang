@@ -71,6 +71,8 @@ export interface GlossIndex {
   vowels: Set<string>
   /** 词典里带空格的形式（ar mae），分词时连着的词合起来查 */
   phrases: Set<string>
+  /** 旧分析中遇到多词形式的首词时才需要检查合词。 */
+  phraseStarts: Set<string>
   /** 带空格的形式最多有几个词 */
   maxPhrase: number
   /** 这门语言里算字母的符号：词头、屈折形两头出现过的撇号一类（分词时不当标点剥掉） */
@@ -207,9 +209,10 @@ export function wordCharsFor(project: Project, languageId: Id): string {
   }
   for (const l of project.lexemes) {
     if (l.languageId !== languageId) continue
-    note(l.lemma)
-    for (const form of stageForms(l)) for (const v of variants(form)) note(v)
-    for (const f of Object.values(l.forms)) for (const v of variants(f.surface)) note(v)
+    for (const f of [l.lemma, ...Object.values(l.stems), ...stageForms(l)])
+      for (const v of variants(f)) note(v.replace(/^\*+/, ''))
+    for (const f of Object.values(l.forms))
+      for (const v of variants(f.surface)) note(v.replace(/^\*+/, ''))
   }
   const chars = [...edge].join('')
   byLang.set(languageId, { stamp, chars })
@@ -277,6 +280,7 @@ export function buildIndex(
     },
     vowels,
     phrases: new Set(),
+    phraseStarts: new Set(),
     maxPhrase: 1,
     wordChars: '',
     learn: { formKey: new Map(), keyCount: new Map(), next: new Map(), chunks: new Map() },
@@ -392,6 +396,7 @@ export function buildIndex(
   ]) {
     if (!k.includes(' ')) continue
     idx.phrases.add(k)
+    idx.phraseStarts.add(k.split(/\s+/, 1)[0])
     idx.maxPhrase = Math.max(idx.maxPhrase, k.split(/\s+/).length)
   }
   // 长词缀优先
@@ -1204,7 +1209,14 @@ export interface Interlinear {
 
 /** 语素 id → 类型；整批导出时每个语素只查一次（项目一改就重建） */
 let typeCache = new WeakMap<Project, { stamp: string; types: Map<Id, string> }>()
-export function clearGlossCaches(): void {
+export function clearGlossCaches(project?: Project): void {
+  if (project) {
+    typeCache.delete(project)
+    indexCache.delete(project)
+    wordCharsCache.delete(project)
+    clearDiscontinuousCache(project)
+    return
+  }
   typeCache = new WeakMap()
   indexCache = new WeakMap()
   wordCharsCache = new WeakMap()

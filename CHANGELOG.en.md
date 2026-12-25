@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.2-beta.1 · Local test build
+
+### New features
+
+- Search the character panel across all writing systems in the open project by character, glyph name, transliteration, category, script name or Unicode code point. Results show their language and script, with the current language first for equally good matches. Insert the original character or save it to favorites.
+
+### Fixes
+
+- Existing sentences and analyzed phrases now pick up entries, intermediate forms, stems and inflections added later. Changing or undoing an intermediate form updates its matches while preserving confirmed analyses and manual glosses.
+- When you view older projects, the corpus and phrase lists check previously unmatched words for new matches. Fixed stale lookups during consecutive edits, batch changes and immediate saves.
+
 ## 1.4.1 · 2026-12-22
 
 ### New features

@@ -143,6 +143,36 @@ describe('MCP public contract', () => {
     ).toThrow()
     expect(edit).not.toHaveBeenCalled()
   })
+  it('同一批次内先分析再修改既有词条，后续语料须使用新中间态', () => {
+    const { call, p, one, lang } = setup()
+    one.senses[0].definition.zh = '测试'
+    call('apply_changes', {
+      operations: [
+        {
+          action: 'create',
+          collection: 'sentences',
+          data: { languageId: lang.id, text: 'before' }
+        },
+        {
+          action: 'update',
+          collection: 'lexemes',
+          id: one.id,
+          data: {
+            etymology: {
+              ...one.etymology,
+              stages: [{ id: 'added-mid', form: 'midform', type: '', notes: '' }]
+            }
+          }
+        },
+        {
+          action: 'create',
+          collection: 'sentences',
+          data: { languageId: lang.id, text: 'midform' }
+        }
+      ]
+    })
+    expect(p.sentences.at(-1)?.tokens[0].analyses[0]?.lexemeId).toBe(one.id)
+  })
   it('保留旧词源接口，搜索和按路径更新均能识别合并后的中间态与对应义项', () => {
     const { call, p, one, another, edit } = setup()
     expect(call('get_entry', { id: one.id })).not.toHaveProperty('alternativeEtymologies')

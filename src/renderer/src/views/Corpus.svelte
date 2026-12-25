@@ -298,10 +298,11 @@
   }
   async function confirmBatch(ids: readonly Id[]): Promise<void> {
     if (projectState.readOnly) return
-    const owner = project,
-      revision = projectState.revision
+    const owner = project
     const wanted = new Set(ids.filter((id) => visibleIds.includes(id)))
     const records = project.sentences.filter((s) => wanted.has(s.id))
+    projectState.prepareGloss(records)
+    const revision = projectState.calculationRevision
     const pending = records.filter((s) => !s.tokens.length && s.text.trim())
     try {
       const drafts = await analyzeSentenceBatchAdaptive(
@@ -317,7 +318,7 @@
       if (
         owner !== projectState.project ||
         projectState.readOnly ||
-        revision !== projectState.revision ||
+        revision !== projectState.calculationRevision ||
         pending.some(
           (s, i) =>
             s.text !== drafts[i].text ||
@@ -583,6 +584,17 @@
       if (flashId === id) flashId = null
     }, 1800)
   }
+  // 旧工程可能只保存了空候选。分批检查实际显示的记录，避免先点击才出现词条链接。
+  const checkedGloss = new WeakSet<Sentence>()
+  $effect(() => {
+    const visible = list.slice(0, lz.shown)
+    if (selected && !visible.includes(selected)) visible.push(selected)
+    untrack(() => {
+      const pending = visible.filter((row) => !checkedGloss.has(row))
+      if (pending.length) projectState.prepareGloss(pending)
+      for (const row of pending) checkedGloss.add(row)
+    })
+  })
   // 选中尚未分析的句子时自动分析
   $effect(() => {
     const sentence = selected
@@ -916,6 +928,7 @@
       originalText = sentence.text,
       originalOrth = sentence.sourceOrthographyId
     const revision = projectState.revision,
+      inputs = projectState.calculationRevision,
       initialTokens = sentence.tokens
     // 手动任务从本机计算开始就必须可撤销，离开语料页后不再外发。
     if (manual) {
@@ -940,7 +953,7 @@
           (ui.section !== 'corpus' ||
             externalRun?.controller !== controller ||
             selected !== sentence ||
-            revision !== projectState.revision)) ||
+            inputs !== projectState.calculationRevision)) ||
         projectState.readOnly ||
         owner !== projectState.project ||
         !owner.sentences.includes(sentence) ||
@@ -961,7 +974,7 @@
         result.tokens = response.tokens
         status = response.status
       }
-      if (revision !== projectState.revision) {
+      if (inputs !== projectState.calculationRevision) {
         // 只有后台自动分析可以重算。手动重分析期间作出的确认优先。
         if (!manual && !projectState.restoringHistory) void analyze(false, sentence)
         return
@@ -1203,7 +1216,7 @@
   /** 悬浮认词：跟开始页的画廊共用一套判断（engine/gloss/resolve.ts）；项目一改就换一个新的 */
   let resolverCache: { key: string; r: WordResolver } | null = null
   function resolver(): WordResolver {
-    const key = (langId ?? '') + '|' + project.meta.updatedAt
+    const key = (langId ?? '') + '|' + projectState.revision + '|' + project.meta.updatedAt
     if (resolverCache?.key !== key)
       resolverCache = { key, r: new WordResolver(project, langId, () => surfaceEvidence) }
     return resolverCache.r

@@ -31,7 +31,10 @@
     type Sym
   } from '$lib/ipa/data'
   import { X, Search, GripHorizontal, Star, Copy, CornerDownLeft } from '@lucide/svelte'
+  import type { Script } from '$lib/core/model'
   import { fontFamilyCss } from '$lib/script/fonts'
+  import { BUILTIN_GLYPH_CATEGORIES } from '$lib/script/categorize'
+  import { projectCharacterIndex, searchProjectCharacters } from '$lib/script/characterSearch'
 
   const favorites = $derived(new Set(ui.prefs.savedSymbols))
   function toggleFavorite(text: string): void {
@@ -43,6 +46,19 @@
 
   const all = allSymbols()
   const matches = $derived(searchSymbols(all, chars.query))
+  const categoryLabel = (category: string): string =>
+    BUILTIN_GLYPH_CATEGORIES.includes(category) ? t(`script.categories.${category}`) : category
+  // 仅在输入检索词时遍历工程字形表，换工程、编辑字形、切换当前语言都会更新。
+  const projectIndex = $derived(
+    projectCharacterIndex(
+      projectState.project?.languages ?? [],
+      projectState.currentLanguageId,
+      categoryLabel
+    )
+  )
+  const projectHits = $derived(searchProjectCharacters(projectIndex, chars.query))
+  // 字体导入后可能有上万条；分批显示，内置符号也能直接看到。
+  let visibleHits = $derived(Math.min(projectHits.length, matches.length ? 5 : 60))
 
   function label(s: Sym | undefined): string {
     if (!s) return ''
@@ -114,8 +130,15 @@
   // 收藏的私用区字符也沿用工程内字形字体，不影响普通 IPA 字符的字体。
   function projectFont(s: string): string | undefined {
     if (!/\p{Co}/u.test(s)) return
-    const sc = projectScripts.find((sc) => sc.glyphs.some((g) => g.char === s))
-    return sc ? fontFamilyCss(sc) : undefined
+    const contains = (sc: Script): boolean => sc.glyphs.some((g) => g.char === s)
+    const local = projectScripts.find(contains)
+    if (local) return fontFamilyCss(local)
+    for (const language of projectState.project?.languages ?? []) {
+      if (language.id === projectState.currentLanguageId) continue
+      const other = language.scripts.find(contains)
+      if (other) return fontFamilyCss(other)
+    }
+    return undefined
   }
 </script>
 
@@ -155,7 +178,8 @@
       title={description || title(s, info)}
       onmousedown={keepFocus}
       onclick={() => (compose ? appendMark(s) : insert(s))}
-      oncontextmenu={(e) => onContext(e, s)}>{style ? s : show(info ?? s)}</button
+      oncontextmenu={(e) => onContext(e, s)}
+      >{style ? (/^\p{M}/u.test(s) ? '◌' + s : s) : show(info ?? s)}</button
     >
     {#if s}{@render star(s)}{/if}
   </span>
@@ -204,21 +228,63 @@
     </div>
 
     {#if chars.query.trim()}
-      <div class="body">
-        {#if matches.length === 0}
-          <p class="muted small">{t('common.none')}</p>
-        {:else}
-          <ul class="results">
-            {#each matches as s (s.s)}
-              <li>
-                {@render symButton(s.s, s)}
-                <span class="small">{label(s)}</span>
-                <span class="small muted mono">{codepoints(s.s).join(' ')}</span>
-              </li>
-            {/each}
-          </ul>
-        {/if}
-      </div>
+      {#key chars.query}
+        <div class="body search-results">
+          {#if projectHits.length}
+            <h4>{t('chars.tabs.project')} <span class="muted">{projectHits.length}</span></h4>
+            <ul class="results project-results">
+              {#each projectHits.slice(0, visibleHits) as glyph (glyph)}
+                {@const description = [...new Set([...glyph.readings, ...glyph.names])].join(' · ')}
+                {@const source = [
+                  glyph.language,
+                  glyph.script.name,
+                  ...glyph.categories.map(categoryLabel)
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+                {@const codes = codepoints(glyph.char).join(' ')}
+                <li data-char-script={glyph.script.id}>
+                  {@render symButton(
+                    glyph.char,
+                    undefined,
+                    false,
+                    fontFamilyCss(glyph.script),
+                    [description, source, codes].filter(Boolean).join('\n')
+                  )}
+                  <div class="grow project-detail">
+                    {#if description}<span class="small" dir="auto">{description}</span>{/if}
+                    <span class="small" class:muted={!!description} dir="auto">{source}</span>
+                  </div>
+                  <span class="small muted mono" dir="ltr">{codes}</span>
+                </li>
+              {/each}
+            </ul>
+            {#if visibleHits < projectHits.length}
+              <button
+                type="button"
+                class="btn sm ghost more-results"
+                data-char-more
+                onmousedown={keepFocus}
+                onclick={() => (visibleHits += 60)}>{t('chars.moreProject')}</button
+              >
+            {/if}
+            {#if matches.length}<h4>{t('chars.builtIn')}</h4>{/if}
+          {/if}
+          {#if matches.length === 0 && !projectHits.length}
+            <p class="muted small">{t('common.none')}</p>
+          {:else if matches.length}
+            <ul class="results">
+              {#each matches as s (s.s)}
+                <li>
+                  {@render symButton(s.s, s)}
+                  <span class="small">{label(s)}</span>
+                  <span class="small muted mono">{codepoints(s.s).join(' ')}</span>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {/key}
     {:else}
       <div class="tabs">
         {#each CHARACTER_TABS as tb (tb)}
@@ -633,6 +699,35 @@
   }
   .mono {
     font-family: var(--font-mono);
+  }
+  .search-results h4:first-child {
+    margin-block-start: 0;
+  }
+  .project-results {
+    gap: 8px;
+  }
+  .project-detail {
+    min-inline-size: 0;
+    display: grid;
+    gap: 1px;
+    overflow-wrap: anywhere;
+  }
+  .search-results:has(.project-results) .mono {
+    margin-inline-start: auto;
+    max-inline-size: 34%;
+    overflow-wrap: anywhere;
+    text-align: end;
+  }
+  .project-results :global(.char-key) {
+    max-inline-size: 30%;
+  }
+  .project-results :global(.sym) {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .more-results {
+    margin-block-start: 5px;
   }
   .compose {
     display: flex;

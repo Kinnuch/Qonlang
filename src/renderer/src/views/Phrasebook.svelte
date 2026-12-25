@@ -300,12 +300,23 @@
     }
   })
   const selected = $derived(project.phrasebook.find((p) => p.id === selectedId) ?? null)
+  // 旧工程可能只保存了空候选。分批检查实际显示的记录，避免先点击才出现词条链接。
+  const checkedGloss = new WeakSet<Phrase>()
+  $effect(() => {
+    const visible = list.slice(0, lz.shown)
+    if (selected && !visible.includes(selected)) visible.push(selected)
+    untrack(() => {
+      const pending = visible.filter((row) => !checkedGloss.has(row))
+      if (pending.length) projectState.prepareGloss(pending)
+      for (const row of pending) checkedGloss.add(row)
+    })
+  })
   const showDirectory = $derived(!importOpen && !!language && (folderView || !selected))
   const allTags = $derived([...new Set(project.phrasebook.flatMap((p) => p.tags))].sort())
   /** 悬浮认词：跟语料页共用一套判断（engine/gloss/resolve.ts）；项目一改就换一个新的 */
   let resolverCache: { key: string; r: WordResolver } | null = null
   function resolver(): WordResolver {
-    const key = (langId ?? '') + '|' + project.meta.updatedAt
+    const key = (langId ?? '') + '|' + projectState.revision + '|' + project.meta.updatedAt
     if (resolverCache?.key !== key) resolverCache = { key, r: new WordResolver(project, langId) }
     return resolverCache.r
   }
@@ -326,7 +337,8 @@
   function tokensOf(p: Phrase): Token[] {
     const own = ownTokens(p)
     if (own) return own
-    const key = p.text + '|' + project.meta.updatedAt
+    const key =
+      p.text + '|' + p.languageId + '|' + projectState.revision + '|' + project.meta.updatedAt
     const hit = freshTokens.get(p.id)
     if (hit?.key === key) return hit.tokens
     const tokens = analyzeSentence(project, {
@@ -368,7 +380,7 @@
   }
   /** 同一个写法只分析一次：列表里每个词都要判断能不能点，不能为此把整句分析一遍 */
   function tokenOf(word: string, languageId: Id): Token {
-    const key = project.meta.updatedAt
+    const key = projectState.revision + '|' + project.meta.updatedAt
     if (sharedTokens?.key !== key) sharedTokens = { key, m: new Map() }
     const tokenCache = sharedTokens
     const ck = languageId + '|' + word

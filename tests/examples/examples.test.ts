@@ -82,6 +82,8 @@ describe.skipIf(!existsSync(join(dir, 'Aelith.laim.json')))('example projects', 
         expect(body).toContain('Backspace')
         expect(body).toContain('U+0348')
         expect(body).toContain('velanuqa')
+        for (const item of name === 'Aelith' ? ['ansuz', 'ᚨ', 'U+16A8'] : ['k01', '⽔', 'U+2F54'])
+          expect(body).toContain(item)
         expect(body).toMatch(/文件夹视图|folder view/i)
         expect(body).toMatch(/调整前后|before and after/)
         for (const text of ['dʱ', '꟱', 'Ctrl+I', 'alveolar']) expect(body).toContain(text)

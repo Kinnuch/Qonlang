@@ -5,6 +5,8 @@ type Order = { target: object; before: PropertyKey[]; after: PropertyKey[] }
 type Step<C> = { patches: Patch[]; orders: Order[]; context?: { before: C; after: C } }
 type ReadWithoutTracking = <R>(read: () => R) => R
 export type HistoryObserver = {
+  /** 同一笔操作的派生写入在取出补丁前完成，撤销和重做一起回放。 */
+  beforeCommit?: (changes: readonly Readonly<Patch>[]) => void
   onRead?: (parent: object, key: PropertyKey, child: unknown) => void
   onMutation?: (change: {
     target: object
@@ -327,6 +329,16 @@ export class PatchHistory<T extends object, C = unknown> {
     return { patches, orders, context }
   }
   commit(): boolean {
+    if (this.active && this.pending.length && this.observer.beforeCommit) {
+      // 追加的写入沿用原操作的位置，不能因切换页面而递归开启另一笔操作。
+      const wasSameTurn = this.sameTurn
+      this.sameTurn = true
+      try {
+        this.untrack(() => this.observer.beforeCommit!(this.pending))
+      } finally {
+        this.sameTurn = wasSameTurn
+      }
+    }
     const step = this.takePending()
     if (!this.active || (!step.patches.length && !step.orders.length)) return false
     this.past.push(step)

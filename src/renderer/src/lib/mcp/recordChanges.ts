@@ -4,7 +4,7 @@ import { isLexemeAudioSource, isLexemeRecording } from '$lib/core/lexemeAudio'
 import { createSense, now } from '$lib/core/factory'
 import { removeProjectFolder, ensureProjectFolders } from '$lib/core/projectFolders'
 import { isReciprocal, syncReciprocalRelations } from '$lib/core/lexemeRelations'
-import { analyzeSentence } from '$lib/engine/gloss'
+import { analyzeSentence, clearGlossCaches } from '$lib/engine/gloss'
 import type { McpContext } from './tools'
 import { collection, groups, labelOf, locate, ownerFor, type Collection } from './collections'
 import {
@@ -372,6 +372,8 @@ export function applyChanges(ctx: McpContext, args: Obj, commit: boolean): Obj {
     try {
       const op = object(expandRefs(raw, aliases), '操作')
       const result = operation(draft, op, ctx)
+      // 批次草稿没有逐步 touch，同一词条的中间态或词形可能在下一步分析前刚刚写入。
+      if (op.collection !== 'sentences' && op.collection !== 'phrasebook') clearGlossCaches(draft)
       if (op.as !== undefined) {
         const name = text(op.as, 'as')
         if (aliases.has(name)) throw Error('批次别名重复 ' + name)
