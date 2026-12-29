@@ -2140,6 +2140,7 @@ export default {
     }
   },
   table: {
+    clearFilters: 'Сбросить фильтры',
     sortHint: 'Нажмите, чтобы изменить сортировку',
     filterHint: 'Отбор по этому столбцу',
     selectAll: 'Выбрать всё',

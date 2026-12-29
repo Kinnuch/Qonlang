@@ -2114,6 +2114,7 @@ export default {
     }
   },
   table: {
+    clearFilters: '絞り込みを解除',
     sortHint: 'クリックで並び順を変更',
     filterHint: 'この列で絞り込む',
     selectAll: 'すべて選択',

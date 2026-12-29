@@ -1,4 +1,15 @@
 <script lang="ts">
+  import { FilterX } from '@lucide/svelte'
+  import {
+    filterScope,
+    restoreFilters,
+    reconcileLegacyFilters,
+    hasFilters,
+    setColumnFilter,
+    type FilterMemory,
+    changeFilters,
+    forgetColumn
+  } from '$lib/ui/languageFilters'
   import { localizedSenseSuffix, senseMarker } from '$lib/core/displayLanguages'
   import ScriptText from '$lib/ui/ScriptText.svelte'
   import ScriptOverrideField from '$lib/ui/ScriptOverrideField.svelte'
@@ -199,24 +210,29 @@
     wordId: Id
     position: ListViewPosition
   }
-  const memo = ui.memo<{
-    lang: Id | null
-    mode: 'entries' | 'taxonomy' | 'stats'
-    editMode: boolean
-    mainView: 'list' | 'graph'
-    graphMode: 'graph' | 'compare'
-    selectedId: Id | null
-    sortKey: string | null
-    sortDir: 'asc' | 'desc'
-    customOrder: boolean
-    sortFromEnd: boolean
-    endingFilter: Set<string> | null
-    colFilters: Record<string, Set<string>>
-    favOnly: boolean
-    markedOnly: boolean
-    graphListReturn?: GraphListReturn
-  }>('lexicon')
+  const memo = ui.memo<
+    FilterMemory & {
+      mode: 'entries' | 'taxonomy' | 'stats'
+      editMode: boolean
+      mainView: 'list' | 'graph'
+      graphMode: 'graph' | 'compare'
+      selectedId: Id | null
+      sortKey: string | null
+      sortDir: 'asc' | 'desc'
+      customOrder: boolean
+      sortFromEnd: boolean
+      graphListReturn?: GraphListReturn
+    }
+  >('lexicon')
   const sameLang = memo.lang === projectState.currentLanguageId
+  // 同一组件内可以直接切语言。读写都按当前语言定位，避免延后的 effect 覆盖跳转或恢复操作。
+  const filterScopes = $state(restoreFilters(memo, 'lexicon'))
+  const filters = $derived(filterScopes[filterScope(langId)] ?? {})
+  const colFilters = $derived(filters.colFilters ?? {})
+  function clearFilters(): void {
+    delete filterScopes[filterScope(langId)]
+  }
+
   let mode = $state<'entries' | 'taxonomy' | 'csv' | 'lexc' | 'export' | 'stats'>(
     memo.mode ?? 'entries'
   )
@@ -228,6 +244,7 @@
     total ? `${Math.round((n / total) * 100)}%` : '—'
   /** 从统计里点某一项：回到列表并按那一列筛选 */
   function filterFromStats(key: string, value: string): void {
+    if (key === 'lemma' && sortFromEnd) changeLetterOrder(false)
     setFilter(key, new Set([value]))
     mode = 'entries'
   }
@@ -258,7 +275,7 @@
       mainView = 'list'
     } else if (selectedId) {
       // 图里主动选择了另一个词，沿用明确定位目标的意图，避免收藏筛选挡住它。
-      if (favOnly && !selected?.favorite) favOnly = false
+      if (favOnly && !selected?.favorite) changeFilters(filterScopes, langId, { favOnly: false })
       reveal(selectedId)
     } else mainView = 'list'
   }
@@ -311,12 +328,9 @@
   let sortDir = $state<'asc' | 'desc'>(memo.sortDir ?? 'desc')
   let customOrder = $state(memo.customOrder ?? false)
   let sortFromEnd = $state(memo.sortFromEnd ?? false)
-  let endingFilter = $state<Set<string> | null>(memo.endingFilter ?? null)
-  /** 表头筛选：列 key → 选中的取值；不在里面的列不筛 */
-  let colFilters = $state<Record<string, Set<string>>>(memo.colFilters ?? {})
-  /** 只看收藏（列表左边点亮的那些） */
-  let favOnly = $state(memo.favOnly ?? false)
-  let markedOnly = $state(memo.markedOnly ?? false)
+  const endingFilter = $derived(filters.endingFilter ?? null)
+  const favOnly = $derived(!!filters.favOnly)
+  const markedOnly = $derived(!!filters.markedOnly)
   /** 打了记号的词前面加的符号 */
   const markSymbol = $derived(project.settings.markSymbol || '*')
   function toggleFavorite(l: Lexeme): void {
@@ -345,10 +359,7 @@
     if (customOrder) sortFromEnd = false
   }
   function setFilter(key: string, sel: Set<string> | null): void {
-    const next = { ...colFilters }
-    if (sel) next[key] = sel
-    else delete next[key]
-    colFilters = next
+    setColumnFilter(filterScopes, langId, key, sel)
   }
   /** 一条词目在某一列上的可筛取值（多个标签就是多个值） */
   /** 词条标的方言：词条自己的加上各义项的，按语言里定义的顺序 */
@@ -413,7 +424,14 @@
   onDestroy(() => {
     if (multiIds.length > 1) ui.clearViewSelection('lexicon')
   })
-  let lastIndex = $state(-1)
+  let previousLanguage = projectState.currentLanguageId
+  $effect.pre(() => {
+    if (previousLanguage === langId) return
+    previousLanguage = langId
+    anchorId = null
+    multiIds = []
+  })
+  let anchorId = $state<Id | null>(null)
   /** 从别处跳转过来时短暂高亮 */
   let flashId = $state<Id | null>(null)
 
@@ -460,10 +478,7 @@
       multiIds = []
       if (selectedId && !matchesCurrentSearch(selectedId)) {
         ui.search = ''
-        colFilters = {}
-        endingFilter = null
-        favOnly = false
-        markedOnly = false
+        clearFilters()
       }
       if (selectedId) flash(selectedId)
     }
@@ -484,10 +499,7 @@
       sortDir,
       customOrder,
       sortFromEnd,
-      endingFilter,
-      colFilters: { ...colFilters },
-      favOnly,
-      markedOnly,
+      filterScopes,
       graphListReturn: graphListReturn ?? undefined
     })
   })
@@ -514,6 +526,19 @@
   const collator = $derived(makeCollator(language?.alphabet ?? []))
   const letters = $derived(makeLexiconLetters(language?.alphabet ?? []))
   const letterOf = $derived(sortFromEnd ? letters.final : letters.initial)
+  if (!memo.filterScopes && sameLang)
+    untrack(() => {
+      if (!inLang.length) return
+      reconcileLegacyFilters(filterScopes, langId, (key) => {
+        if (key === 'favorite') return inLang.some((l) => l.favorite) ? ['1'] : []
+        if (key === 'marked') return inLang.some((l) => l.marked) ? ['1'] : []
+        if (key === 'lemma' || key === 'ending') {
+          const letter = key === 'lemma' ? letters.initial : letters.final
+          return inLang.map((l) => letter(l.lemma))
+        }
+        return inLang.flatMap((l) => filterValues(l, key))
+      })
+    })
   const lemmaFilter = $derived(sortFromEnd ? endingFilter : colFilters.lemma)
   // 两个字母表各记各的勾选，切换方向时不会用一组首字母误筛词尾。
   const activeFilters = $derived.by(() => {
@@ -658,6 +683,14 @@
   })
   /** 表格只画看得见的那些行（几千条也不卡），滚动位置照旧 */
   const listIds = $derived(list.map((l) => l.id))
+  // 语言或筛选变化后，批量操作和 Shift 锚点只能指向当前可见的词条。
+  $effect(() => {
+    if (!multiIds.length && !anchorId) return
+    const visible = new Set(listIds)
+    const kept = multiIds.filter((id) => visible.has(id))
+    if (kept.length !== multiIds.length) multiIds = kept
+    if (anchorId && !visible.has(anchorId)) anchorId = null
+  })
   const rows = new VirtualRows('lexicon', () => listIds)
   let listQuery: string | undefined
   $effect.pre(() => {
@@ -1048,8 +1081,10 @@
       ? [...project.settings.lexiconColumns]
       : activeColumns.map((c) => c.key)
     const idx = cur.indexOf(key)
-    if (idx >= 0) cur.splice(idx, 1)
-    else cur.push(key)
+    if (idx >= 0) {
+      cur.splice(idx, 1)
+      forgetColumn(filterScopes, key)
+    } else cur.push(key)
     project.settings.lexiconColumns = availableColumns
       .map((c) => c.key)
       .filter((k) => cur.includes(k))
@@ -1271,10 +1306,7 @@
     editMode = true
     if (form !== undefined) {
       ui.search = ''
-      colFilters = {}
-      endingFilter = null
-      favOnly = false
-      markedOnly = false
+      clearFilters()
       multiIds = []
       ui.inspectorOpen = true
     }
@@ -1573,11 +1605,12 @@
     const word = selected
     if (!word || mode !== 'entries') return
     if (langId !== word.languageId) projectState.currentLanguageId = word.languageId
-    if (favOnly && !word.favorite) favOnly = false
-    if (markedOnly && !word.marked) markedOnly = false
+    if (favOnly && !word.favorite) changeFilters(filterScopes, langId, { favOnly: false })
+    if (markedOnly && !word.marked) changeFilters(filterScopes, langId, { markedOnly: false })
     for (const [key, allowed] of activeFilters) {
       if (filterValues(word, key).some((value) => allowed.has(value))) continue
-      if (key === 'lemma' && sortFromEnd) endingFilter = null
+      if (key === 'lemma' && sortFromEnd)
+        changeFilters(filterScopes, langId, { endingFilter: null })
       else setFilter(key, null)
     }
     const parsed = parseQuery(query, searchFields)
@@ -1596,10 +1629,9 @@
     listReturnRequest = null
     if (langId && l.languageId !== langId) projectState.currentLanguageId = l.languageId
     ui.search = ''
-    colFilters = {}
-    endingFilter = null
-    markedOnly = false
-    if (favOnly && !l.favorite) favOnly = false
+    const keepFavorite = favOnly && l.favorite
+    clearFilters()
+    if (keepFavorite) changeFilters(filterScopes, langId, { favOnly: true })
     mode = 'entries'
     mainView = 'list'
     selectedId = id
@@ -1632,18 +1664,23 @@
   }
   function rowClick(e: MouseEvent, l: Lexeme, i: number): void {
     if (e.shiftKey || e.ctrlKey || e.metaKey) window.getSelection()?.removeAllRanges()
+    const lastIndex = anchorId ? listIds.indexOf(anchorId) : -1
     if (e.shiftKey && lastIndex >= 0) {
       const [a, b] = [Math.min(lastIndex, i), Math.max(lastIndex, i)]
       multiIds = list.slice(a, b + 1).map((x) => x.id)
     } else if (e.ctrlKey || e.metaKey) {
-      const ids = multiIds.length ? multiIds : selectedId ? [selectedId] : []
+      const ids = multiIds.length
+        ? multiIds
+        : selectedId && listIds.includes(selectedId)
+          ? [selectedId]
+          : []
       multiIds = ids.includes(l.id) ? ids.filter((x) => x !== l.id) : [...ids, l.id]
-      lastIndex = i
+      anchorId = l.id
       selectedId = multiIds.includes(l.id) ? l.id : (multiIds.at(-1) ?? null)
       return
     } else {
       multiIds = []
-      lastIndex = i
+      anchorId = l.id
     }
     selectedId = l.id
   }
@@ -1681,7 +1718,7 @@
     multiIds = []
     tagBoxOpen = false
     selectedId = null
-    lastIndex = -1
+    anchorId = null
   }
   const selectionActions = $derived([
     {
@@ -1824,7 +1861,7 @@
     if (!keepOpen) compoundDialog = null
     mode = 'entries'
     editMode = true
-    favOnly = false
+    changeFilters(filterScopes, langId, { favOnly: false })
     touch(word)
     reveal(word.id)
     ui.toast(t('compoundBuilder.created', { word: word.lemma }))
@@ -1911,7 +1948,8 @@
         class:active={favOnly}
         title={t('lexicon.favOnly')}
         aria-pressed={favOnly}
-        onclick={() => (favOnly = !favOnly)}><Star size={16} /></button
+        onclick={() => changeFilters(filterScopes, langId, { favOnly: !favOnly })}
+        ><Star size={16} /></button
       >
       <Menu label={t('lexicon.columns')} icon={Columns3} wide floating iconOnly={compactTools}>
         {#each availableColumns as c (c.key)}
@@ -2183,6 +2221,11 @@
   {:else}
     <div class="row small muted">
       <span data-analysis-search-count>{t('lexicon.count', { n: list.length })}</span>
+      {#if hasFilters(filters)}
+        <button type="button" class="btn ghost sm" data-clear-filters onclick={clearFilters}
+          ><FilterX size={14} />{t('table.clearFilters')}</button
+        >
+      {/if}
       {#if searchBusy}<span role="status" data-analysis-search-progress
           >{t('analysisBudget.searchProgress', { done: searchDone, total: inLang.length })}</span
         >{/if}
@@ -2311,10 +2354,10 @@
         section: 'lexicon',
         items: list,
         selected: selectedId,
-        select: (id, index) => {
+        select: (id) => {
           listReturnRequest = null
           multiIds = []
-          lastIndex = index
+          anchorId = id
           selectedId = id
         },
         ensure: (index) => rows.scrollToIndex(index)
@@ -2349,7 +2392,7 @@
                 selected={lemmaFilter ?? null}
                 extraFilterActive={markedOnly}
                 onfilter={(sel) => {
-                  if (sortFromEnd) endingFilter = sel
+                  if (sortFromEnd) changeFilters(filterScopes, langId, { endingFilter: sel })
                   else setFilter('lemma', sel)
                 }}
                 onjump={jumpToLetter}
@@ -2362,7 +2405,8 @@
                     class:active={markedOnly}
                     aria-pressed={markedOnly}
                     data-lemma-marked-only
-                    onclick={() => (markedOnly = !markedOnly)}>{t('lexicon.markedOnly')}</button
+                    onclick={() => changeFilters(filterScopes, langId, { markedOnly: !markedOnly })}
+                    >{t('lexicon.markedOnly')}</button
                   >
                   <label class="ending-sort">
                     <input

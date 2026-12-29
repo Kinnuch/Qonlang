@@ -2104,6 +2104,7 @@ export default {
     }
   },
   table: {
+    clearFilters: 'مسح عوامل التصفية',
     sortHint: 'انقر لتغيير الترتيب',
     filterHint: 'ترشيح هذا العمود',
     selectAll: 'تحديد الكل',

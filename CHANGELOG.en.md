@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.3 · 2026-12-29
+
+### Fixes
+
+- Switching languages could leave the lexicon showing zero entries even after choosing Select all in every visible column. The lexicon and morpheme lists now remember separate filters for each language and for All languages.
+- Hiding a filtered lexicon column removes its restriction. Clear filters removes column, favorite and marked-only filters for the current scope while keeping your search and sort order. Inapplicable filters from older workspaces are discarded.
+- Ctrl and Shift selection no longer includes hidden records after changing languages or narrowing a list. Picking an initial letter in Statistics also works after sorting by final letter.
+
 ## 1.4.2 · 2026-12-25
 
 ### New features

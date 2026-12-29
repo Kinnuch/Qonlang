@@ -83,6 +83,7 @@
     )
   }
   function all(): void {
+    query = ''
     onfilter?.(null)
   }
   function none(): void {

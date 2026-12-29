@@ -2041,6 +2041,7 @@ export default {
     }
   },
   table: {
+    clearFilters: '清空筛选',
     sortHint: '点击更改排序',
     filterHint: '筛选此列',
     selectAll: '全选',

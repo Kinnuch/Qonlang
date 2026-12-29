@@ -2148,6 +2148,7 @@ const en: Dict = {
     }
   },
   table: {
+    clearFilters: 'Clear filters',
     sortHint: 'Click to sort by this column: descending → ascending → off',
     filterHint: 'Filter this column',
     selectAll: 'All',

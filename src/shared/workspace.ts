@@ -106,6 +106,7 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'sortKey',
     'sortDir',
     'customOrder',
+    'filterScopes',
     'colFilters',
     'editMode'
   ],
@@ -121,6 +122,7 @@ export const WORKSPACE_MEMORY_KEYS: Record<WorkspaceSection, readonly string[]> 
     'customOrder',
     'sortFromEnd',
     'endingFilter',
+    'filterScopes',
     'colFilters',
     'favOnly',
     'markedOnly',
@@ -239,6 +241,13 @@ export function workspaceMemory(
 ): Record<string, WorkspaceValue> {
   const result: Record<string, WorkspaceValue> = {}
   for (const key of WORKSPACE_MEMORY_KEYS[section]) {
+    // 新版已按语言记录条件，不再同时写入旧版本残留的单份筛选。
+    if (
+      (section === 'lexicon' || section === 'morphemes') &&
+      memory.filterScopes &&
+      ['colFilters', 'endingFilter', 'favOnly', 'markedOnly', 'typeFilter'].includes(key)
+    )
+      continue
     const encoded = encodeWorkspaceValue(memory[key])
     if (encoded !== undefined) result[key] = encoded
   }

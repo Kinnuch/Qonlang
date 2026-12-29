@@ -2110,6 +2110,7 @@ export default {
     }
   },
   table: {
+    clearFilters: '필터 초기화',
     sortHint: '눌러서 정렬 바꾸기',
     filterHint: '이 열 거르기',
     selectAll: '모두 선택',

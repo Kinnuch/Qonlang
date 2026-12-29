@@ -2043,6 +2043,7 @@ export default {
     }
   },
   table: {
+    clearFilters: '清空篩選',
     sortHint: '點選更改排序',
     filterHint: '篩選此列',
     selectAll: '全選',

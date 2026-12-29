@@ -2175,6 +2175,7 @@ export default {
     }
   },
   table: {
+    clearFilters: 'Effacer les filtres',
     sortHint: 'Cliquer pour changer le tri',
     filterHint: 'Filtrer cette colonne',
     selectAll: 'Tout',

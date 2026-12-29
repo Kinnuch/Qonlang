@@ -1,7 +1,16 @@
 <script lang="ts">
+  import { FilterX } from '@lucide/svelte'
+  import {
+    filterScope,
+    restoreFilters,
+    reconcileLegacyFilters,
+    hasFilters,
+    setColumnFilter,
+    type FilterMemory
+  } from '$lib/ui/languageFilters'
   import { etymologyPaths } from '$lib/core/etymologyPaths'
   import { gEquivalent } from '$lib/ipa/equivalence'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import RecordClipboardTools from '$lib/ui/RecordClipboardTools.svelte'
   import { copyRecords, pasteRecords } from '$lib/state/recordClipboard.svelte'
   import { deletable } from '$lib/ui/deletable'
@@ -23,7 +32,7 @@
   import { t, pickText } from '$lib/i18n/index.svelte'
   import { createMorpheme, MORPHEME_TYPES } from '$lib/core/factory'
   import { removeMorphemes, restoreMorphemes } from '$lib/core/morphemeDeletion'
-  import type { Allomorph, Id, Morpheme, MorphemeType } from '$lib/core/model'
+  import type { Allomorph, Id, Morpheme } from '$lib/core/model'
   import { findValue, valueLabel } from '$lib/engine/morph/allomorph'
   import Portal from '$lib/ui/Portal.svelte'
   import Hint from '$lib/ui/Hint.svelte'
@@ -66,18 +75,25 @@
   const project = $derived(projectState.project!)
   const langId = $derived(projectState.currentLanguageId)
   /** 回到这一页时接着用上次的筛选、排序、子页与选中项；换了语言就不恢复选中与滚动 */
-  const memo = ui.memo<{
-    lang: Id | null
-    selectedId: Id | null
-    mode: 'entries' | 'stats'
-    typeFilter: MorphemeType | ''
-    sortKey: string | null
-    sortDir: 'asc' | 'desc'
-    customOrder: boolean
-    colFilters: Record<string, Set<string>>
-    editMode: boolean
-  }>('morphemes')
+  const memo = ui.memo<
+    FilterMemory & {
+      selectedId: Id | null
+      mode: 'entries' | 'stats'
+      sortKey: string | null
+      sortDir: 'asc' | 'desc'
+      customOrder: boolean
+      editMode: boolean
+    }
+  >('morphemes')
   const sameLang = memo.lang === projectState.currentLanguageId
+  // 同一组件内可以直接切语言。读写都按当前语言定位，避免延后的 effect 覆盖跳转或恢复操作。
+  const filterScopes = $state(restoreFilters(memo, 'morphemes'))
+  const filters = $derived(filterScopes[filterScope(langId)] ?? {})
+  const colFilters = $derived(filters.colFilters ?? {})
+  function clearFilters(): void {
+    delete filterScopes[filterScope(langId)]
+  }
+
   let selectedId = $state<Id | null>(sameLang ? (memo.selectedId ?? null) : null)
   let multiIds = $state<Id[]>([])
   let toolbarWidth = $state(1000)
@@ -92,6 +108,13 @@
     anchorId = null
   }
   const selectionActions = $derived([{ label: t('lexicon.clearSel'), run: clearBulkSelection }])
+  let previousLanguage = projectState.currentLanguageId
+  $effect.pre(() => {
+    if (previousLanguage === langId) return
+    previousLanguage = langId
+    anchorId = null
+    multiIds = []
+  })
   let anchorId = $state<Id | null>(null)
   let mode = $state<'entries' | 'stats' | 'csv'>(memo.mode ?? 'entries')
   const mStats = $derived(mode === 'stats' ? morphemeStats(project, langId) : null)
@@ -111,12 +134,10 @@
     setFilter(key, new Set([value]))
     mode = 'entries'
   }
-  let typeFilter = $state<MorphemeType | ''>(memo.typeFilter ?? '')
   const query = $derived(ui.search)
   let sortKey = $state<string | null>(memo.sortKey ?? null)
   let sortDir = $state<'asc' | 'desc'>(memo.sortDir ?? 'desc')
   let customOrder = $state(memo.customOrder ?? false)
-  let colFilters = $state<Record<string, Set<string>>>(memo.colFilters ?? {})
   const sort = $derived(customOrder ? 'custom' : 'alphabet')
   function cycleSort(key: string): void {
     if (customOrder) customOrder = false
@@ -127,10 +148,7 @@
     else sortKey = null
   }
   function setFilter(key: string, sel: Set<string> | null): void {
-    const next = { ...colFilters }
-    if (sel) next[key] = sel
-    else delete next[key]
-    colFilters = next
+    setColumnFilter(filterScopes, langId, key, sel)
   }
   function initialOf(form: string): string {
     const w = form.replace(/^[-=*·]+/, '')
@@ -166,6 +184,13 @@
   let editMode = $state(sameLang && (memo.editMode ?? false))
   const collator = $derived(makeCollator(projectState.currentLanguage?.alphabet ?? []))
 
+  if (!memo.filterScopes && sameLang)
+    untrack(() => {
+      if (project.morphemes.some((m) => !langId || m.languageId === langId))
+        reconcileLegacyFilters(filterScopes, langId, (key) =>
+          filterOptions(key).map((o) => o.value)
+        )
+    })
   const parsedSearch = $derived(
     parseQuery(query, [...SEARCH_FIELDS.morphemes, ...categoryFields(project.categories)])
   )
@@ -173,7 +198,6 @@
     const pq = parsedSearch
     return project.morphemes.filter((m) => {
       if (langId && m.languageId !== langId) return false
-      if (typeFilter && m.type !== typeFilter) return false
       for (const [key, sel] of Object.entries(colFilters))
         if (!filterValues(m, key).some((v) => sel.has(v))) return false
       if (pq.terms.length && !matchQuery(pq, (f) => morphemeFieldValues(m, f))) return false
@@ -242,7 +266,11 @@
       multiIds = list.slice(Math.min(anchor, index), Math.max(anchor, index) + 1).map((x) => x.id)
       selectedId = m.id
     } else if (e.ctrlKey || e.metaKey) {
-      const ids = multiIds.length ? multiIds : selectedId ? [selectedId] : []
+      const ids = multiIds.length
+        ? multiIds
+        : selectedId && list.some((item) => item.id === selectedId)
+          ? [selectedId]
+          : []
       multiIds = ids.includes(m.id) ? ids.filter((id) => id !== m.id) : [...ids, m.id]
       selectedId = multiIds.includes(m.id) ? m.id : (multiIds.at(-1) ?? null)
       anchorId = m.id
@@ -372,11 +400,10 @@
       lang: projectState.currentLanguageId,
       selectedId,
       mode: mode === 'stats' ? 'stats' : 'entries',
-      typeFilter,
       sortKey,
       sortDir,
       customOrder,
-      colFilters: { ...colFilters },
+      filterScopes,
       editMode
     })
   })
@@ -389,7 +416,7 @@
     if (!m) return
     if (langId && m.languageId !== langId) projectState.currentLanguageId = m.languageId
     ui.search = ''
-    typeFilter = ''
+    clearFilters()
     multiIds = []
     selectedId = id
     void scrollToItem('morphemes', `tr[data-id="${id}"]`, () => {
@@ -422,13 +449,13 @@
     if (projectState.readOnly) return
     const lid = langId ?? project.settings.defaultLanguageId ?? project.languages[0]?.id
     if (!lid) return
-    const m = createMorpheme(lid, typeFilter || 'root')
+    const m = createMorpheme(lid, 'root')
     m.form = form ?? ''
     project.morphemes.push(m)
     if (form !== undefined) {
       editMode = true
       ui.search = ''
-      colFilters = {}
+      clearFilters()
       ui.inspectorOpen = true
     }
     multiIds = []
@@ -678,6 +705,13 @@
     <p class="muted">{t('morphemes.empty')}</p>
     {#if showSearchCreate}{@render searchCreate()}{/if}
   {:else}
+    {#if hasFilters(filters)}
+      <div class="row small muted">
+        <button type="button" class="btn ghost sm" data-clear-filters onclick={clearFilters}
+          ><FilterX size={14} />{t('table.clearFilters')}</button
+        >
+      </div>
+    {/if}
     {#if multiIds.length > 1}
       <div class="row bulk" data-morpheme-selection>
         <span class="small">{t('lexicon.selectedN', { n: multiIds.length })}</span>

@@ -2164,6 +2164,7 @@ export default {
     }
   },
   table: {
+    clearFilters: 'Borrar filtros',
     sortHint: 'Pulse para cambiar la ordenación',
     filterHint: 'Filtrar esta columna',
     selectAll: 'Todo',
